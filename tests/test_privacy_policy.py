@@ -64,6 +64,48 @@ class RememberingPolicyTests(unittest.TestCase):
         state = (self.vault / ".knowledgeos/autopilot.json").read_text(encoding="utf-8")
         self.assertTrue(fact not in state, "forgotten material remained in session state")
 
+    def test_forgotten_text_is_withheld_in_a_script_without_spaces(self):
+        """Without spaces between words, a sentence is one long word."""
+        cases = {
+            "japanese": ("私は毎週火曜日に東京の事務所で離婚弁護士と会議をします。",
+                         "先月から、私は毎週火曜日に、東京の事務所で離婚弁護士と会議をしますので、その日は休みです。",
+                         "毎週火曜日に東京の事務所で開発チームの定例があります。"),
+            "chinese": ("我每周二在上海办公室和离婚律师开会讨论财产分割。",
+                        "从上个月开始，我每周二在上海办公室和离婚律师开会讨论财产分割，所以那天请假。",
+                        "我每周二在上海办公室和开发团队开例会。"),
+            "short": ("離婚の話し合い中。", "今は離婚の話し合い中なので休みです。", "今は契約の話し合いがあります。"),
+            "thai": ("ฉันพบทนายความหย่าร้าง", "เดือนนี้ฉันพบทนายความหย่าร้างที่สำนักงานบ่อย", "เดือนนี้ฉันพบทีมพัฒนาที่สำนักงานบ่อย"),
+        }
+        for name, (fact, longer, unrelated) in cases.items():
+            with self.subTest(name):
+                captured = self.api.capture(f"One {name}", fact)
+                source = self.vault / captured["path"]
+                folder = self.vault / "Projects"
+                folder.mkdir(exist_ok=True)
+                for stem, text in (("copy", longer), ("other", unrelated)):
+                    (folder / f"{name}-{stem}.md").write_text(
+                        f"---\ntype: project\ntitle: {name} {stem}\n---\n\n{text}\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}-copy.md"))
+                forgotten = self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())
+                self.assertTrue(forgotten.get("ok"))
+                api = MemoryAPI(self.vault)
+                self.assertTrue(api.get_note(f"Projects/{name}-copy.md").get("error"), "a longer sentence gave it back")
+                self.assertFalse(api.capture("Again", longer).get("ok"), "forgotten text was saved again")
+                self.assertIn("body", api.get_note(f"Projects/{name}-other.md"), "an unrelated note was withheld")
+
+    def test_a_record_written_by_an_earlier_version_still_withholds(self):
+        fact = "Rill review meetings happen every second Thursday morning."
+        (self.vault / "Projects").mkdir()
+        (self.vault / "Projects/copy.md").write_text(f"---\ntitle: Copy\n---\n\n{fact}\n", encoding="utf-8")
+        self.assertIn("body", self.api.get_note("Projects/copy.md"))
+        digest = hashlib.sha256(b"rill review meetings happen every second thursday morning").hexdigest()
+        ledger = {"version": 1, "superseded": {}, "forgotten": {"Inbox/one.md": {
+            "sha256": "0" * 64, "recorded_at": "2026-10-19T00:00:00+00:00",
+            "fingerprints": [{"words": 8, "sha256": digest}]}}}
+        (self.vault / ".knowledgeos").mkdir(exist_ok=True)
+        (self.vault / ".knowledgeos/remembering-policy.json").write_text(json.dumps(ledger), encoding="utf-8")
+        self.assertTrue(MemoryAPI(self.vault).get_note("Projects/copy.md").get("error"))
+
     def test_source_export_omits_excluded_legacy_notes_and_preserves_sources(self):
         toolkit = self.root / "toolkit"
         candidate = Path(__file__).resolve().parents[1]

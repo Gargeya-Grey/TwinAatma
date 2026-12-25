@@ -33,6 +33,7 @@ from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
 from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes
+from knowledgeos.words import UNSPACED
 
 POLICY = "twinaatma-remembering-policy-v1"
 UNAVAILABLE = "Remembering policy state is unavailable; no memory was released or saved."
@@ -962,34 +963,59 @@ def _words(text):
     return re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold())
 
 
-def _passages(text):
-    _, body = split_frontmatter(text)
-    body = body.split("\n## Links", 1)[0]
-    for line in body.splitlines():
-        if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
-            continue
-        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
-        for sentence in re.split(r"[.!?](?:\s|$)", line):
-            words = _words(sentence)
-            if len(words) >= 2:
-                yield words
+# How a sentence is cut into fingerprints: the text between two units, the fewest units
+# that identify a sentence, and the size of a window. A sentence in a script without
+# spaces is one long word, and any change around it gives another word. It is also cut
+# by letters, two for each word.
+_PRINTS = {"words": (" ", 2, 8), "characters": ("", 4, 16)}
+
+
+def _units(text):
+    words = _words(text)
+    joined = "".join(words)
+    return {"words": words, "characters": joined if UNSPACED.search(joined) else ""}
+
+
+def _window_digests(units, kind, width):
+    joiner = _PRINTS[kind][0]
+    for offset in range(len(units[kind]) - width + 1):
+        yield hashlib.sha256(joiner.join(units[kind][offset:offset + width]).encode()).hexdigest()
+
+
+def _sentence_prints(sentence):
+    units = _units(sentence)
+    for kind, (_joiner, fewest, window) in _PRINTS.items():
+        if len(units[kind]) >= fewest:
+            width = min(window, len(units[kind]))
+            for digest in _window_digests(units, kind, width):
+                yield kind, width, digest
 
 
 def _fingerprints(text):
+    frontmatter, body = split_frontmatter(text)
     found = set()
-    passages = list(_passages(text))
-    if not passages:
-        frontmatter, body = split_frontmatter(text)
+    for line in body.split("\n## Links", 1)[0].splitlines():
+        if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
+            continue
+        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
+        for sentence in re.split(r"[.!?](?:\s|$)|[。！？]", line):
+            found.update(_sentence_prints(sentence))
+    if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
-        words = _words(str(title))
-        if len(words) >= 2:
-            passages.append(words)
-    for words in passages:
-        width = min(8, len(words))
-        for offset in range(len(words) - width + 1):
-            digest = hashlib.sha256(" ".join(words[offset:offset + width]).encode()).hexdigest()
-            found.add((width, digest))
-    return [{"words": width, "sha256": digest} for width, digest in sorted(found)]
+        found.update(_sentence_prints(str(title)))
+    return [{kind: width, "sha256": digest} for kind, width, digest in sorted(found)]
+
+
+def _print_kind(fingerprint):
+    """``(kind, width)`` of one stored fingerprint, or an error for a form that is not known."""
+    kind = next((name for name in _PRINTS if isinstance(fingerprint, dict)
+                 and set(fingerprint) == {name, "sha256"}), None)
+    if kind is None or not _digest(fingerprint["sha256"]):
+        raise ValueError("policy fingerprint")
+    _joiner, fewest, window = _PRINTS[kind]
+    if type(fingerprint[kind]) is not int or not fewest <= fingerprint[kind] <= window:
+        raise ValueError("policy fingerprint")
+    return kind, fingerprint[kind]
 
 
 class RememberingPolicy:
@@ -1032,10 +1058,7 @@ class RememberingPolicy:
                         if not isinstance(record["fingerprints"], list):
                             raise ValueError("policy fingerprints")
                         for fp in record["fingerprints"]:
-                            if (not isinstance(fp, dict) or set(fp) != {"words", "sha256"}
-                                    or type(fp["words"]) is not int or not 2 <= fp["words"] <= 8
-                                    or not _digest(fp["sha256"])):
-                                raise ValueError("policy fingerprint")
+                            _print_kind(fp)
                     elif (not _relative(record["replacement"]) or path == record["replacement"]
                           or not _digest(record["replacement_sha256"])):
                         raise ValueError("policy replacement")
@@ -1223,11 +1246,11 @@ class RememberingPolicy:
         expected = {}
         for record in self.state["forgotten"].values():
             for fp in record["fingerprints"]:
-                expected.setdefault(fp["words"], set()).add(fp["sha256"])
-        words = _words(text) if expected else []
-        for width, digests in expected.items():
-            for offset in range(len(words) - width + 1):
-                if hashlib.sha256(" ".join(words[offset:offset + width]).encode()).hexdigest() in digests:
+                expected.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+        if expected:
+            units = _units(text)
+            for (kind, width), digests in expected.items():
+                if not digests.isdisjoint(_window_digests(units, kind, width)):
                     return "forgotten_literal"
         return None
 
