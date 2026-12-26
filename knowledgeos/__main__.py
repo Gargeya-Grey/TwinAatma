@@ -7,22 +7,15 @@ import sys
 from pathlib import Path
 
 
-def _default_vault() -> Path:
-    from knowledgeos.vault_resolve import resolve_vault
-
-    return resolve_vault()
-
-
-def resolve_vault_cli(explicit: Path | None) -> Path:
-    from knowledgeos.vault_resolve import resolve_vault
-
-    return resolve_vault(explicit)
-
-
 def require_vault(explicit: Path | None) -> Path:
+    """The vault a command acts on. Says which one when it is not the folder of the terminal."""
     from knowledgeos.vault_resolve import require_vault as _require
 
-    return _require(explicit)
+    vault = _require(explicit)
+    here = Path.cwd().resolve()
+    if explicit is None and vault != here and vault not in here.parents:
+        print(f"Vault: {vault}", file=sys.stderr)
+    return vault
 
 
 def _run_hook(name: str, argv: list[str]) -> int:
@@ -68,14 +61,22 @@ def _run_hook(name: str, argv: list[str]) -> int:
         else:
             print("hook: --vault needs a path", file=sys.stderr)
             return 2
+    from knowledgeos.vault_resolve import is_vault_root, resolve_vault
+
+    target = resolve_vault(vault)
+    if not is_vault_root(target):
+        # The vault was moved or deleted. Do nothing: a hook that goes on would start a second
+        # memory, at the old place or in the folder the toolkit is installed in.
+        print("{}")
+        return 0
     if name == "twin_session_end":
         from knowledgeos.autopilot import mark_orphan_if_open
+
         raw = sys.stdin.read()
         try:
             event = json.loads(raw) if raw.strip() else {}
         except ValueError:
             event = {}
-        target = Path(vault).resolve() if vault else _default_vault()
         session_id = event.get("memory_session_id") if isinstance(event, dict) else None
         mark_orphan_if_open(target, session_id=session_id)
         print("{}")
@@ -87,19 +88,17 @@ def _run_hook(name: str, argv: list[str]) -> int:
     saved_argv = sys.argv
     saved_env = os.environ.get("KNOWLEDGEOS_VAULT")
     sys.argv = [str(script), *rest]
-    if vault is not None:
-        os.environ["KNOWLEDGEOS_VAULT"] = vault
+    os.environ["KNOWLEDGEOS_VAULT"] = str(target)
     try:
         runpy.run_path(str(script), run_name="__main__")
     except SystemExit as exc:
         return int(exc.code or 0)
     finally:
         sys.argv = saved_argv
-        if vault is not None:
-            if saved_env is None:
-                os.environ.pop("KNOWLEDGEOS_VAULT", None)
-            else:
-                os.environ["KNOWLEDGEOS_VAULT"] = saved_env
+        if saved_env is None:
+            os.environ.pop("KNOWLEDGEOS_VAULT", None)
+        else:
+            os.environ["KNOWLEDGEOS_VAULT"] = saved_env
     return 0
 
 
@@ -177,64 +176,46 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         return _run_hook(rest[0], rest[1:])
 
-    if cmd == "doctor":
-        rest = argv[1:]
-        vault = _default_vault()
-        if "--vault" in rest:
-            idx = rest.index("--vault")
-            if idx + 1 < len(rest):
-                vault = Path(rest[idx + 1]).expanduser().resolve()
-        from knowledgeos.doctor import run_doctor
+    from knowledgeos.vault_resolve import NotAVault
 
-        return run_doctor(vault)
+    try:
+        return _run_command(cmd, argv[1:], root)
+    except NotAVault as exc:
+        print(exc, file=sys.stderr)
+        return 1
 
-    if cmd == "validate":
-        from knowledgeos.vault_resolve import require_vault
-        from knowledgeos.validator import validate_vault
 
-        rest = argv[1:]
-        vault = _default_vault()
-        if "--vault" in rest:
-            idx = rest.index("--vault")
-            if idx + 1 < len(rest):
-                vault = Path(rest[idx + 1]).expanduser().resolve()
-        try:
-            vault = require_vault(vault)
-        except SystemExit:
-            raise
-        except Exception as exc:  # pragma: no cover - defensive
-            print(f"validate failed: {exc}", file=sys.stderr)
-            return 2
-        report = validate_vault(vault)
-        print(json.dumps(report, indent=2))
-        return 1 if report["summary"]["errors"] else 0
+def _run_command(cmd: str, argv: list[str], root: Path) -> int:
+    commands = {
+        "doctor": _cmd_doctor, "validate": _cmd_validate, "ids": _cmd_ids, "self": _cmd_self,
+        "init": _cmd_init, "import": _cmd_import, "memory": _cmd_memory, "breathe": _cmd_breathe,
+        "mcp": _cmd_mcp, "setup-host": _cmd_setup_host,
+    }
+    if cmd not in commands:
+        print(f"Unknown command: {cmd}", file=sys.stderr)
+        return 1
+    return commands[cmd](argv, root)
 
-    if cmd == "ids":
-        return _cmd_ids(argv[1:], root)
 
-    if cmd == "self":
-        return _cmd_self(argv[1:], root)
+def _cmd_doctor(argv: list[str], root: Path) -> int:
+    parser = argparse.ArgumentParser(prog="twinaatma doctor", description="Environment and vault diagnostics.")
+    parser.add_argument("--vault", type=Path, default=None)
+    args = parser.parse_args(argv)
+    from knowledgeos.doctor import run_doctor
+    from knowledgeos.vault_resolve import resolve_vault
 
-    if cmd == "init":
-        return _cmd_init(argv[1:], root)
+    return run_doctor(resolve_vault(args.vault))
 
-    if cmd == "import":
-        return _cmd_import(argv[1:], root)
 
-    if cmd == "memory":
-        return _cmd_memory(argv[1:], root)
+def _cmd_validate(argv: list[str], root: Path) -> int:
+    parser = argparse.ArgumentParser(prog="twinaatma validate", description="Check the notes of a vault.")
+    parser.add_argument("--vault", type=Path, default=None)
+    args = parser.parse_args(argv)
+    from knowledgeos.validator import validate_vault
 
-    if cmd == "breathe":
-        return _cmd_breathe(argv[1:], root)
-
-    if cmd == "mcp":
-        return _cmd_mcp(argv[1:], root)
-
-    if cmd == "setup-host":
-        return _cmd_setup_host(argv[1:], root)
-
-    print(f"Unknown command: {cmd}", file=sys.stderr)
-    return 1
+    report = validate_vault(require_vault(args.vault))
+    print(json.dumps(report, indent=2))
+    return 1 if report["summary"]["errors"] else 0
 
 
 def _cmd_setup_host(argv: list[str], root: Path) -> int:
@@ -254,10 +235,9 @@ def _cmd_ids(argv: list[str], root: Path) -> int:
     args = parser.parse_args(argv[1:])
 
     from knowledgeos.ids import assign_ids_for_vault
-    from knowledgeos.vault_resolve import resolve_vault
 
     changes = assign_ids_for_vault(
-        resolve_vault(args.vault),
+        require_vault(args.vault),
         write=args.write,
         only_missing=not args.include_existing,
     )
@@ -300,10 +280,8 @@ def _self_summary(argv: list[str]) -> int:
     parser.add_argument("--path", type=Path, default=None)
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
-    if args.path:
-        path = args.path if args.path.is_absolute() else (resolve_vault_cli(args.vault) / args.path)
-    else:
-        path = resolve_vault_cli(args.vault) / "People" / "Self.md"
+    vault = require_vault(args.vault)
+    path = vault / (args.path or Path("People") / "Self.md")
     if not path.exists():
         print(f"Self note not found: {path}", file=sys.stderr)
         return 1
@@ -312,7 +290,7 @@ def _self_summary(argv: list[str]) -> int:
     from knowledgeos.remembering import RememberingPolicy, PolicyError, EXCLUDED
 
     try:
-        policy = RememberingPolicy(resolve_vault_cli(args.vault))
+        policy = RememberingPolicy(vault)
         text = policy.read(path)
         if text is None:
             raise PolicyError(EXCLUDED)
@@ -333,7 +311,7 @@ def _self_pending(argv: list[str]) -> int:
     from knowledgeos.gate import ledger_health, list_open
     from knowledgeos.remembering import RememberingPolicy, PolicyError
 
-    vault = resolve_vault_cli(args.vault)
+    vault = require_vault(args.vault)
     try:
         policy = RememberingPolicy(vault)
         all_props = list_open(vault)
@@ -387,7 +365,7 @@ def _self_review(argv: list[str]) -> int:
         return 2
     from knowledgeos.memory import MemoryAPI
 
-    vault = resolve_vault_cli(args.vault)
+    vault = require_vault(args.vault)
     api = MemoryAPI(vault)
     seen: set[str] = set()
     counts = {0: 0, 1: 0, _DISCARDED: 0}
@@ -505,7 +483,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
     from knowledgeos import gate
     from knowledgeos.memory import MemoryAPI
 
-    vault = resolve_vault_cli(args.vault)
+    vault = require_vault(args.vault)
     api = MemoryAPI(vault)
     raw = Path(args.proposal)
     candidate = raw if raw.is_absolute() else (vault / raw)
@@ -726,11 +704,7 @@ def _cmd_import(argv: list[str], root: Path) -> int:
     from knowledgeos.importer import import_path
     from knowledgeos.memory import MemoryAPI
 
-    try:
-        vault = require_vault(args.vault)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
+    vault = require_vault(args.vault)
     report = import_path(MemoryAPI(vault), args.source, args.label or None,
                          dry_run=args.dry_run, draft_profile=not args.no_profile_draft,
                          many_files=args.many_files)
@@ -860,9 +834,8 @@ def _cmd_breathe(argv: list[str], root: Path) -> int:
     )
     args = parser.parse_args(argv)
     from knowledgeos.memory import MemoryAPI
-    from knowledgeos.vault_resolve import resolve_vault
 
-    api = MemoryAPI(resolve_vault(args.vault))
+    api = MemoryAPI(require_vault(args.vault))
     result = api.session_start(
         args.task_hint,
         args.limit,

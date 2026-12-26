@@ -540,7 +540,7 @@ def _render_config(host: str, config: dict) -> str:
 def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
     import argparse
 
-    from knowledgeos.vault_resolve import resolve_vault
+    from knowledgeos.vault_resolve import require_vault
 
     parser = argparse.ArgumentParser(prog="knowledgeos setup-host")
     parser.add_argument("--host", choices=HOSTS, default="cursor")
@@ -578,7 +578,7 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
             read_vault_id(Path.cwd())
             if os.environ.get("KNOWLEDGEOS_VAULT"):
                 read_vault_id(os.environ["KNOWLEDGEOS_VAULT"])
-        vault = resolve_vault(args.vault) if args.vault else resolve_vault()
+        vault = require_vault(args.vault)
         if args.user_level:
             hooks = args.host == "claude-code" and not args.no_hooks
             if args.do_print:

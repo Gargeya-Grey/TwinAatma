@@ -1,4 +1,4 @@
-"""Vault resolution: --vault > KNOWLEDGEOS_VAULT > walk-up from cwd."""
+"""Vault resolution: --vault > KNOWLEDGEOS_VAULT > walk-up from cwd > the one vault this computer knows."""
 from __future__ import annotations
 
 import json
@@ -257,7 +257,39 @@ def resolve_vault(explicit: Path | str | None = None, cwd: Path | str | None = N
     found = walk_up(base)
     if found:
         return found
-    return base
+    if env:
+        return candidate.resolve()
+    known = known_vaults()
+    return known[0] if len(known) == 1 else base
+
+
+def known_vaults() -> list[Path]:
+    """The vaults that were used on this computer and still exist.
+
+    Each vault that is opened is recorded in the state folder, outside every vault. A new
+    terminal opens in the home folder, and the assistant tells the person to run
+    `twinaatma self review` there.
+    """
+    from knowledgeos.gate import _read_bindings
+
+    try:
+        recorded = _read_bindings()
+    except OSError:
+        return []
+    return [path for path in map(Path, sorted(recorded)) if is_vault_root(path)]
+
+
+class NotAVault(ValueError):
+    """The folder a command would act on holds no vault."""
+
+    def __init__(self, folder: Path) -> None:
+        lines = [f"{folder} is not a TwinAatma vault (no People/Self.md and no vault marker)."]
+        known = known_vaults()
+        if known:
+            lines += ["Name the vault you mean:", *(f"  --vault {path}" for path in known)]
+        else:
+            lines.append("Pass --vault, or make a vault first with `twinaatma init <folder>`.")
+        super().__init__("\n".join(lines))
 
 
 def require_vault(explicit: Path | str | None = None, cwd: Path | str | None = None) -> Path:
@@ -267,12 +299,13 @@ def require_vault(explicit: Path | str | None = None, cwd: Path | str | None = N
     ``.knowledgeos/`` and an index there and returned success, so a user who ran the
     tool in the wrong folder got a silently empty "memory" instead of an error.
     """
+    named = explicit or os.environ.get("KNOWLEDGEOS_VAULT")
+    if named and not is_vault_root(Path(named).expanduser()):
+        # The person named a vault. Another one is never used in its place.
+        raise NotAVault(Path(named).expanduser())
     vault = resolve_vault(explicit, cwd)
     if not is_vault_root(vault):
-        raise ValueError(
-            f"{vault} is not a TwinAatma vault (no People/Self.md and no vault marker). "
-            "Pass --vault, set KNOWLEDGEOS_VAULT, or run `twinaatma init <path>` first."
-        )
+        raise NotAVault(vault)
     return vault
 
 

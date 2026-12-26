@@ -1,0 +1,117 @@
+"""The commands a person is told to run work from any folder, as a new terminal opens one."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+from support import ROOT, TempVaultCase
+from test_import_command import CommandCase
+
+from knowledgeos.init_vault import init_vault
+
+
+class ANewTerminal(CommandCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.elsewhere = self.root / "home"
+        self.elsewhere.mkdir()
+        here = os.getcwd()
+        os.chdir(self.elsewhere)
+        self.addCleanup(os.chdir, here)
+        environment = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(environment)))
+        os.environ.pop("KNOWLEDGEOS_VAULT", None)
+
+    def draft(self) -> str:
+        return self.api().propose_self_update(
+            "Short answers", "heuristics", "* Keep answers short.", "Said so.", "append")["proposal_path"]
+
+    def test_a_waiting_change_is_shown_from_the_home_folder(self):
+        draft = self.draft()
+        code, out, _err, _ = self.run_cli("self", "pending")
+        self.assertEqual(code, 0)
+        self.assertIn(draft, out)
+        code, out, err, prompts = self.run_cli("self", "review", answers=["y"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(prompts), 1, out)
+        self.assertIn("Keep answers short.", self.self_text())
+        self.assertIn(str(self.vault), err, "the person is not told which vault was used")
+
+    def test_no_command_turns_a_folder_into_a_vault(self):
+        os.environ["KNOWLEDGEOS_STATE_DIR"] = str(self.root / "another-computer")
+        for argv in (["self", "pending"], ["self", "review"], ["self", "summary"], ["self", "approve", "x.md"],
+                     ["breathe"], ["ids", "assign"], ["validate"], ["setup-host", "--host", "codex", "--print"],
+                     ["setup-host", "--host", "codex", "--global", "--print"]):
+            with self.subTest(argv=argv):
+                code, out, err, _ = self.run_cli(*argv)
+                self.assertNotEqual(code, 0, out)
+                self.assertIn("not a TwinAatma vault", err)
+                self.assertEqual(list(self.elsewhere.iterdir()), [])
+
+    def test_two_vaults_are_named_and_neither_is_chosen(self):
+        second = self.root / "second"
+        init_vault(second)
+        self.draft()
+        code, _out, err, _ = self.run_cli("self", "pending")
+        self.assertNotEqual(code, 0)
+        for path in (self.vault, second):
+            self.assertIn(str(path), err)
+        self.assertIn("--vault", err)
+        code, out, _err, _ = self.run_cli("self", "pending", "--vault", str(self.vault))
+        self.assertEqual(code, 0)
+        self.assertIn("People/Self-Proposals/", out)
+
+    def test_a_vault_that_was_named_is_never_replaced_by_another(self):
+        self.draft()
+        missing = str(self.root / "unplugged-disk")
+        for folder in (self.elsewhere, self.vault):
+            os.chdir(folder)
+            for how in ("option", "environment"):
+                with self.subTest(folder=folder.name, how=how):
+                    os.environ["KNOWLEDGEOS_VAULT"] = missing if how == "environment" else ""
+                    code, _out, err, _ = self.run_cli(
+                        "self", "pending", *(["--vault", missing] if how == "option" else []))
+                    self.assertNotEqual(code, 0)
+                    self.assertIn("unplugged-disk", err)
+
+
+class AVaultThatMoved(TempVaultCase):
+    def test_the_server_says_so_and_starts_no_second_memory(self):
+        gone = self.root / "old-place"
+        calls = [("memory_session_start", {"task_hint": "plan my week"}),
+                 ("memory_capture", {"content": "I drink tea in the morning."}),
+                 ("memory_search", {"query": "tea"})]
+        lines = [json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                             "params": {"name": name, "arguments": arguments}})
+                 for i, (name, arguments) in enumerate(calls)]
+        away = self.root / "project"
+        away.mkdir()
+        done = subprocess.run([sys.executable, "-B", "-m", "knowledgeos", "mcp", "--vault", str(gone)],
+                              input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60,
+                              cwd=away, env={**os.environ, "PYTHONPATH": str(ROOT)})
+        replies = [json.loads(line)["result"] for line in done.stdout.splitlines()]
+        self.assertEqual(len(replies), len(calls), done.stderr)
+        for reply in replies:
+            self.assertTrue(reply["isError"], reply)
+            self.assertIn("not a TwinAatma vault", reply["content"][0]["text"])
+        self.assertFalse(gone.exists(), "a second, empty memory was started at the old place")
+
+    def test_no_hook_starts_a_second_memory(self):
+        gone = self.root / "old-place"
+        for hook in ("claude-code", "twin_session_start", "twin_session_end"):
+            with self.subTest(hook=hook):
+                done = subprocess.run(
+                    [sys.executable, "-B", "-m", "knowledgeos", "hook", hook, "--vault", str(gone)],
+                    input=json.dumps({"hook_event_name": "SessionStart", "memory_session_id": "s1"}),
+                    capture_output=True, text=True, timeout=60, cwd=self.root,
+                    env={**os.environ, "PYTHONPATH": str(ROOT), "KNOWLEDGEOS_STATE_DIR": str(self.root / "new-computer")})
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertFalse(gone.exists())
+                self.assertFalse((self.root / "new-computer").exists(), "it opened some other folder as a vault")
+
+
+if __name__ == "__main__":
+    unittest.main()

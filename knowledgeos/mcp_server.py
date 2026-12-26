@@ -13,18 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from knowledgeos.memory import TOOL_SPECS, MemoryAPI, dispatch
+from knowledgeos.vault_resolve import NotAVault, is_vault_root, resolve_vault
 
 MAX_FRAME_BYTES = 32 * 1024 * 1024
 
 
 def _log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
-
-
-def _vault_from_env() -> Path:
-    from knowledgeos.vault_resolve import resolve_vault
-
-    return resolve_vault()
 
 
 class MCPServer:
@@ -75,6 +70,10 @@ class MCPServer:
             name = params.get("name")
             arguments = params.get("arguments") or {}
             try:
+                if not is_vault_root(self.vault):
+                    # The folder was moved or deleted. A call would start a second, empty
+                    # memory at the old place, and the person would be told they have none.
+                    raise NotAVault(self.vault)
                 result = dispatch(self.api, name, arguments)
                 payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"), default=str)
                 # A protocol-level failure is any result that reports one, not only one
@@ -116,7 +115,7 @@ class MCPServer:
 
 
 def run_stdio(vault: Path | None = None) -> None:
-    vault = vault or _vault_from_env()
+    vault = vault or resolve_vault()
     server = MCPServer(vault)
     _log(f"TwinAatma MCP Memory server ready. vault={vault}")
 
@@ -150,7 +149,7 @@ def run_stdio(vault: Path | None = None) -> None:
 
 def run_stdio_content_length(vault: Path | None = None) -> None:
     """MCP stdio with Content-Length framing (common for desktop hosts)."""
-    vault = vault or _vault_from_env()
+    vault = vault or resolve_vault()
     server = MCPServer(vault)
     _log(f"KnowledgeOS MCP Memory server ready (Content-Length). vault={vault}")
 
@@ -221,7 +220,7 @@ def run_stdio_auto(vault: Path | None = None) -> None:
 
     Each reply uses the framing of the request it answers, so either host convention works.
     """
-    vault = vault or _vault_from_env()
+    vault = vault or resolve_vault()
     server = MCPServer(vault)
     _log(f"KnowledgeOS MCP Memory server ready (auto framing). vault={vault}")
 
