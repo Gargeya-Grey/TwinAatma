@@ -1600,6 +1600,9 @@ def _task_excerpt(body: str, task_hint: str, max_chars: int) -> tuple[str, int]:
         matcher.close()
 
 
+# Notes are found by their words, so a fact and a question must meet in one language.
+_THEIR_WORDS = "in the language the person used, not translated."
+
 TOOL_SPECS = [
     {
         "name": "memory_self_get",
@@ -1618,7 +1621,7 @@ TOOL_SPECS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string"},
+                "query": {"type": "string", "description": "The words to look for, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 20},
             },
             "required": ["query"],
@@ -1674,7 +1677,9 @@ TOOL_SPECS = [
         "name": "memory_capture",
         "description": (
             "Remember something worth keeping (auto-write allowed). Pass the thought as "
-            "content; a title is optional and is taken from the first sentence when absent."
+            "content, in the language the person used and close to their own words, not "
+            "translated: they will ask for it in those words. A title is optional and is "
+            "taken from the first sentence when absent."
         ),
         "inputSchema": {
             "type": "object",
@@ -1766,7 +1771,7 @@ TOOL_SPECS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },
@@ -1821,7 +1826,7 @@ TOOL_SPECS = [
             "type": "object",
             "properties": {
                 "session_id": {"type": "string", "description": "Stable chat ID. Reuse the startup ID on retries and session end."},
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },
@@ -1857,7 +1862,7 @@ TOOL_SPECS = [
             "type": "object",
             "properties": {
                 "session_id": {"type": "string", "description": "Stable chat ID. Reuse the startup ID on retries and session end."},
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },

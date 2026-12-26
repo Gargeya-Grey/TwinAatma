@@ -74,6 +74,16 @@ class WhatAHostSees(TempVaultCase):
                        "memory_session_start", "memory_search", "memory_capture"):
             self.assertIn(needed, start)
 
+    def test_a_fact_is_saved_in_the_language_it_was_told_in(self):
+        """Both hosts wrote a Hindi and a Japanese fact down in English. The next question comes
+        in the person's language, and a search by words then finds nothing."""
+        tools = {tool["name"]: tool for tool in self.ask("tools/list")["tools"]}
+        self.assertIn("in the language the person used", tools["memory_capture"]["description"])
+        for name, field in (("memory_search", "query"), ("memory_session_start", "task_hint"),
+                            ("memory_breathe", "task_hint"), ("memory_bootstrap_context", "task_hint")):
+            asked = tools[name]["inputSchema"]["properties"][field]
+            self.assertIn("in the language the person used", asked.get("description", ""), name)
+
 
 if __name__ == "__main__":
     unittest.main()
