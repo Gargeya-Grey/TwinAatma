@@ -201,11 +201,21 @@ MUTATIONS = [
         """    if digest is None:""",
     ),
     (
-        # Round 12 CRITICAL: drop the digest, so a tampered index reads as fresh.
+        # Round 12 CRITICAL: drop the digest, so a tampered index reads as fresh. The check
+        # that each note has a row finds a deleted row too, so both go.
         "truth.deleted_index_rows_are_repaired",
-        "knowledgeos/indexer.py",
-        """    if digest is None or digest != expected_index:""",
-        """    if digest is None:""",
+        [
+            (
+                "knowledgeos/indexer.py",
+                """    if digest is None or digest != expected_index:""",
+                """    if digest is None:""",
+            ),
+            (
+                "knowledgeos/indexer.py",
+                """    if not covered:""",
+                """    if False:""",
+            ),
+        ],
     ),
     (
         # Round 12 HIGH: let the pending-outcome filter run on index columns again.

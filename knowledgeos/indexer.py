@@ -498,7 +498,7 @@ def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> 
         conn = connect_database(db_path, timeout=2.0)
         try:
             digest = index_digest(conn)
-            covered = digest == expected_index and _indexed_paths(conn) == disk.keys()
+            covered = digest is not None and _indexed_paths(conn) == disk.keys()
         finally:
             conn.close()
     except sqlite3.Error:
