@@ -82,13 +82,17 @@ class TempVaultCase(unittest.TestCase):
     def setUp(self) -> None:
         from knowledgeos.init_vault import init_vault
 
+        # Cleanups, not `tearDown`: they run after every cleanup that a test registers, so
+        # a test that puts the environment back cannot leave this folder set for the next.
         self._tmp = tempfile.TemporaryDirectory(prefix="ta-test-")
+        self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name).resolve()
         self.vault = self.root / "vault"
         # Keep the gate ledger, key and lock out of the real install so tests are
         # hermetic and can never touch the machine's actual proposal history.
-        self._old_state = os.environ.get("KNOWLEDGEOS_STATE_DIR")
-        os.environ["KNOWLEDGEOS_STATE_DIR"] = str(self.root / "state")
+        environment = mock.patch.dict(os.environ, {"KNOWLEDGEOS_STATE_DIR": str(self.root / "state")})
+        environment.start()
+        self.addCleanup(environment.stop)
         self.init_result = init_vault(
             self.vault,
             source_root=ROOT,
@@ -96,13 +100,6 @@ class TempVaultCase(unittest.TestCase):
             non_interactive=True,
         )
         seed_owner_identity(self.vault)
-
-    def tearDown(self) -> None:
-        if self._old_state is None:
-            os.environ.pop("KNOWLEDGEOS_STATE_DIR", None)
-        else:
-            os.environ["KNOWLEDGEOS_STATE_DIR"] = self._old_state
-        self._tmp.cleanup()
 
     # --- helpers -----------------------------------------------------------
 
