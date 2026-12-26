@@ -27,13 +27,13 @@ from knowledgeos.data_ops import personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
+from knowledgeos.words import spaced
 
 DB_NAME = "knowledge_index.db"
 MANIFEST_REL = ".knowledgeos/index-manifest.json"
 LOCK_REL = ".knowledgeos/index-rebuild.lock"
 LOCK_STALE_SECONDS = 600.0
 LOCK_WAIT_SECONDS = 30.0
-MANIFEST_VERSION = 1
 
 # Never indexed: tool state, editor state, vendor code, trash.
 SKIP_DIRS = {
@@ -357,34 +357,17 @@ def _file_signature(path: Path) -> list[Any] | None:
     return [after.st_size, after.st_mtime_ns, digest.hexdigest()]
 
 
-def build_manifest(
-    vault: Path,
-    files: list[Path] | None = None,
-    skip: set[str] | None = None,
-    index_digest: str | None = None,
-) -> dict[str, Any]:
-    vault = vault.resolve()
-    files = files if files is not None else iter_memory_markdown(vault)
-    skip = skip or set()
-    entries: dict[str, list[Any]] = {}
-    for path in files:
-        try:
-            rel = path.relative_to(vault).as_posix()
-        except ValueError:
-            continue
-        if rel in skip:
-            # Unparseable last time: leave it out so the next tick retries it.
-            continue
-        signature = _file_signature(path)
-        if signature is not None:
-            entries[rel] = signature
+def _manifest(files: dict[str, Any], digest: str | None) -> dict[str, Any]:
+    """What was indexed. An index that another version of the toolkit wrote is built again."""
+    from knowledgeos import __version__
+
     manifest = {
-        "version": MANIFEST_VERSION,
+        "version": __version__,
         "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "files": entries,
+        "files": files,
     }
-    if index_digest:
-        manifest["index"] = index_digest
+    if digest:
+        manifest["index"] = digest
     return manifest
 
 
@@ -503,6 +486,8 @@ def index_digest(conn: sqlite3.Connection) -> str | None:
 
 
 def load_manifest(vault: Path) -> dict[str, Any] | None:
+    from knowledgeos import __version__
+
     path = manifest_path(vault)
     if not path.exists():
         return None
@@ -510,7 +495,7 @@ def load_manifest(vault: Path) -> dict[str, Any] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or data.get("version") != MANIFEST_VERSION:
+    if not isinstance(data, dict) or data.get("version") != __version__:
         return None
     if not isinstance(data.get("files"), dict):
         return None
@@ -961,15 +946,10 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
             (normalize_link(raw, rel, lookup), raw)
             for raw in extract_raw_links(body_only)
         ]
-        fts_row = (
-            rel,
-            title,
-            # Index the whole body. Truncating at 1 MB made the tail of a long note
-            # silently unsearchable while `get_note` happily returned it.
-            body_only,
-            _as_text(fm.get("tags") or ""),
-            _as_text(fm.get("description") or ""),
-        )
+        # Index the whole body. Truncating at 1 MB made the tail of a long note silently
+        # unsearchable while `get_note` happily returned it.
+        fts_row = (rel, *map(spaced, (title, body_only, _as_text(fm.get("tags") or ""),
+                                      _as_text(fm.get("description") or ""))))
         return (rel, (note_data, resolved_links, fts_row, observed.signature))
     except Exception as e:
         try:
@@ -1053,15 +1033,7 @@ def index_files(vault: Path | str, paths: list[Path]) -> dict[str, Any]:
                     signature = signatures.get(rel)
                     if signature is not None:
                         files[rel] = list(signature)
-                save_manifest(
-                    vault,
-                    {
-                        "version": MANIFEST_VERSION,
-                        "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                        "files": files,
-                        "index": digest,
-                    },
-                )
+                save_manifest(vault, _manifest(files, digest))
                 return counts
         finally:
             if conn is not None:
@@ -1137,15 +1109,8 @@ def rebuild_index(vault: Path | str) -> dict[str, Any]:
         final_state = index_state(db_path)
         if final_state != "ok":
             raise OSError(f"The rebuilt note index is not usable ({final_state})")
-        digest = counts.pop("index_digest", None)
-        manifest = {
-            "version": MANIFEST_VERSION,
-            "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "files": {rel: list(signature) for rel, signature in signatures.items()},
-        }
-        if digest:
-            manifest["index"] = digest
-        save_manifest(vault, manifest)
+        save_manifest(vault, _manifest(
+            {rel: list(signature) for rel, signature in signatures.items()}, counts.pop("index_digest", None)))
         counts["index_state"] = final_state
         return counts
 

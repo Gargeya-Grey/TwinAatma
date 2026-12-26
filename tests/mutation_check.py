@@ -112,11 +112,7 @@ MUTATIONS = [
         # own tokenizer, so "running" no longer matches "run".
         "reads.stemmed_query_survives_a_locked_index",
         "knowledgeos/memory.py",
-        """            row = self.conn.execute(
-                "SELECT count(*) FROM t WHERE t MATCH ?", (self.query,)
-            ).fetchone()
-            if row and row[0]:
-                return True""",
+        """            return bool(self._ask("count(*)", text)[0])""",
         """            return self.raw.lower() in (text or "").lower()""",
     ),
     (
@@ -180,6 +176,11 @@ MUTATIONS = [
                     # Rebuilt from the file, never from the index.""",
                 """                if False:
                     # Rebuilt from the file, never from the index.""",
+            ),
+            (
+                "knowledgeos/search.py",
+                """'' AS snippet""",
+                """substr(f.body, 1, 160) AS snippet""",
             ),
             (
                 "knowledgeos/indexer.py",
@@ -353,7 +354,7 @@ MUTATIONS = [
         "reads.a_prefix_still_finds_the_note",
         "knowledgeos/memory.py",
         """                    supported = any(field_contains(field) for field in metadata_buckets)""",
-        """                    supported = matcher.matches(text)""",
+        """                    supported = matcher.verdict(text) is not False""",
     ),
     (
         # Round 13 HIGH: reconcile only the paths `notes` knows about, orphaning rows.
@@ -409,7 +410,7 @@ MUTATIONS = [
         "reads.an_undecidable_query_does_not_resurrect_a_row",
         "knowledgeos/memory.py",
         """                        supported = matcher.verdict(text) is True""",
-        """                        supported = matcher.matches(text)""",
+        """                        supported = matcher.verdict(text) is not False""",
     ),
 
     # --- round fourteen -----------------------------------------------------

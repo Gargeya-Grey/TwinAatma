@@ -82,9 +82,7 @@ class ConceptExpansionTests(unittest.TestCase):
 
     def test_a_task_without_concept_words_keeps_plain_word_matching(self):
         self.assertEqual(search._concept_expansions("Zyxt qwerv plonk"), [])
-        lexical, expansion, substrings = search._context_parts("Zyxt qwerv plonk")
-        self.assertEqual((expansion, substrings), ([], []))
-        self.assertEqual(search._context_query("Zyxt qwerv plonk"), " OR ".join(lexical))
+        self.assertEqual(search._context_query("Zyxt qwerv plonk"), '"zyxt" OR "qwerv" OR "plonk"')
 
     def test_lookup_folds_accents_and_regular_plurals(self):
         self.assertEqual(search._fold("Japonés"), "japones")

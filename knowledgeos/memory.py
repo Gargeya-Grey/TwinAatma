@@ -6,7 +6,7 @@ unless explicitly accepted.
 from __future__ import annotations
 
 import datetime
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import wraps
 from threading import local
@@ -23,12 +23,16 @@ from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.self_model import SECTION_ALIASES, load_self
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
                                      metadata_text, policy_boundary)
+from knowledgeos.words import spaced, unspaced
 
 SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
 PROPOSAL_MODES = {"replace", "append"}
 _TABLE_HEADER = ["| Topic | Shift Observed | Date Flagged | Evidence |", "|---|---|---|---|"]
 FENCE_RE = re.compile(r"(`{3,})")
 STARTUP_CONTEXT_BYTES = 16 * 1024
+SNIPPET_CHARS = 180
+# Japanese and Chinese put no space after a sentence.
+_SENTENCE_END = re.compile(r"\r?\n[ \t]*\r?\n|[.!?][\"'’”)\]]*\s+|[。！？][\"'’”)\]」』）]*\s*")
 
 
 def _context_bytes(value: dict[str, Any]) -> int:
@@ -352,7 +356,7 @@ class MemoryAPI:
                 except (OSError, ValueError):
                     # Deleted, or made unreadable. Serving its text would be a lie.
                     continue
-                frontmatter, _body = split_frontmatter(text)
+                frontmatter, body = split_frontmatter(text)
                 updated = dict(row)
                 _refresh_display_fields(updated, frontmatter, path, text)
                 if needle:
@@ -400,7 +404,7 @@ class MemoryAPI:
                     # Rebuilt from the file, never from the index. That is what makes the
                     # quoted sentence the user's own: a forged `notes_fts.body` has
                     # nothing to do with what this function returns.
-                    updated["snippet"] = _snippet(text, query)
+                    updated["snippet"] = matcher.excerpt(body, SNIPPET_CHARS)[0].replace("\n", " ").strip()
                 out.append(updated)
         finally:
             matcher.close()
@@ -1207,9 +1211,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 row["excerpt_start"] = note["body_start"]
                 row["excerpt_end"] = note["body_end"]
                 row["sha256"] = note["sha256"]
-                if row.get("snippet") and row["snippet"] in row["excerpt"]:
-                    row.pop("snippet", None)
-                for key in ("score", "source", "rank"):
+                for key in ("snippet", "score", "source", "rank"):
                     row.pop(key, None)
                 for key in ("type", "status", "entity_id"):
                     if not row.get(key):
@@ -1258,10 +1260,6 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                                "offset_basis": "canonical_section"}
                 identity["sections"][key] = excerpt
                 _partial_context(ctx, "self.sections")
-        if _context_bytes(ctx) > max_bytes:
-            for row in ctx.get("relevant", {}).get("ranked", []):
-                if row.pop("snippet", None) is not None:
-                    _partial_context(ctx, "relevant.ranked.snippets")
         for name, rows in groups[:-1]:
             while rows and _context_bytes(ctx) > max_bytes:
                 rows.pop()
@@ -1537,38 +1535,26 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
 
 class _FtsMatcher:
-    """Decide whether a note still matches a query, the way the index would.
+    """Decide whether a note still matches a query, and where, the way the index would.
 
     A plain substring test is not the same question, and neither is a hand-rolled
     stemmer. The index is FTS5 with ``porter unicode61``, so ``reviews`` matches
-    ``reviewed`` and ``running`` matches ``run``. Approximating that in Python produced
-    both errors: round eleven's substring test dropped stemmed hits (``reviews``,
-    ``deploys``, and three of twenty queries in the round-twelve probe), and
-    ``_matches_query``'s ``any(stem)`` rule kept a row whose note no longer contained the
-    query at all — the reviewer's note had lost "falsified" and still matched "vendor audit
-    falsified".
+    ``reviewed`` and ``running`` matches ``run``. Approximating that in Python dropped
+    stemmed hits, and kept a row whose note had lost a word of the query.
 
     So ask SQLite, with the same tokenizer, on a throwaway in-memory table. It is exact,
     it costs one INSERT per candidate, and it cannot drift from the index.
     """
 
     def __init__(self, query: str, *, context: bool = False) -> None:
-        from knowledgeos.search import _context_query, _context_substrings, _fts_query, _needs_substring_fallback
+        from knowledgeos.search import _context_query, _fts_query, _has_symbol
 
         self.query = _context_query(query or "") if context else _fts_query(query or "")
-        # Concept expansions in CJK or kana are found by substring, so they are re-tested
-        # the same way.
-        self.expansion_substrings = _context_substrings(query or "") if context else []
         self.conn: sqlite3.Connection | None = None
         self.raw = (query or "").strip()
-        # Mirror the index's own choice of matcher. For kana, CJK, hangul and emoji
-        # `unicode61` tokenises per character, so `blended_search` answers those with a
-        # LIKE scan. Asking FTS5 here instead would drop a note the index had just found
-        # — the CJK regression test caught exactly that as the one failure of this change.
-        self.substring = bool(self.raw) and _needs_substring_fallback(self.raw)
-        if not query:
-            return
-        if self.substring:
+        # `blended_search` looks for such a query as it was written when no word matches.
+        self.as_written = _has_symbol(self.raw)
+        if not self.raw or self.query == '""':
             return
         try:
             self.conn = sqlite3.connect(":memory:")
@@ -1581,55 +1567,77 @@ class _FtsMatcher:
     def verdict(self, text: str) -> bool | None:
         """True, False, or ``None`` when the query cannot be decided.
 
-        "Undecidable" used to be indistinguishable from "matched", because the error path
-        and the hit path both returned ``True``. That is safe for a snippet — the text is
-        re-derived from the file either way — but it hides a real class: a query like
-        ``---``, ``!!!``, ``"`` or ``*`` tokenises to nothing, so `_fts_query` produces the
-        empty phrase, SQLite raises on it, and *every* row was kept. The caller was then
-        told a note matched a query that never matched anything.
-
-        Returning the distinction costs nothing and lets each caller choose: dropping
-        rows on ``None`` would lose notes, so they keep them, but the answer can now say
-        the match could not be verified instead of asserting one.
+        A query like ``---``, ``!!!``, ``"`` or ``*`` holds no word. That is no support:
+        counting it as a match kept every row for a query that never matched anything.
         """
-        if self.substring:
-            return self.raw.lower() in (text or "").lower()
-        if self.conn is None or not self.query or self.query == '""':
-            return None
+        if self.as_written and self.raw.lower() in (text or "").lower():
+            return True
+        if self.conn is None:
+            return False if self.as_written else None
         try:
-            self.conn.execute("DELETE FROM t")
-            self.conn.execute("INSERT INTO t(body) VALUES (?)", (text,))
-            row = self.conn.execute(
-                "SELECT count(*) FROM t WHERE t MATCH ?", (self.query,)
-            ).fetchone()
-            if row and row[0]:
-                return True
+            return bool(self._ask("count(*)", text)[0])
         except sqlite3.Error:
             return None
-        return any(term in (text or "") for term in self.expansion_substrings)
 
-    def matches(self, text: str) -> bool:
-        """True unless the note positively fails to match.
+    def _ask(self, what: str, text: str, *values: Any) -> tuple[Any, ...] | None:
+        """One row about the text, held the way the index holds it."""
+        self.conn.execute("DELETE FROM t")
+        self.conn.execute("INSERT INTO t(body) VALUES (?)", (spaced(text or ""),))
+        return self.conn.execute(f"SELECT {what} FROM t WHERE t MATCH ?", (*values, self.query)).fetchone()
 
-        ``None`` (undecidable) counts as a match: a snippet is re-derived from the file
-        either way, so keeping it cannot quote stale text, while dropping it would lose a
-        note the caller really did write.
-        """
-        return self.verdict(text) is not False
+    def _focus(self, body: str) -> int:
+        """Where in the body the words of the query stand closest together, or -1."""
+        row = None
+        opening = "\ue000"
+        while opening in body:
+            opening += "\ue000"
+        if self.conn is not None:
+            with suppress(sqlite3.Error):
+                row = self._ask("snippet(t, 0, ?, '', '', 64)", body, opening)
+        if row is None:
+            return body.lower().find(self.raw.lower()) if self.raw else -1
+        before, _, match = str(row[0]).partition(opening)
+        anchor = body.find(unspaced(before + match.replace(opening, "")))
+        # Counted up to the first letter that matched: a space in front of it is part of
+        # the note, or was put there for the index.
+        return anchor + len(unspaced(before + match[:1])) - 1 if anchor >= 0 else -1
+
+    def excerpt(self, body: str, max_chars: int) -> tuple[str, int]:
+        """The passage of the body that answers the query, and where it starts."""
+        def prefix(text: str) -> str:
+            return text[:max_chars].encode("utf-8")[:max_chars].decode("utf-8", errors="ignore")
+
+        if len(body) <= max_chars and len(body.encode("utf-8")) <= max_chars:
+            return body, 0
+        focus = self._focus(body)
+        if focus < 0:
+            return prefix(body), 0
+        paragraphs = [0] + [match.end() for match in re.finditer(r"\r?\n[ \t]*\r?\n", body)] + [len(body)]
+        start = max(point for point in paragraphs if point <= focus)
+        end = min(point for point in paragraphs if point > focus)
+        if re.fullmatch(r"#{1,6}[ \t]+[^\r\n]+", body[start:end].strip()):
+            following = [point for point in paragraphs if point > end]
+            if following:
+                end = following[0]
+        if end - start <= max_chars and len(body[start:end].encode("utf-8")) <= max_chars:
+            return body[start:end], start
+        lead = body[max(0, focus - max_chars):focus].encode("utf-8")[-(max_chars // 3):].decode("utf-8", errors="ignore")
+        start = focus - len(lead)
+        end = start + len(prefix(body[start:]))
+        # Keep whole sentences or paragraphs when the selected passage fits the budget.
+        boundaries = [0] + [match.end() for match in _SENTENCE_END.finditer(body)] + [len(body)]
+        starts = [point for point in boundaries if start <= point <= focus]
+        ends = [point for point in boundaries if focus < point <= end]
+        if starts:
+            start = starts[0]
+        if ends:
+            end = ends[-1]
+        return body[start:end], start
 
     def close(self) -> None:
         if self.conn is not None:
             self.conn.close()
             self.conn = None
-
-
-def _matches_query(text: str, query: str) -> bool:
-    """Single-shot convenience wrapper around :class:`_FtsMatcher`."""
-    matcher = _FtsMatcher(query)
-    try:
-        return matcher.matches(text)
-    finally:
-        matcher.close()
 
 
 def _derived_title(path: Path, text: str, frontmatter: dict[str, Any]) -> str:
@@ -1696,80 +1704,12 @@ def _refresh_display_fields(
         row[key] = rendered
 
 
-def _snippet(text: str, query: str, radius: int = 90) -> str:
-    low = text.lower()
-    q = query.lower()
-    i = low.find(q)
-    if i < 0:
-        return text[: radius * 2].replace("\n", " ")
-    start = max(0, i - radius)
-    end = min(len(text), i + len(query) + radius)
-    return text[start:end].replace("\n", " ")
-
-
 def _task_excerpt(body: str, task_hint: str, max_chars: int) -> tuple[str, int]:
-    def prefix(text: str) -> str:
-        return text[:max_chars].encode("utf-8")[:max_chars].decode("utf-8", errors="ignore")
-
-    if len(body) <= max_chars and len(body.encode("utf-8")) <= max_chars:
-        return body, 0
-    fragment = ""
-    focus = 0
     matcher = _FtsMatcher(task_hint, context=True)
     try:
-        if matcher.conn is not None:
-            opening, closing = "\ue000", "\ue001"
-            while opening in body or closing in body:
-                opening += "\ue000"
-                closing += "\ue001"
-            matcher.conn.execute("INSERT INTO t(body) VALUES (?)", (body,))
-            row = matcher.conn.execute(
-                "SELECT snippet(t, 0, ?, ?, '', 64) FROM t WHERE t MATCH ?",
-                (opening, closing, matcher.query),
-            ).fetchone()
-            if row:
-                marked = str(row[0])
-                focus = marked.find(opening)
-                fragment = marked.replace(opening, "").replace(closing, "")
-        elif matcher.substring:
-            offset = body.lower().find(task_hint.lower())
-            if offset >= 0:
-                fragment = body[offset:offset + len(task_hint)]
-    except sqlite3.Error:
-        pass
+        return matcher.excerpt(body, max_chars)
     finally:
         matcher.close()
-    if not fragment:
-        # A concept expansion found by substring (CJK, kana) has no FTS snippet.
-        fragment = next((term for term in matcher.expansion_substrings if term in body), "")
-
-    anchor = body.find(fragment) if fragment else -1
-    if anchor < 0:
-        return prefix(body), 0
-    focus = anchor + max(0, focus)
-    paragraphs = [0] + [match.end() for match in re.finditer(r"\r?\n[ \t]*\r?\n", body)] + [len(body)]
-    start = max(point for point in paragraphs if point <= focus)
-    end = min(point for point in paragraphs if point > focus)
-    if re.fullmatch(r"#{1,6}[ \t]+[^\r\n]+", body[start:end].strip()):
-        following = [point for point in paragraphs if point > end]
-        if following:
-            end = following[0]
-    if end - start <= max_chars and len(body[start:end].encode("utf-8")) <= max_chars:
-        return body[start:end], start
-    lead = body[max(0, focus - max_chars):focus].encode("utf-8")[-(max_chars // 3):].decode("utf-8", errors="ignore")
-    start = focus - len(lead)
-    end = start + len(prefix(body[start:]))
-    # Keep whole sentences or paragraphs when the selected passage fits the budget.
-    boundaries = [0] + [match.end() for match in re.finditer(
-        r"\r?\n[ \t]*\r?\n|[.!?。！？][\"'’”\)\]]*\s+", body
-    )] + [len(body)]
-    starts = [point for point in boundaries if start <= point <= focus]
-    ends = [point for point in boundaries if focus < point <= end]
-    if starts:
-        start = starts[0]
-    if ends:
-        end = ends[-1]
-    return body[start:end], start
 
 
 def _extract_proposed(text: str) -> str | None:

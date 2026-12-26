@@ -6,7 +6,8 @@ neither a question nor a copy repeats that word exactly.
 
 `spaced` puts a space around each letter of these scripts. The text index receives every
 text in this form, so it holds each letter as a word of its own, and a phrase of letters
-finds any part of a sentence. Text in other scripts is not changed.
+finds any part of a sentence. Korean goes into the index the same way: it has spaces, but
+a particle or an ending is written onto the word. Text in other scripts is not changed.
 """
 from __future__ import annotations
 
@@ -17,23 +18,32 @@ _HAN = "々-〇㐀-䶿一-鿿豈-﫿\U00020000-\U0003ffff"
 _KATAKANA = "ァ-ヺー-ヿ"
 _HIRAGANA = "ぁ-ゟ"
 _SOUTHEAST_ASIAN = "฀-໿က-႟ក-៿"
+_HANGUL = "가-힣"
 UNSPACED = re.compile(f"[{_HAN}{_KATAKANA}{_HIRAGANA}{_SOUTHEAST_ASIAN}]")
-_SPACED = re.compile(f" ?({UNSPACED.pattern}) ?")
+_BY_LETTER = re.compile(f"[{_HAN}{_KATAKANA}{_HIRAGANA}{_SOUTHEAST_ASIAN}{_HANGUL}]")
+_SPACED = re.compile(f" ?({_BY_LETTER.pattern}) ?")
 # How many letters say something on their own. Two for Chinese characters, three for
 # katakana, four for scripts with a letter for each sound. Hiragana mostly carries
-# grammar, so it counts only in a text that holds nothing else.
-_RUNS = [(re.compile(f"[{letters}]+"), width) for letters, width in
-         ((_HAN, 2), (_KATAKANA, 3), (_SOUTHEAST_ASIAN, 4))]
+# grammar, so it counts only in a text that holds nothing else. A Korean word says it at
+# its start: "회의는", "회의를" and "회의실에서" all begin with "회의".
+_RUNS = [*((re.compile(f"[{letters}]+"), width) for letters, width in
+           ((_HAN, 2), (_KATAKANA, 3), (_SOUTHEAST_ASIAN, 4))),
+         (re.compile(f"(?<![{_HANGUL}])[{_HANGUL}]{{1,2}}"), 2)]
 _HIRAGANA_RUN = re.compile(f"[{_HIRAGANA}]+")
 
 
 def spaced(text: str) -> str:
-    return UNSPACED.sub(r" \g<0> ", text)
+    return _BY_LETTER.sub(r" \g<0> ", text)
 
 
 def unspaced(text: str) -> str:
     """The text that `spaced` was given."""
     return _SPACED.sub(r"\1", text)
+
+
+def other_words(text: str) -> str:
+    """The text without the letters that `pieces` takes."""
+    return _BY_LETTER.sub(" ", text)
 
 
 def word_count(text: str) -> int:
@@ -42,7 +52,7 @@ def word_count(text: str) -> int:
 
 
 def pieces(text: str) -> list[str]:
-    """Short overlapping pieces of the runs in `text` that hold no space between words."""
+    """What a question in these scripts asks about: short pieces of its sentences."""
     def cut(run: str, width: int) -> list[str]:
         letters = "".join(ch for ch in run if unicodedata.category(ch)[0] == "L")
         return [letters[i:i + width] for i in range(max(1, len(letters) - width + 1))] if letters else []
