@@ -516,6 +516,12 @@ Priya" was lost without a word. A known limit of search, found at the same time:
 question gives the first two syllables of each word, so `팀회의는` does not find a note that says
 only `회의`.
 
+**16. The two orders to an assistant stand in the first 240 characters.** Codex shows its model
+only the start of what a server says about itself (247 characters in codex-cli 0.179) and hides
+the tools until it searches for them. The order to save stood behind that point. A fact that was
+only stated, without "remember this", was saved in 2 of 12 chats in six languages; with the
+order in front, in 12 of 12, and two chats with nothing to save stayed without a note.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)

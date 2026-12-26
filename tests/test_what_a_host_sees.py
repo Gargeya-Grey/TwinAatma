@@ -68,11 +68,14 @@ class WhatAHostSees(TempVaultCase):
                     self.assertEqual(after, before, "a new note appeared")
 
     def test_the_first_words_say_whose_memory_it_is_and_when_to_ask_it(self):
-        # Codex gives the first 512 characters of this text the most weight.
-        start = self.ask("initialize")["instructions"][:512]
-        for needed in ("the person's own", "Before you answer a question about them", "search files",
-                       "memory_session_start", "memory_search", "memory_capture"):
-            self.assertIn(needed, start)
+        # Codex hides the tools behind a search and shows its model the first 247 characters of
+        # this text, and nothing else. Both orders have to stand there.
+        text = self.ask("initialize")["instructions"]
+        for needed in ("The person's own", "When they state a fact", "memory_capture", "unasked.",
+                       "Before you answer about them", "memory_session_start."):
+            self.assertIn(needed, text[:240])
+        for needed in ("search files", "memory_search"):
+            self.assertIn(needed, text[:512])
 
     def test_a_fact_is_saved_in_the_language_it_was_told_in(self):
         """Both hosts wrote a Hindi and a Japanese fact down in English. The next question comes

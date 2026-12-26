@@ -106,6 +106,7 @@ the check first, so that it fails on the fault, then the code.
 | A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
 | A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |
 | A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |
+| An assistant that reads only the start of the server's text knows when to save and when to look | `tests/test_what_a_host_sees.py`: both orders stand in the first 240 characters |
 | A seeded defect of the mutation check names code that exists | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` |
 
 Never run `setup-host --global` on the owner's machine without `--print`. It registers a
