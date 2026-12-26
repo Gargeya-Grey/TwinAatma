@@ -78,6 +78,40 @@ class ANewTerminal(CommandCase):
                     self.assertIn("unplugged-disk", err)
 
 
+class BelowALinkedFolder(CommandCase):
+    """`/tmp` and `/var` are links on a Mac, `~/Dropbox` is one, and some home folders are."""
+
+    def test_setup_and_memory_work_when_a_folder_above_is_a_link(self):
+        (self.root / "disk").mkdir()
+        linked = self.root / "linked"
+        with self.directory_link(linked, self.root / "disk"):
+            os.environ["KNOWLEDGEOS_STATE_DIR"] = str(linked / "state")
+            vault = str(linked / "vault")
+            for argv in (["init", vault, "--name", "New Person"],
+                         ["setup-host", "--host", "cursor", "--vault", vault, "--write"],
+                         ["setup-host", "--host", "codex", "--vault", vault, "--global", "--print"],
+                         ["setup-host", "--host", "codex", "--vault", vault, "--out", str(linked / "codex.toml")],
+                         ["memory", "memory_capture", "--content", "Billing runs on Postgres.", "--vault", vault],
+                         ["self", "pending", "--vault", vault]):
+                with self.subTest(argv=argv):
+                    code, out, err, _ = self.run_cli(*argv)
+                    self.assertEqual(code, 0, out + err)
+            identity = json.loads((linked / "vault" / ".knowledgeos-vault.json").read_text(encoding="utf-8"))["vault_id"]
+            call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "memory_search", "arguments": {"query": "what runs billing"}}}
+            done = subprocess.run(
+                [sys.executable, "-B", "-m", "knowledgeos", "mcp", "--host-vault-id", identity, "--vault", vault],
+                input=json.dumps(call) + "\n", capture_output=True, text=True, timeout=60,
+                cwd=self.root, env={**os.environ, "PYTHONPATH": str(ROOT)})
+            self.assertIn("Billing runs on Postgres", done.stdout, done.stderr)
+
+    def test_init_from_python_accepts_the_same_folder(self):
+        (self.root / "disk").mkdir()
+        linked = self.root / "linked"
+        with self.directory_link(linked, self.root / "disk"):
+            self.assertTrue(init_vault(linked / "vault")["ok"])
+
+
 class AVaultThatMoved(TempVaultCase):
     def test_the_server_says_so_and_starts_no_second_memory(self):
         gone = self.root / "old-place"

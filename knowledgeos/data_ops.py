@@ -30,6 +30,14 @@ def _generated_hashes(receipt: Path) -> tuple[str | None, ...]:
         raise ValueError(f"Invalid generated output receipt: {receipt}") from error
 
 
+def follow_parents(path: Path) -> Path:
+    """``path`` with every link above it followed. The last part stays, so a check still sees a link there.
+
+    A link above is ordinary: /tmp and /var on macOS, ~/Dropbox, a home folder on another disk.
+    """
+    return Path(os.path.realpath(path.parent)) / path.name
+
+
 def plain_vault_path(vault: Path, path: Path) -> Path:
     """Check lexical containment before resolving, and refuse linked components."""
     vault = Path(os.path.abspath(vault))

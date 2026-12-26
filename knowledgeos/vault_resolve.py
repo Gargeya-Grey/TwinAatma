@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import stat
 
+from knowledgeos.data_ops import follow_parents
+
 MARKER_FILES = (".knowledgeos-vault.json", "knowledgeos.config.json")
 SELF_REL = Path("People") / "Self.md"
 MARKER_LIMIT = 64 * 1024
@@ -87,6 +89,9 @@ class _VaultMarkers:
         path = Path(raw).expanduser()
         if not path.is_absolute():
             path = Path.cwd() / path
+        if ".." not in path.parts:
+            # With a `..` after a link the path can name two folders. Those stay refused below.
+            path = follow_parents(path)
         for component in (*reversed(path.parents), path):
             if component in self.directories:
                 continue

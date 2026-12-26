@@ -19,7 +19,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from knowledgeos.data_ops import plain_vault_path
+from knowledgeos.data_ops import follow_parents, plain_vault_path
 from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes
 
 STARTER_DIRS = [
@@ -359,7 +359,7 @@ def init_vault(
     from knowledgeos.resources import toolkit_root
 
     source_root = (source_root or toolkit_root()).resolve()
-    target = Path(os.path.abspath(target))
+    target = follow_parents(Path(os.path.abspath(target)))
     plain_vault_path(target, target)
     src_hooks_json = source_root / ".cursor" / "hooks.json"
     rendered_hooks = _hooks_config(src_hooks_json, target, source_root) if src_hooks_json.exists() else None

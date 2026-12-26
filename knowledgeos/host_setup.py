@@ -609,9 +609,9 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
             return 0 if done else 1
         if args.out:
             cfg = build_config(args.host, vault, args.transport)
-            from knowledgeos.data_ops import plain_vault_path
+            from knowledgeos.data_ops import follow_parents, plain_vault_path
             text = _render_config(args.host, cfg)
-            target = Path(os.path.abspath(args.out.expanduser()))
+            target = follow_parents(Path(os.path.abspath(args.out.expanduser())))
             try:
                 target = plain_vault_path(Path(target.anchor), target)
             except ValueError as exc:

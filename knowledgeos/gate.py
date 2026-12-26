@@ -42,6 +42,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterator
 
+from knowledgeos.data_ops import follow_parents
 from knowledgeos.self_model import SECTION_ALIASES
 
 LEDGER_DIR_NAME = "self-proposals"
@@ -70,12 +71,12 @@ _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff
 def _state_home() -> Path:
     override = os.environ.get("KNOWLEDGEOS_STATE_DIR")
     if override:
-        return Path(override).expanduser()
+        return follow_parents(Path(override).expanduser())
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     else:
         base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "TwinAatma"
+    return follow_parents(Path(base) / "TwinAatma")
 
 
 def vault_id(vault: Path) -> str | None:
