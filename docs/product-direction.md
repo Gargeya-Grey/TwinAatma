@@ -392,6 +392,41 @@ What this order changes:
   Candidates until then: recall for a question with other words, hook speed in a large
   vault, a `{...}` mapping in metadata.
 
+## Decisions of 25 December 2026: the first day on any machine
+
+The step before outside testers is that the first day passes on macOS with Claude Code
+and with Codex, in any language and from any folder. It did not. A vault below a linked
+folder such as `/tmp` was refused, `codex exec` cancelled every memory call, a command
+in a new terminal took the home folder for a vault, and no question in Japanese,
+Chinese, Thai, Khmer or Korean found an answer.
+
+**1. In a script without spaces, each letter is a word of the text index.** So is each
+Korean syllable. A phrase of letters then finds any part of a sentence, and one query
+ranks every language. Korean has spaces, but a particle is written onto the word and a
+compound has none: a search by the first letters of a word would lose `회의` in
+`팀회의`. The limit: only English has a list of common words. A question in Hindi,
+German or French can also offer an unrelated note that shares such a word.
+
+**2. For forgetting, two such letters count as one word.** So 4 to 16 letters stand for
+the 2 to 8 words by which a forgotten text is recognised in English. The limit: an
+ordinary phrase that stands as its own line in a forgotten note ("Next steps",
+`よろしくお願いします`) withholds every note that holds it. Version 0.4 cannot read a
+policy with these fingerprints, and then it releases nothing.
+
+**3. A command uses the one vault this computer knows, and says which.** With several it
+lists them. A vault that was named, by option or by environment, is never replaced by
+another, and a server whose vault is gone does not start a new, empty memory.
+
+**4. Each tool tells the host what it does.** It changes nothing, it only adds, or the
+host should ask first. A tool that nobody has placed is announced as one to ask about.
+`memory_accept_self_update` is announced as changing nothing, because it always refuses:
+the question "allow this?" would suggest that a yes in chat counts.
+
+**5. An index belongs to one version of the toolkit.** The version stands in the signed
+manifest, and another version builds the index again. An open chat keeps the server of
+the old version, so after an update the two build in turn until the assistant is
+started again: correct answers, but slow.
+
 ## Speed at 10,000 notes is deferred, on purpose
 
 Every request reads and hashes every note and recomputes a digest of the whole index.

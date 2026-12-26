@@ -98,6 +98,8 @@ the check first, so that it fails on the fault, then the code.
 | Import does not enter a link while it walks, and names what it skips or withholds | `tests/test_import_memory.py` |
 | A document names only tools that exist | `tests/test_docs.py` |
 | No text for the assistant says that an answer in chat decides a profile change | `tests/test_first_contact.py`, class `AWaitingProfileChange`: every starter file, hook, tool description and chat start is read |
+| A fact is found again in the script it was written in, by search, before a prompt and at the start of a chat | `tests/test_every_script.py`: 13 languages on each route |
+| A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |
 | A seeded defect of the mutation check names code that exists | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` |
 
 Never run `setup-host --global` on the owner's machine without `--print`. It registers a
