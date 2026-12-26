@@ -16,7 +16,8 @@ class CodexRequiredSetupTests(unittest.TestCase):
     def setUp(self):
         self.directory = OUTPUT / uuid.uuid4().hex[:10]
         self.vault = self.directory / "vault"
-        self.vault.mkdir(parents=True)
+        (self.vault / "People").mkdir(parents=True)
+        (self.vault / "People/Self.md").write_text("# Self\n", encoding="utf-8")
         self.config = self.vault / ".codex/config.toml"
 
     def setup_host(self, label):
