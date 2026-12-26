@@ -347,6 +347,46 @@ def _hook_shadow_files(hooks_dir: Path, expected: set[str]) -> list[str]:
 
 
 
+def _next_steps(target: Path) -> list[str]:
+    """The commands that connect an assistant, ready to paste."""
+    from knowledgeos.host_setup import _shell_line
+    from knowledgeos.vault_resolve import known_vaults
+
+    # A command finds the vault by itself while this computer knows only one.
+    others = any(path != target for path in known_vaults())
+    vault = ["--vault", str(target)] if others else []
+    return [_shell_line(["twinaatma", "setup-host", "--host", host, "--global", *vault])
+            for host in ("claude-code", "codex")]
+
+
+def summary(result: dict) -> str:
+    """What `init` did, for the person who typed it."""
+    vault, kept = result["vault"], result["conflicts"]
+    lines = []
+    if result["dry_run"]:
+        lines += [f"Nothing was written. {vault} would get these files:", "",
+                  *(f"  {name}" for name in result["created_files"])]
+    elif not result["ok"]:
+        problems = [check.get("error") or "a file that setup wrote has an error, see `twinaatma validate`"
+                    for check in result["post_init"].values() if not check.get("ok")]
+        lines += [f"The vault at {vault} is not ready yet. Your files are as they were.",
+                  *(f"  {problem}" for problem in problems), "Repair this, then run the same command again."]
+    else:
+        claude, codex = result["next_steps"]
+        lines += [
+            f"Your vault is ready: {vault}", "",
+            "It is a folder of plain text notes, and it is yours. Your profile is People/Self.md.", "",
+            "Connect the assistant you use. Once is enough, for every folder:", "",
+            f"  {claude}", f"  {codex}", "",
+            "For Cursor, open the vault folder in it. For other assistants: twinaatma setup-host --help", "",
+            "Then start a new chat and tell it something to remember.",
+            "Memory in another assistant already?  twinaatma import <exported file>"]
+    if kept:
+        lines += ["", "You already had these files, and they stay as they are. The version of this toolkit is "
+                  "beside each, with `.new` in its name:", *(f"  {name}" for name in kept)]
+    return "\n".join(lines)
+
+
 def init_vault(
     target: Path,
     *,
@@ -383,8 +423,9 @@ def init_vault(
         refresh = is_vault_root(target)
         if remaining and not force and not refresh:
             raise FileExistsError(
-                f"Target is not empty: {target}. Use --force to fill in missing files "
-                "(existing files are never overwritten)."
+                f"{target} already holds files. To use this folder and its notes as your vault, run "
+                "the same command with --force: it adds its own folders and files, and yours are "
+                "never changed. Add --dry-run too to see the list first. Or name a new folder."
             )
     elif not dry_run:
         target.mkdir(parents=True, exist_ok=True)
@@ -448,9 +489,6 @@ def init_vault(
         plan.copy(example, target / "knowledgeos.config.example.json")
         plan.write(target / "knowledgeos.config.json", json.dumps(cfg, indent=2) + "\n")
 
-    license_file = source_root / "LICENSE"
-    if license_file.exists():
-        plan.copy(license_file, target / "LICENSE")
     contract = source_root / "AGENTS.md"
     if contract.exists():
         plan._write(target / "AGENTS.md", starter_contract(plain_vault_path(source_root, contract).read_bytes()))
@@ -536,8 +574,9 @@ def init_vault(
 Portable cognitive memory: markdown you own, agents can load, Self-model that compounds.
 
 ## User setup (once)
-Run `twinaatma setup-host --host cursor --write` inside the vault. After that, just chat —
-agents follow `AGENTS.md` and keep the twin current. You should not need to remember commands.
+Connect the assistant you use: `twinaatma setup-host --host claude-code --global`, or
+`--host codex`. After that, just chat in any folder. Your assistant keeps this memory up to
+date. Cursor is connected when you open this folder in it.
 
 ## Loop (agent-owned)
 Capture → Clarify → Connect → Decide → Execute → Record Outcome → Review → Update Self
@@ -562,7 +601,7 @@ Agents call `memory_ops_status` / session rituals. You answer a short question w
         f"""---
 type: index
 title: TwinAatma
-description: Start here: what this vault is and how the agent uses it.
+description: What this vault is and how your assistant uses it.
 schema: knowledgeos-v0.3
 status: active
 created: {today}
@@ -578,13 +617,17 @@ Technical toolkit: `knowledgeos` (CLI/package). Public brand: TwinAatma *(Twin-A
 
 ## Promise
 
-Wire MCP once (`twinaatma setup-host --host cursor --write`), then just chat. Agents follow
-[AGENTS.md](AGENTS.md) and keep your twin current — you should not need toolkit commands.
+Connect your assistant once, then just chat. Assistants follow [AGENTS.md](AGENTS.md) and
+keep this memory up to date.
 
-## Agent wiring (Cursor)
+## Connect an assistant
 
-This vault was initialized with a project MCP config at `.cursor/mcp.json`. If you move the
-vault, re-run `twinaatma setup-host --host cursor --write` from the new location.
+- Claude Code, in every folder: `twinaatma setup-host --host claude-code --global`
+- Codex, in every folder: `twinaatma setup-host --host codex --global`
+- Cursor: open this folder in it. Its config is in `.cursor/mcp.json`.
+
+If you move this folder, run the same line again inside the new folder. For Cursor that is
+`twinaatma setup-host --host cursor --write`.
 
 ## Identity
 
@@ -617,22 +660,15 @@ Assets/papers/
         "dry_run": dry_run,
         "created_files": plan.created,
         "conflicts": plan.conflicts,
-        "next_steps": [
-            f"cd {target}",
-            "Wire MCP once: twinaatma setup-host --host cursor --write",
-            "Open the vault in Cursor — hooks + AGENTS.md keep the twin autopilot alive",
-            "Chat normally — agents call memory_session_start; you answer a short question when asked",
-        ],
+        "next_steps": _next_steps(target),
     }
     if dry_run:
         return result
 
-    # Canonical project MCP config, plus the legacy single-file copy at the vault root.
     from knowledgeos.host_setup import build_config
 
     cursor_cfg = build_config("cursor", target)
     plan.write(target / ".cursor" / "mcp.json", json.dumps(cursor_cfg, indent=2) + "\n")
-    plan.write(target / "mcp.cursor.json", json.dumps(cursor_cfg, indent=2) + "\n")
 
     # A later setup-host can reconnect unchanged generated files after a restore.
     # Retain older proof on refresh, but never adopt an edited file as generated.
@@ -645,10 +681,9 @@ Assets/papers/
                 previous_files = previous["files"]
         except (ValueError, AttributeError):
             pass
-    expected = {
-        ".cursor/mcp.json": json.dumps(cursor_cfg, indent=2) + "\n",
-        "mcp.cursor.json": json.dumps(cursor_cfg, indent=2) + "\n",
-    }
+    expected = {".cursor/mcp.json": json.dumps(cursor_cfg, indent=2) + "\n"}
+    if (target / "mcp.cursor.json").exists():  # written by versions before 0.5
+        expected["mcp.cursor.json"] = expected[".cursor/mcp.json"]
     if rendered_hooks is not None:
         expected[".cursor/hooks.json"] = rendered_hooks
     generated_files = {}
@@ -677,7 +712,10 @@ Assets/papers/
         post["rebuild"] = {"ok": False, "error": str(e)}
     try:
         report = validate_vault(target)
-        post["validate"] = {"ok": report["summary"]["errors"] == 0, "summary": report["summary"]}
+        # Setup answers for the files it wrote. A note the person already had may have no
+        # metadata block, as most notes in an Obsidian folder do, and it is still a note.
+        own = [error for error in report["errors"] if error.get("path") in plan.created]
+        post["validate"] = {"ok": not own, "summary": report["summary"]}
     except Exception as e:
         post["validate"] = {"ok": False, "error": str(e)}
 

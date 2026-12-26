@@ -39,6 +39,12 @@ class RestoreHostConfigurationTests(unittest.TestCase):
                                   str(cls.original), "--non-interactive"])
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
+        # Versions before 0.5 also wrote this file, and a vault from then still has it.
+        shutil.copyfile(cls.original / ".cursor/mcp.json", cls.original / "mcp.cursor.json")
+        result = cls.run_command([str(cls.old_python), "-B", "-P", "-m", "knowledgeos", "init",
+                                  str(cls.original), "--non-interactive"])
+        if result.returncode:
+            raise AssertionError(result.stdout + result.stderr)
         retained = OUTPUT / "retained-original-python"
         assert cls.old_install.resolve().is_relative_to(OUTPUT.resolve())
         assert retained.resolve().is_relative_to(OUTPUT.resolve())

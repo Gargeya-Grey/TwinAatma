@@ -300,16 +300,18 @@ def _shell_line(argv: list[str]) -> str:
     return subprocess.list2cmdline(argv) if _on_windows() else shlex.join(argv)
 
 
-def install_user(host: str, vault: Path, transport: str = "stdio", *,
-                 resolve=None, run=None) -> tuple[bool, str]:
-    """Register the vault with the host for every project. ``(done, message)``.
+def remove_command(host: str) -> list[str]:
+    """The host's own command that takes the registration of `user_command` back."""
+    if host == "codex":
+        return ["codex", "mcp", "remove", "knowledgeos"]
+    return ["claude", "mcp", "remove", "knowledgeos", "--scope", "user"]
 
-    When the host's command cannot be started from here, nothing is changed and the
-    message holds the exact line for the person to run.
-    """
+
+def _run_host(host: str, argv: list[str], vault: Path | None, resolve=None, run=None) -> tuple[bool, str]:
+    """``(done, what the host said)``. When it cannot be started, nothing is changed and the
+    message holds the exact line for the person to run."""
     import subprocess
 
-    argv = user_command(host, vault, transport)
     line = _shell_line(argv)
     if resolve is None:
         from knowledgeos.safe_exec import resolve_executable
@@ -331,17 +333,52 @@ def install_user(host: str, vault: Path, transport: str = "stdio", *,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"`{argv[0]}` could not be started ({exc}). Run this yourself:\n  {line}"
+    said = ((done.stderr or "").strip() or (done.stdout or "").strip()).splitlines()
     if done.returncode != 0:
-        said = ((done.stderr or "").strip() or (done.stdout or "").strip()).splitlines()[-1:]
-        remove = ("codex mcp remove knowledgeos" if host == "codex"
-                  else "claude mcp remove knowledgeos --scope user")
-        return False, (
-            f"{host} did not accept the change: {said[0] if said else 'no reason given'}\n"
-            f"If a server named knowledgeos is already registered, remove it with\n  {remove}\n"
-            "and run this command again."
-        )
-    return True, (f"Registered vault {Path(vault).resolve()} with {host} for every project. "
+        return False, f"{host} did not accept the change: {said[-1] if said else 'no reason given'}"
+    return True, said[0] if said else ""
+
+
+def install_user(host: str, vault: Path, transport: str = "stdio", *,
+                 resolve=None, run=None) -> tuple[bool, str]:
+    """Register the vault with the host for every project. ``(done, message)``.
+
+    An earlier registration of this toolkit is replaced: the person runs the same command
+    again after the vault was moved, or to use another vault. Codex replaces it by itself.
+    """
+    argv = user_command(host, vault, transport)
+    remove = remove_command(host)
+    replaced = ""
+    done, said = _run_host(host, argv, vault, resolve, run)
+    if not done and host == "claude-code" and "already exists" in said:
+        done, said = _run_host(host, remove, vault, resolve, run)
+        if done:
+            replaced = " It is used in place of the earlier registration."
+            done, said = _run_host(host, argv, vault, resolve, run)
+            if not done:
+                return False, f"{said}\nThe earlier registration is removed. To connect the vault, run\n  {_shell_line(argv)}"
+    if not done:
+        if "did not accept" in said:
+            said += (f"\nIf a server named knowledgeos is already registered, remove it with\n  {_shell_line(remove)}\n"
+                     "and run this command again.")
+        return False, said
+    return True, (f"Registered vault {Path(vault).resolve()} with {host} for every project.{replaced} "
                   f"Start a new {host} session to use it.")
+
+
+def remove_user(host: str, vault: Path | None = None) -> tuple[bool, str]:
+    """Take back what `install_user` and `install_claude_hooks` did. ``(done, message)``.
+
+    It needs no vault: a person undoes the setup also after the folder is gone. Nothing to
+    take back is not an error.
+    """
+    done, said = _run_host(host, remove_command(host), vault)
+    if not done and "No MCP server named" in said:
+        done, said = True, said.split(": ", 1)[1]
+    if host == "claude-code":
+        unhooked, note = remove_claude_hooks()
+        done, said = done and unhooked, f"{said}\n{note}"
+    return done, said
 
 
 # Claude Code has a memory of its own and prefers it. These two events put the person's
@@ -455,13 +492,17 @@ def _replace_if_unchanged(path: Path, payload: bytes, original: bytes | None) ->
 
 
 def merge_claude_hooks(settings: dict, groups: dict[str, dict]) -> dict:
-    """A copy of ``settings`` with this toolkit's hooks set to ``groups``. All else is kept."""
+    """A copy of ``settings`` with this toolkit's hooks set to ``groups``. All else is kept.
+
+    With no ``groups`` this toolkit's hooks are taken out, and no empty list stays behind.
+    """
     hooks = settings.get("hooks", {})
     if not isinstance(hooks, dict):
         raise InvalidHostConfig("'hooks' must be a JSON object")
     merged = dict(hooks)
-    for event, group in groups.items():
-        command = group["hooks"][0]["command"]
+    for event in groups or [event for event in CLAUDE_HOOK_TIMEOUTS if event in hooks]:
+        group = groups.get(event)
+        command = group["hooks"][0]["command"] if group else ""
         existing = merged.get(event, [])
         if not isinstance(existing, list):
             raise InvalidHostConfig(f"'hooks.{event}' must be a list")
@@ -476,8 +517,12 @@ def merge_claude_hooks(settings: dict, groups: dict[str, dict]) -> dict:
                 kept.append(other)
             elif foreign:
                 kept.append({**other, "hooks": foreign})
-        merged[event] = [*kept, group]
-    return {**settings, "hooks": merged}
+        merged[event] = [*kept, group] if group else kept
+        if not merged[event] and existing:
+            del merged[event]
+    if not merged and hooks:
+        return {key: value for key, value in settings.items() if key != "hooks"}
+    return {**settings, "hooks": merged} if merged or "hooks" in settings else settings
 
 
 def claude_hooks_snippet(vault: Path) -> str:
@@ -492,37 +537,52 @@ def install_claude_hooks(vault: Path, settings_path: Path | None = None) -> tupl
     is, and the message holds the entries for the person to add.
     """
     path = Path(settings_path) if settings_path is not None else claude_settings_path()
-    groups = claude_hook_groups(vault)
-
-    def by_hand(reason: str) -> tuple[bool, str]:
-        return False, (f"Left {path} unchanged: {reason}. To let Claude Code read this vault "
+    changed, problem = _change_claude_hooks(path, claude_hook_groups(vault))
+    if problem:
+        return False, (f"Left {path} unchanged: {problem}. To let Claude Code read this vault "
                        f"before each answer, add these entries to it yourself:\n{claude_hooks_snippet(vault)}")
+    if not changed:
+        return True, f"Claude Code already reads this vault before each answer ({path})."
+    return True, (f"Claude Code now reads this vault before each answer. Changed {path}: two "
+                  "entries under \"hooks\" run `hook claude-code`. To undo the setup, run "
+                  "`twinaatma setup-host --host claude-code --global --remove`.")
 
+
+def remove_claude_hooks() -> tuple[bool, str]:
+    path = claude_settings_path()
+    changed, problem = _change_claude_hooks(path, {})
+    if problem:
+        return False, (f"Left {path} unchanged: {problem}. Delete the entries under \"hooks\" that run "
+                       "`hook claude-code` from it yourself.")
+    return True, (f"Took the two entries that run `hook claude-code` out of {path}." if changed
+                  else f"No entry of this toolkit is in {path}.")
+
+
+def _change_claude_hooks(path: Path, groups: dict[str, dict]) -> tuple[bool, str | None]:
+    """``(changed, problem)``. With a problem the file is as it was."""
     if path.is_symlink():
-        return by_hand("it is a link, and a rewrite would replace the link with a file")
+        return False, "it is a link, and a rewrite would replace the link with a file"
     try:
         original = path.read_bytes() if path.exists() else None
         settings = _strict_json(original) if original is not None else {}
     except (OSError, ValueError, UnicodeError) as exc:
-        return by_hand(f"it cannot be read as JSON ({exc})")
+        return False, f"it cannot be read as JSON ({exc})"
     if not isinstance(settings, dict):
-        return by_hand("it does not hold a JSON object")
+        return False, "it does not hold a JSON object"
     try:
         merged = merge_claude_hooks(settings, groups)
     except InvalidHostConfig as exc:
-        return by_hand(str(exc))
+        return False, str(exc)
     if merged == settings:
-        return True, f"Claude Code already reads this vault before each answer ({path})."
+        return False, None
     payload = (json.dumps(merged, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         if not _replace_if_unchanged(path, payload, original):
-            return by_hand("it changed during setup")
+            return False, "it changed during setup"
     except OSError as exc:
-        return by_hand(f"it could not be written ({exc})")
-    return True, (f"Claude Code now reads this vault before each answer. Changed {path}: two "
-                  "entries under \"hooks\" run `hook claude-code`. Remove them to undo, or use "
-                  "--no-hooks to skip this step.")
+        return False, f"it could not be written ({exc})"
+    return True, None
 
 
 def render_codex_config(config: dict) -> str:
@@ -535,6 +595,22 @@ def _render_config(host: str, config: dict) -> str:
     if host == "codex":
         return render_codex_config(config)
     return json.dumps(config, indent=2) + "\n"
+
+
+def _remove(host: str, vault: Path | None, only_print: bool) -> int:
+    from knowledgeos.vault_resolve import is_vault_root, resolve_vault
+
+    if only_print:
+        print(_shell_line(remove_command(host)))
+        if host == "claude-code":
+            print(f"\nAnd the entries under \"hooks\" that run `hook claude-code` go out of {claude_settings_path()}.")
+        return 0
+    vault = resolve_vault(vault)
+    done, message = remove_user(host, vault if is_vault_root(vault) else None)
+    print(message, file=sys.stdout if done else sys.stderr)
+    if done:
+        print(f"{host} no longer uses this memory, from its next session on. Your notes are unchanged.")
+    return 0 if done else 1
 
 
 def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
@@ -563,10 +639,21 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
         help="With --global for claude-code: do not add the two hooks that put this vault "
              "in front of Claude Code before each answer.",
     )
+    parser.add_argument(
+        "--remove", action="store_true",
+        help="With --global: undo the setup of this host. Your notes are not touched. With "
+             "--print, only show what would be done.",
+    )
     args = parser.parse_args(argv)
     if args.user_level and (args.out or args.write):
         print("--global cannot be combined with --write or --out.", file=sys.stderr)
         return 2
+    if args.remove:
+        if not args.user_level or args.host not in USER_LEVEL_HOSTS:
+            print("--remove undoes a setup that was made with --global, for claude-code or codex. For another "
+                  "host, delete the entry `knowledgeos` from its MCP settings.", file=sys.stderr)
+            return 2
+        return _remove(args.host, args.vault, args.do_print)
 
     try:
         from knowledgeos.vault_resolve import read_vault_id

@@ -663,9 +663,11 @@ def _cmd_init(argv: list[str], root: Path) -> int:
         help="Fill in missing files in a non-empty directory (never overwrites existing files)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Show what would be created, change nothing")
+    parser.add_argument("--json", dest="as_json", action="store_true",
+                        help="Print the report as JSON, as when the output is not a terminal")
     args = parser.parse_args(argv)
 
-    from knowledgeos.init_vault import init_vault
+    from knowledgeos.init_vault import init_vault, summary
 
     try:
         result = init_vault(
@@ -679,7 +681,7 @@ def _cmd_init(argv: list[str], root: Path) -> int:
     except Exception as e:
         print(f"init failed: {e}", file=sys.stderr)
         return 1
-    print(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2) if args.as_json or not sys.stdout.isatty() else summary(result))
     return 0 if result.get("ok", True) else 1
 
 

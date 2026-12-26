@@ -462,6 +462,19 @@ coarse filesystem clock, and a changed index file. An independent review on 13 N
 that trade unsafe as a default. If it ever comes, it is an explicit setting with its limits
 stated.
 
+**8. Setup speaks to a person, and one line undoes it.** On a terminal `init` prints where the
+vault is and the next command, and not a report of 90 lines. A program still gets the JSON.
+`setup-host --global` a second time replaces the earlier registration, because a person
+runs it again after the vault was moved. `setup-host --host <host> --global --remove` takes
+the registration and the two Claude Code hooks out, also when the vault is gone. `init` on a
+folder that holds notes judges only its own files: a note without a metadata block, as in
+most Obsidian folders, had made the whole setup fail.
+
+**9. An imported line is a rule only when it says so at its start.** "Never …", "Prefers …",
+"I always …", "Use …". The same word later in a line was mostly part of a fact, and in a
+realistic export 5 of 9 drafted lines were plain facts. The limit: "Meetings: never before
+ten" is saved as a note and not drafted as a rule.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)

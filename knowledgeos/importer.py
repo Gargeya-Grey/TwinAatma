@@ -32,11 +32,15 @@ SOURCE_SUFFIXES = {".md", ".mdc", ".txt", ".markdown"}
 
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
 _HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
+# A rule says so at its start: "Never …", "Prefers …", "I always …", "Use …". The same word
+# later in the line is mostly part of a fact: "Moved to Pune to write a book".
 _RULE = re.compile(
-    r"\b(always|never|prefers?|preferred|avoids?|don't|do not|doesn't|does not|must|should|"
-    r"likes?|dislikes?|hates?|wants?|rather|instead of|keep|use|write|no)\b",
+    r"(?:(?:the user|user|i|we|you|they|he|she)\s+)?(?:(?:also|generally|usually|strongly|really)\s+)?"
+    r"(?:always|never|prefers?|avoids?|likes?|dislikes?|hates?|don['\u2019]t|do not|doesn['\u2019]t|does not)\b"
+    r"|(?:please\s+)?(?:use|write|keep|no)\b",
     re.IGNORECASE,
 )
+_A_NAME_PREFERS = re.compile(r"(?:[A-Z][\w'-]+\s+){1,3}prefers\b")
 _MARKUP = re.compile(r"[<>`#|\[\]{}]")
 
 
@@ -119,7 +123,7 @@ def _rule_line(item: Item) -> str | None:
     line = " ".join(item.text.split("\n", 1)[0].split())
     if not 3 <= len(line.split()) <= 40 or len(line) > MAX_RULE_CHARS:
         return None
-    if not _RULE.search(line):
+    if not (_RULE.match(line) or _A_NAME_PREFERS.match(line)):
         return None
     return _MARKUP.sub("", line).strip() or None
 

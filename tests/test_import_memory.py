@@ -131,7 +131,7 @@ class ImportMemory(ImportCase):
         report = importer.import_path(self.api(), self.source("assistant-memory.md", EXPORT), "Other assistant",
                                       dry_run=True)
         self.assertEqual((report["found"], report["imported"]), (5, 0), report)
-        self.assertGreaterEqual(report["rule_like_lines"], 3)
+        self.assertEqual(report["rule_like_lines"], 2)
         self.assertEqual(sorted(p.name for p in (self.vault / "Inbox").iterdir()), before)
         self.assertEqual(list((self.vault / "People" / "Self-Proposals").glob("*.md")), [])
 
