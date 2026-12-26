@@ -124,7 +124,8 @@ class ConnectAndUndo(TempVaultCase):
         self.settings = self.root / "claude-home" / "settings.json"
         for patch in (mock.patch.object(host_setup, "_binary_command", return_value=INSTALLED),
                       mock.patch.dict("os.environ", {"CLAUDE_CONFIG_DIR": str(self.settings.parent)}),
-                      mock.patch("knowledgeos.safe_exec.resolve_executable", return_value="/hosts/program")):
+                      # On Windows only an .exe is started; a script wrapper gets a line to run by hand.
+                      mock.patch("knowledgeos.safe_exec.resolve_executable", return_value="/hosts/program.exe")):
             patch.start()
             self.addCleanup(patch.stop)
 
