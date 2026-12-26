@@ -142,7 +142,9 @@ class ConnectAndUndo(TempVaultCase):
         self.assertEqual(code, 0, said)
         self.assertEqual(host.calls, ["add", "remove", "add"])
         self.assertIn("in place of", said)
-        self.assertIn(str(self.vault), self.settings.read_text(encoding="utf-8"))
+        hooks = json.loads(self.settings.read_text(encoding="utf-8"))["hooks"]
+        for event in ("SessionStart", "UserPromptSubmit"):
+            self.assertIn(str(self.vault), hooks[event][0]["hooks"][0]["args"])
 
     def test_when_the_new_registration_fails_the_person_gets_the_line(self):
         host = Host(registered=True, accepts=False)
