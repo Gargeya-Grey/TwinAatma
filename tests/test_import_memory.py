@@ -57,6 +57,7 @@ class SplitItems(unittest.TestCase):
     def test_frontmatter_is_not_an_item(self):
         items = importer.split_items("---\ntitle: secret title words\n---\n\nOne real fact lives here.\n")
         self.assertEqual([item.text for item in items], ["One real fact lives here."])
+        self.assertEqual(importer.split_items("---\ntitle: secret title words\n---"), [])
 
 
 class ImportMemory(ImportCase):

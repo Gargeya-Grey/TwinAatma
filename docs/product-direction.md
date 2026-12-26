@@ -412,7 +412,9 @@ German or French can also offer an unrelated note that shares such a word.
 **2. For forgetting, two such letters count as one word.** So 4 to 16 letters stand for
 the 2 to 8 words by which a forgotten text is recognised in English. Korean is cut by letters
 as well as by words, because a compound is one word. Each sentence is recognised alone, and
-the end of a sentence is seen in every script, also behind a quotation mark. The limit: an
+the end of a sentence is seen in every script and behind any sign. Emphasis and the target of
+a link are not part of the words. A forgotten sentence that is typed again in other words is
+not recognised. The limit: an
 ordinary phrase that stands as its own line in a forgotten note ("Next steps",
 `よろしくお願いします`) withholds every note that holds it. Version 0.4 cannot read a
 policy with these fingerprints, and then it releases nothing.
@@ -503,7 +505,8 @@ of 3) kept the language; with the old text for searches, 2 of 3 were translated.
 **14. The index file is trusted whole or not at all.** The signed digest names no table: it takes
 every definition and every row in the file. A review had found a trigger in it that dropped
 each new note after the check, and earlier reviews had found one column after the other that
-a digest did not cover. An index that does not match is built again from empty tables. What
+a digest did not cover. An index that does not match is built again from empty tables. A file
+that cannot be emptied is moved aside. What
 somebody else put into `knowledge_index.db` is lost then, and so are the rows of a note that
 cannot be read at that moment; the next request reads it.
 

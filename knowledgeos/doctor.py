@@ -602,7 +602,7 @@ def run_doctor(vault: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from knowledgeos.vault_resolve import require_vault
+    from knowledgeos.vault_resolve import NotAVault, require_vault
 
     args = list(sys.argv[1:] if argv is None else argv)
     explicit = None
@@ -610,7 +610,12 @@ def main(argv: list[str] | None = None) -> int:
         index = args.index("--vault")
         if index + 1 < len(args):
             explicit = args[index + 1]
-    return run_doctor(require_vault(explicit))
+    try:
+        vault = require_vault(explicit)
+    except NotAVault as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return run_doctor(vault)
 
 
 if __name__ == "__main__":

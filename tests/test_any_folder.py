@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from support import ROOT, TempVaultCase
@@ -105,12 +106,18 @@ class ANewTerminal(CommandCase):
         moved = self.root / "moved"
         self.vault.rename(moved)
         self.vault = moved
-        with mock.patch("knowledgeos.host_setup.install_user", return_value=(True, "Registered.")):
-            code, out, err, _ = self.run_cli("setup-host", "--host", "codex", "--vault", str(moved), "--global")
-        self.assertEqual(code, 0, err)
-        code, out, err, _ = self.run_cli("self", "pending")
-        self.assertEqual(code, 0, err)
-        self.assertIn("People/Self-Proposals/", out)
+        state = os.environ["KNOWLEDGEOS_STATE_DIR"]
+        for argv in (["--host", "codex", "--global"], ["--host", "cursor", "--write"]):
+            with self.subTest(argv=argv):
+                bindings = Path(state) / "vault-bindings.json"
+                before = bindings.read_bytes()
+                with mock.patch("knowledgeos.host_setup.install_user", return_value=(True, "Registered.")):
+                    code, out, err, _ = self.run_cli("setup-host", "--vault", str(moved), *argv)
+                self.assertEqual(code, 0, err)
+                code, out, err, _ = self.run_cli("self", "pending")
+                self.assertEqual(code, 0, err)
+                self.assertIn("People/Self-Proposals/", out)
+                bindings.write_bytes(before)
 
 
 class BelowALinkedFolder(CommandCase):
@@ -190,6 +197,20 @@ class AVaultThatMoved(TempVaultCase):
                     self.assertEqual(state.read_bytes(), before)
         self.assertNotIn("Meant for the other vault", "".join(
             path.read_text(encoding="utf-8") for path in (self.vault / "Inbox").glob("*.md")))
+
+    def test_the_commands_that_init_wrote_for_cursor_do_nothing_after_a_move(self):
+        config = json.loads((self.vault / ".cursor/hooks.json").read_text(encoding="utf-8"))
+        commands = [entry["command"] for group in config["hooks"].values() for entry in group]
+        self.assertEqual(len(commands), 2, config)
+        moved = self.root / "moved"
+        self.vault.rename(moved)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn(str(self.vault), command)
+                done = subprocess.run(command, shell=True, input='{"memory_session_id": "s1"}', capture_output=True,
+                                      text=True, timeout=60, cwd=moved)
+                self.assertEqual((done.returncode, done.stdout.strip()), (0, "{}"), done.stderr)
+        self.vault = moved
 
     def test_no_hook_starts_a_second_memory(self):
         gone = self.root / "old-place"

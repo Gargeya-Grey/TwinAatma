@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import sqlite3
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -98,6 +99,11 @@ class RememberingPolicyTests(unittest.TestCase):
         cases = {
             "english": ("I left Mark.", "We sold it."),
             "a quotation": ('She said "I met Lisa."', "We left early."),
+            "emphasis": ("**I called Ravi.**", "Then dinner."),
+            "emphasis with a letter": ("_I called Olga._", "Then lunch."),
+            "german": ("„Ich verließ Jonas.“", "Wir zogen um."),
+            "an old mark in a bracket": ("「ケンと別れました!」", "犬を飼いました。"),
+            "canadian syllabics": ("ᐊᓇᓇ ᐊᐅᓪᓚᖅᑐᖅ᙮", "ᐃᓪᓗ ᓂᐅᕕᖅᑕᐅᔪᖅ᙮"),
             "hindi": ("मैंने राहुल को छोड़ा।", "घर बिक गया।"),
             "arabic": ("هل تركت مارك؟", "بعنا البيت."),
             "urdu": ("میں نے راہول چھوڑا۔", "گھر بک گیا۔"),
@@ -113,13 +119,41 @@ class RememberingPolicyTests(unittest.TestCase):
         (self.vault / "Projects").mkdir()
         for name, (secret, second) in cases.items():
             with self.subTest(name):
-                joint = "" if name in ("burmese", "khmer", "tibetan", "japanese", "narrow japanese") else " "
+                joint = "" if name in ("burmese", "khmer", "tibetan", "japanese", "narrow japanese",
+                                    "an old mark in a bracket") else " "
                 captured = self.api.capture(f"Two {name}", secret + joint + second)
                 (self.vault / f"Projects/{name}.md").write_text(
                     f"---\ntype: project\ntitle: {name}\n---\n\n{secret}\n", encoding="utf-8")
                 self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
                 source = self.vault / captured["path"]
                 self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
+    def test_no_sign_around_a_sentence_hides_it(self):
+        """A list of closing signs missed 8,000. Each sign of Unicode is tried here."""
+        from knowledgeos.words import SENTENCE_END
+
+        signs = [chr(code) for code in range(0x21, 0x30000) if unicodedata.category(chr(code))[0] in "PS"]
+        self.assertGreater(len(signs), 8000)
+        for ending in "Mark.{} We", "Mark!{}{} We", "Mark?{}我们":
+            hidden = [sign for sign in signs if len(SENTENCE_END.split(f"I left {ending.format(sign, sign)} sold it")) < 2]
+            self.assertEqual(hidden, [], ending)
+        for whole in "Version 3.14 of node.js", "Run ./script now", "See docs/a.md", "obj?.name is set", "Use obj._name":
+            self.assertEqual(SENTENCE_END.split(whole), [whole])
+
+    def test_a_link_or_emphasis_does_not_give_a_forgotten_sentence_back(self):
+        fact = "I left Tobias in the old harbour."
+        written = {"plain": fact, "a link": "I left [Tobias](People/Tobias.md) in the old harbour.",
+                   "a note link": "I left [[People/Tobias|Tobias]] in the old harbour.",
+                   "emphasis": "_I left Tobias_ in the **old** harbour."}
+        (self.vault / "Projects").mkdir()
+        for name, text in written.items():
+            (self.vault / f"Projects/{name}.md").write_text(f"---\ntitle: {name}\n---\n\n{text}\n", encoding="utf-8")
+        captured = self.api.capture("Harbour", fact)
+        source = self.vault / captured["path"]
+        self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+        for name in written:
+            with self.subTest(name):
                 self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
 
     def test_a_text_of_one_long_word_is_withheld(self):
@@ -136,11 +170,11 @@ class RememberingPolicyTests(unittest.TestCase):
                 self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
 
     def test_a_record_written_by_an_earlier_version_still_withholds(self):
-        fact = "Rill review meetings happen every second Thursday morning."
+        fact = "_Rill review meetings happen every second Thursday morning._"
         (self.vault / "Projects").mkdir()
         (self.vault / "Projects/copy.md").write_text(f"---\ntitle: Copy\n---\n\n{fact}\n", encoding="utf-8")
         self.assertIn("body", self.api.get_note("Projects/copy.md"))
-        digest = hashlib.sha256(b"rill review meetings happen every second thursday morning").hexdigest()
+        digest = hashlib.sha256(b"_rill review meetings happen every second thursday morning").hexdigest()
         ledger = {"version": 1, "superseded": {}, "forgotten": {"Inbox/one.md": {
             "sha256": "0" * 64, "recorded_at": "2026-10-19T00:00:00+00:00",
             "fingerprints": [{"words": 8, "sha256": digest}]}}}

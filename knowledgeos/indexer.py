@@ -1052,7 +1052,7 @@ def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = Non
         lookup = build_note_lookup(md_files, vault)
         db_path = vault / DB_NAME
         state = index_state(db_path)
-        if state == "corrupt":
+        if state == "corrupt" or state == "ok" and not _can_be_emptied(db_path):
             backup = _quarantine(db_path)
             if backup is None:
                 raise OSError("The unusable note index could not be moved aside; it may still be open")
@@ -1103,16 +1103,34 @@ def _write_index(
     return counts, signatures
 
 
+def _can_be_emptied(db_path: Path) -> bool:
+    """False when the file holds something that SQLite does not take out, such as a broken
+    virtual table. Such a file is moved aside, or no request could ever build the index."""
+    conn = connect_database(db_path, timeout=30.0)
+    try:
+        cur = conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        try:
+            _drop_everything(cur)
+        except sqlite3.Error:
+            return False
+        finally:
+            conn.rollback()
+        return True
+    finally:
+        conn.close()
+
+
 def _drop_everything(cur: sqlite3.Cursor) -> None:
     """Take out all that the file defines. Triggers and views go first, since they name tables.
 
     A virtual table takes the tables along in which it keeps its rows, so the list is read
-    again after each one. SQLite's own tables cannot be dropped.
+    again after each one.
     """
     for kinds in ("'trigger', 'view'", "'table'"):
         while True:
             found = cur.execute(
-                f"SELECT type, name FROM sqlite_master WHERE type IN ({kinds}) AND name NOT LIKE 'sqlite~_%' ESCAPE '~' "
+                f"SELECT type, name FROM sqlite_master WHERE type IN ({kinds}) "
                 "ORDER BY sql LIKE 'CREATE VIRTUAL%' DESC, name LIMIT 1").fetchone()
             if found is None:
                 break

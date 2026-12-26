@@ -705,8 +705,16 @@ def _words(text):
 _PRINTS = {"words": (" ", 2, 8), "characters": ("", 4, 16)}
 
 
-def _units(text):
-    words = _words(text)
+# `[words](target)`, `[[target|words]]` and `[[words]]`: only the words are read by a person.
+_LINK = re.compile(r"\[\[(?:[^\[\]|\n]*\|)?([^\[\]\n]*)\]\]|\[([^\[\]\n]+)\]\([^()\n]*\)")
+
+
+def _plain_words(text):
+    """The words without links and emphasis. `_` is a letter for `\\w`, so `_I left_` was `_i`, `left_`."""
+    return [word for word in (word.strip("_") for word in _words(_LINK.sub(r"\1\2", text))) if word]
+
+
+def _units(words):
     joined = "".join(words)
     return {"words": words, "characters": joined if BY_LETTER.search(joined) else ""}
 
@@ -718,7 +726,7 @@ def _window_digests(units, kind, width):
 
 
 def _sentence_prints(sentence):
-    units = _units(sentence)
+    units = _units(_plain_words(sentence))
     for kind, (_joiner, fewest, window) in _PRINTS.items():
         if len(units[kind]) >= fewest:
             width = min(window, len(units[kind]))
@@ -732,8 +740,7 @@ def _fingerprints(text):
     for line in body.split("\n## Links", 1)[0].splitlines():
         if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
             continue
-        line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
-        for sentence in SENTENCE_END.split(line):
+        for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
             found.update(_sentence_prints(sentence))
     if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
@@ -994,10 +1001,12 @@ class RememberingPolicy:
         if pattern_reason:
             return pattern_reason
         if self._forgotten_prints:
-            units = _units(text)
-            for (kind, width), digests in self._forgotten_prints.items():
-                if not digests.isdisjoint(_window_digests(units, kind, width)):
-                    return "forgotten_literal"
+            # Version 0.4 recorded the words with the emphasis on them, so both are looked for.
+            words, plain = _words(text), _plain_words(text)
+            for units in map(_units, [plain] if plain == words else [plain, words]):
+                for (kind, width), digests in self._forgotten_prints.items():
+                    if not digests.isdisjoint(_window_digests(units, kind, width)):
+                        return "forgotten_literal"
         return None
 
     def require_text(self, text, metadata=None):

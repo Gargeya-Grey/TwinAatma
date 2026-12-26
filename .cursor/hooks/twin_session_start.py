@@ -34,8 +34,8 @@ def _arg(name: str) -> str | None:
     return None
 
 
-def _vault_from_environment() -> Path | None:
-    """The vault the host named, when the host named one.
+def _vault() -> Path:
+    """The vault the host named, else the one this file lies in.
 
     Scripted installs put this file at ``<vault>/.cursor/hooks/``, so ``__file__`` is the
     answer. The frozen binary runs the same file *from inside its own bundle* through
@@ -43,17 +43,14 @@ def _vault_from_environment() -> Path | None:
     hook then pre-warmed a vault that does not exist and the chat had no memory in it,
     with nothing reported as broken. Both installs now pass ``--vault`` on the command
     line, which wins, and the frozen binary also sets this variable.
+
+    A vault that was named is never replaced by another, also when it is gone.
     """
-    raw = _arg("--vault") or os.environ.get("KNOWLEDGEOS_VAULT")
-    if not raw:
-        return None
-    candidate = Path(raw).expanduser()
-    if (candidate / "People" / "Self.md").is_file():
-        return candidate.resolve()
-    return None
+    named = _arg("--vault") or os.environ.get("KNOWLEDGEOS_VAULT")
+    return Path(named).expanduser().resolve() if named else Path(__file__).resolve().parents[2]
 
 
-VAULT = _vault_from_environment() or Path(__file__).resolve().parents[2]
+VAULT = _vault()
 TIMEOUT = 120
 
 
@@ -160,6 +157,10 @@ def main() -> int:
         _ = json.loads(raw) if raw.strip() else {}
     except Exception:
         pass
+    if not (VAULT / "People" / "Self.md").is_file():
+        # The vault was moved or deleted. There is no memory to announce.
+        print("{}")
+        return 0
 
     additional = (
         "TwinAatma autopilot is active in this workspace (technical toolkit: knowledgeos). "

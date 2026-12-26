@@ -661,9 +661,7 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
         if args.vault is not None:
             read_vault_id(args.vault)
         else:
-            read_vault_id(Path.cwd())
-            if os.environ.get("KNOWLEDGEOS_VAULT"):
-                read_vault_id(os.environ["KNOWLEDGEOS_VAULT"])
+            read_vault_id(os.environ.get("KNOWLEDGEOS_VAULT") or Path.cwd())
         vault = require_vault(args.vault)
         if args.user_level:
             hooks = args.host == "claude-code" and not args.no_hooks
@@ -719,6 +717,8 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
             return 0
         if args.write:
             target = write_config(args.host, vault, args.transport)
+            if read_vault_id(vault):
+                vault_key(vault)
             print(f"Wrote {args.host} config for vault {vault} -> {target}")
             return 0
         print(_render_config(args.host, build_config(args.host, vault, args.transport)), end="")

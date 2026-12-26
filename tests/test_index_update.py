@@ -93,6 +93,10 @@ class UpdatedIndex(TempVaultCase):
                 "CREATE UNIQUE INDEX one ON notes(id * 0) WHERE path = 'Concepts/older.md' OR path LIKE '%antern_2%'",
             "a view": "CREATE VIEW extra AS SELECT path FROM notes",
             "a table": "CREATE TABLE extra (value TEXT)",
+            "a table of SQLite's own": "CREATE TABLE extra (id INTEGER PRIMARY KEY AUTOINCREMENT)",
+            "statistics": "ANALYZE",
+            "a broken table that cannot be dropped":
+                "CREATE VIRTUAL TABLE broken USING fts5(a); UPDATE broken_config SET v = 999 WHERE k = 'version'",
             "words taken out of the text index": "DELETE FROM notes_fts_data WHERE id > 10",
         }
         self.write("Concepts/older.md", "---\ntype: idea\n---\n\n# Older\n\nThe osprey nests by the quay.\n")
@@ -110,8 +114,7 @@ class UpdatedIndex(TempVaultCase):
             with self.subTest(what):
                 conn = sqlite3.connect(self.vault / "knowledge_index.db")
                 try:
-                    conn.execute(statement)
-                    conn.commit()
+                    conn.executescript(statement)
                 finally:
                     conn.close()
                 saved = MemoryAPI(self.vault).capture(f"Lantern {number}", f"The lantern{number} hangs in the hall.")
