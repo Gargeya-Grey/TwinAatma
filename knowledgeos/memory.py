@@ -1818,13 +1818,14 @@ def _replace_self_section(
 TOOL_SPECS = [
     {
         "name": "memory_self_get",
-        "description": "Return the Ego Node (People/Self.md) with parsed heuristics, values, anti-goals, active bets, drift.",
+        "description": "Return this person's approved profile (People/Self.md): the rules they work by, values, anti-goals, active bets, drift.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "memory_search",
         "description": (
-            "Search the KnowledgeOS vault (titles, tags, projects, descriptions, body). "
+            "Search this person's own memory: the facts, preferences, decisions and notes they "
+            "saved (titles, tags, projects, descriptions, body). "
             "`ranked` holds only notes that contain every word of the query. When it is "
             "empty, `possibly_related` may list notes that contain some of the words or "
             "close ones: read one with memory_get_note before you rely on it."
@@ -1976,7 +1977,7 @@ TOOL_SPECS = [
     },
     {
         "name": "memory_bootstrap_context",
-        "description": "Subconscious load: Self + active projects + pending outcomes + optional search for a task hint.",
+        "description": "Load this person's profile, active projects, pending outcomes and the notes that match a task hint.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -2107,6 +2108,22 @@ TOOL_SPECS.extend([
             "additionalProperties": False},
     },
 ])
+
+# Which tools a host may run without asking the person. A tool in neither set is announced as one
+# that needs a question. `memory_accept_self_update` is a read because it only refuses: a host that
+# asked "allow this?" would suggest that a yes in chat applies a profile change.
+_READS = {
+    "memory_self_get", "memory_search", "memory_related", "memory_get_note", "memory_decisions", "memory_drift",
+    "memory_timeline", "memory_bootstrap_context", "memory_pending_outcomes", "memory_list_self_proposals",
+    "memory_ops_status", "memory_accept_self_update",
+}
+_ADDS = {
+    "memory_session_start", "memory_breathe", "memory_session_end", "memory_capture", "memory_propose_self_update",
+    "memory_propose_note_update", "memory_propose_from_drift", "memory_propose_from_lesson",
+}
+for _tool in TOOL_SPECS:
+    _tool["annotations"] = {"readOnlyHint": _tool["name"] in _READS,
+                            "destructiveHint": _tool["name"] not in _READS | _ADDS, "openWorldHint": False}
 
 
 def _as_int(value: Any, default: int) -> int:

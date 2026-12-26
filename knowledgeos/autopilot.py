@@ -589,16 +589,14 @@ def mark_orphan_if_open(vault: Path, session_id: str | None = None) -> bool:
         return False
 
 
-AGENT_INSTRUCTIONS_COMPACT = """You are connected to TwinAatma (MCP Memory; technical module knowledgeos).
+# Codex gives the first 512 characters the most weight. They say what this is and when to call it.
+AGENT_INSTRUCTIONS_COMPACT = """This server is the person's own long-term memory: the preferences, decisions, projects and facts they chose to keep, shared by every assistant they use. Before you answer a question about them or their work, and before you search files for the answer, call memory_session_start with task_hint = their goal. memory_search looks up one more fact. When they tell you something worth keeping, call memory_capture.
 
-After setup, the human must never operate the system. You keep their cognitive twin alive.
+In every meaningful chat:
+1) Call memory_session_start first. Keep the returned session_id and pass it on retries and to memory_session_end, so that two chats at the same time stay separate. If soft_prompt is set, say it once in plain words.
+2) During the chat, call memory_search when past context matters and memory_capture for what is worth keeping.
+3) For a standing rule or preference, also call memory_propose_self_update. Then tell them, in one sentence, to run `twinaatma self review` in their own terminal. Only that changes their profile: no tool can apply it, memory_accept_self_update always refuses, and People/Self.md is never edited directly.
+4) When useful work ends, call memory_session_end with a short summary.
 
-REQUIRED every meaningful chat:
-1) First tool call: memory_session_start with task_hint = user goal. Retain the returned session_id and pass it on retries and memory_session_end so concurrent chats stay separate.
-2) Mid-chat: memory_capture for important ideas; memory_search when past context matters.
-3) Preference changes: memory_propose_self_update, then tell the human the one command that applies it. `twinaatma self approve <file>` must be run by them, in their own terminal — no tool can apply it, and memory_accept_self_update always refuses. Never edit People/Self.md directly.
-4) End of useful work: memory_session_end with a short summary.
-
-Never ask the user to run python/scripts/rebuild/validate. Speak only about their work — avoid product names unless asked.
-If soft_prompt is present in session_start, say it once in plain language.
+Never ask them to run a script, a rebuild or a check. Talk about their work, not about this system, unless they ask how it works.
 """
