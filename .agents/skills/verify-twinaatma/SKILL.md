@@ -31,7 +31,7 @@ Run every command from the repository root. Close standard input (`< /dev/null`,
 | Package | `python -B tests/package_smoke.py --wheel <wheel> --source .` or `--binary <executable>` | about 1 minute |
 | Recall evaluation | `python -B .agents/skills/verify-twinaatma/scripts/quality.py --output work/gc-artifacts/.knowledgeos/<new-name>` | about 17 minutes |
 
-CI (`.github/workflows/ci.yml`) runs the suite on Linux and Windows with Python 3.11 and 3.13, the scorecard, the mutation check, the document check, a wheel install on Python 3.9 to 3.14 and both binaries.
+CI (`.github/workflows/ci.yml`) runs the suite and the first-day journey on Linux, Windows and macOS with Python 3.11 and 3.13, the scorecard, the mutation check, the document check, a wheel install on Python 3.9 to 3.14 and both binaries.
 
 ### First-day journey
 
@@ -58,7 +58,16 @@ Result on 13 November 2026 at `69bec1e`: verdict PASS; 91 cases pass, 3 fail, 14
 
 ## A real host chat
 
-No driver in this repository starts a model. To prove a host journey, use a fresh vault and a separate host profile, keep unrelated host configuration unchanged, and record the host version, the tools the host found, the calls it made and the final answer. For Claude Code without a change to anyone's settings, write the JSON part of `setup-host --host claude-code --global --print` to a new file and start `claude --settings <that file>`. `docs/try-it.md` is the script for a person who is not the builder. If the host is unavailable, report NOT CHECKED.
+No driver in this repository starts a model. To prove a host journey, use a fresh vault and a separate host profile, keep unrelated host configuration unchanged, and record the host version, the tools the host found, the calls it made and the final answer. For Claude Code without a change to anyone's settings, write the JSON part of `setup-host --host claude-code --global --print` to a new file and start `claude --settings <that file>`. `docs/try-it.md` is the script for a person who is not the builder. For Codex, run `codex exec` with these switches, because it otherwise uses every account that the person has connected (a test chat once listed the owner's Supabase projects):
+
+```bash
+codex exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check -s read-only -C <empty folder> \
+  --disable apps -c project_doc_max_bytes=0 -c 'web_search="disabled"' \
+  -c 'mcp_servers.knowledgeos.command="<installed twinaatma>"' -c 'mcp_servers.knowledgeos.args=["mcp","--vault","<vault>"]' \
+  -c 'mcp_servers.knowledgeos.env={KNOWLEDGEOS_VAULT="<vault>",KNOWLEDGEOS_STATE_DIR="<state folder>"}' "<prompt>" < /dev/null
+```
+
+Tell a fact and ask for it in a language other than English too, and read the calls: a host that translates what it saves or looks for has missed the note. If the host is unavailable, report NOT CHECKED.
 
 ## Doctor
 

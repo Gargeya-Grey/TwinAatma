@@ -1,11 +1,13 @@
 """Build the SQLite search index for a vault: notes, links, and FTS5 body text.
 
-Stdlib only. Incremental: a note whose content hash is unchanged is not re-parsed.
-Runs in-process so the agent runtime and the binary never need scripts/.
+Stdlib only. Runs in-process so the agent runtime and the binary never need scripts/.
 
-Freshness is a manifest, not a folder whitelist: every markdown file in the vault
-is compared by ``(size, mtime_ns)`` so edits in any folder and deletions/renames
-are both detected.
+One path keeps the index fresh. `observe_sources` reads every note of the vault, once per
+request, and judges it by the remembering policy. `manifest_diff` compares what was read
+with the signed manifest, and the rows of the index with the digest in it. When they
+differ, `rebuild_index` takes the same observation and writes only the notes that changed.
+Nothing from an earlier run is trusted: an index that does not match its signed digest is
+built again from the files.
 """
 from __future__ import annotations
 
@@ -21,19 +23,19 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Iterator, NamedTuple
+from typing import Any, Callable, Collection, Iterator
 
 from knowledgeos.data_ops import personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
+from knowledgeos.words import composed, spaced, unspaced
 
 DB_NAME = "knowledge_index.db"
 MANIFEST_REL = ".knowledgeos/index-manifest.json"
 LOCK_REL = ".knowledgeos/index-rebuild.lock"
 LOCK_STALE_SECONDS = 600.0
 LOCK_WAIT_SECONDS = 30.0
-MANIFEST_VERSION = 1
 
 # Never indexed: tool state, editor state, vendor code, trash.
 SKIP_DIRS = {
@@ -58,13 +60,9 @@ SKIP_DIRS = {
     "_assets",
 }
 
-MAX_HASH_BYTES = 8 * 1024 * 1024
 # How long `index_state` waits for the write lock before calling the database locked.
 # This is the tool's first call of a chat; two seconds is the whole patience budget.
 LOCK_PROBE_SECONDS = 1.5
-# Streaming read size for `_file_signature`. Notes are hashed in full; this only bounds
-# peak memory for a pathologically large file.
-HASH_CHUNK_BYTES = 64 * 1024
 
 # `AGENTS.md` is the operating contract the host agent reads directly. It is not a note
 # and it is not written by the user, so it is never indexed in any vault. It is still
@@ -120,8 +118,9 @@ def _skip_root_name(vault: Path, name: str) -> bool:
         return True
     return lowered in ROOT_SKIP_FILES and _is_toolkit_repo(vault)
 
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS notes (
+# `links` is looked up by its source each time a note changes.
+_SCHEMA = ("""
+CREATE TABLE notes (
   id INTEGER PRIMARY KEY,
   title TEXT NOT NULL,
   path TEXT UNIQUE NOT NULL,
@@ -142,34 +141,24 @@ CREATE TABLE IF NOT EXISTS notes (
   outcome_status TEXT,
   review_after TEXT,
   lesson TEXT
-);
-CREATE TABLE IF NOT EXISTS links (
+)""", """
+CREATE TABLE links (
   id INTEGER PRIMARY KEY,
   source TEXT NOT NULL,
   destination TEXT NOT NULL,
   raw_destination TEXT,
   FOREIGN KEY (source) REFERENCES notes(path)
-);
-CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT);
-"""
-
-_FTS_SQL = """
-CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+)""", "CREATE INDEX links_by_source ON links(source)", """
+CREATE VIRTUAL TABLE notes_fts USING fts5(
   path UNINDEXED,
   title,
   body,
   tags,
   description,
   tokenize = 'porter unicode61'
-)
-"""
+)""")
 
-_ADDED_NOTE_COLUMNS = [
-    "description", "resource", "timestamp", "schema", "file_hash",
-    "entity_id", "confidence", "last_reviewed", "outcome_status",
-    "review_after", "lesson",
-]
-
+_INSERT_FTS_SQL = "INSERT INTO notes_fts(path, title, body, tags, description) VALUES (?, ?, ?, ?, ?)"
 _INSERT_NOTE_SQL = """INSERT OR REPLACE INTO notes
   (title, path, type, tags, project, status, created, updated, description, resource, timestamp, schema, file_hash,
    entity_id, confidence, last_reviewed, outcome_status, review_after, lesson)
@@ -181,30 +170,19 @@ _INSERT_NOTE_SQL = """INSERT OR REPLACE INTO notes
 # --------------------------------------------------------------------------- #
 
 
-def _skip_parts(parts: tuple[str, ...]) -> bool:
-    return any(part in SKIP_DIRS for part in parts)
-
-
-def _contained(root: str, candidate: str) -> bool:
-    """True when ``candidate`` is the root or below it (no ``C:\\vault2`` prefix trick)."""
-    try:
-        return os.path.commonpath([root, candidate]) == root
-    except ValueError:
-        return False
+def _leads_elsewhere(info: os.stat_result) -> bool:
+    """Symlink, junction or other reparse point (Windows junctions are not symlinks)."""
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
 def _is_link(path: Path, *, complete=False) -> bool:
-    """Symlink, junction or other reparse point (Windows junctions are not symlinks)."""
     try:
-        if path.is_symlink():
-            return True
-        real = os.lstat(path)
+        return _leads_elsewhere(os.lstat(path))
     except OSError:
         if complete:
             raise
         return True
-    attributes = getattr(real, "st_file_attributes", 0)
-    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
 def iter_markdown(vault: Path) -> list[Path]:
@@ -288,103 +266,60 @@ def _markdown_inventory(vault: Path, *, complete=False) -> list[Path]:
             # legitimate notes called `thing.new.md` from search entirely.
             if _is_conflict_copy(current / name):
                 continue
+            # The walk starts at the real vault folder and enters no link, so a plain file
+            # it meets is inside the vault.
             path = current / name
-            if _is_link(path, complete=complete):
-                continue
             try:
-                if not stat.S_ISREG(path.lstat().st_mode):
-                    continue
-                resolved = path.resolve()
+                info = os.lstat(path)
             except OSError:
                 if complete:
                     raise
                 continue
-            if not _contained(root, str(resolved)):
-                # A link inside the vault pointing outside: never index it.
-                continue
-            out.append(path)
+            if stat.S_ISREG(info.st_mode) and not _leads_elsewhere(info):
+                out.append(path)
     return personal_note_paths(vault, out)
 
 
-def iter_memory_markdown(vault: Path) -> list[Path]:
-    """Memory admission requires a complete observation of the source inventory."""
+def observe_sources(vault: Path) -> dict[Path, list[Any]]:
+    """Every note that may be remembered, with ``[size, mtime_ns, sha256]`` of what was read.
+
+    The whole file is read and hashed. A same-size edit inside one filesystem timestamp
+    tick, or by a tool that keeps the time, is invisible to size and time alone. A note
+    that cannot be read is an error: a part of the vault is not the vault.
+    """
     from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource
 
     policy = RememberingPolicy(vault)
-    admitted: list[Path] = []
+    admitted: dict[Path, list[Any]] = {}
     for path in _markdown_inventory(vault, complete=True):
         observed = policy._observe_source(path)
         if isinstance(observed, _UnavailableSource):
             raise OSError("A memory source could not be completely observed")
         if isinstance(observed, _AdmittedSource):
-            admitted.append(path)
+            admitted[path] = list(observed.signature)
     return admitted
+
+
+def _relative_keys(vault: Path, sources: dict[Path, list[Any]]) -> dict[str, list[Any]]:
+    """The observed notes by the name the manifest and the index give them."""
+    return {path.relative_to(vault).as_posix(): signature for path, signature in sources.items()}
 
 
 def manifest_path(vault: Path) -> Path:
     return vault / MANIFEST_REL
 
 
-def _file_signature(path: Path) -> list[Any] | None:
-    """``[size, mtime_ns, sha256]``, hashed over the whole file.
+def _manifest(files: dict[str, Any], digest: str | None) -> dict[str, Any]:
+    """What was indexed. An index that another version of the toolkit wrote is built again."""
+    from knowledgeos import __version__
 
-    The hash matters: a same-size edit inside the same filesystem timestamp tick (or a
-    tool that preserves mtime) is invisible to ``(size, mtime)`` alone, and the whole
-    point of the manifest is that search never serves stale text.
-
-    This hashes everything, in chunks. An earlier version sampled the first and last
-    4 MB of large notes to keep the cost bounded — which reintroduced exactly the bug it
-    was meant to fix, one size class up: a mid-file edit with size and mtime preserved
-    was reported as ``fresh`` forever. A digest that is right for small files and wrong
-    for large ones is not a digest, it is a size threshold with extra steps. Personal
-    notes are small; the cost of being correct here is a few milliseconds.
-    """
-    digest = hashlib.sha256()
-    try:
-        before = path.stat()
-        with path.open("rb") as handle:
-            while True:
-                chunk = handle.read(HASH_CHUNK_BYTES)
-                if not chunk:
-                    break
-                digest.update(chunk)
-        after = path.stat()
-    except OSError:
-        return None
-    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-        # The file changed while we were reading it; let the next tick catch it.
-        return None
-    return [after.st_size, after.st_mtime_ns, digest.hexdigest()]
-
-
-def build_manifest(
-    vault: Path,
-    files: list[Path] | None = None,
-    skip: set[str] | None = None,
-    index_digest: str | None = None,
-) -> dict[str, Any]:
-    vault = vault.resolve()
-    files = files if files is not None else iter_memory_markdown(vault)
-    skip = skip or set()
-    entries: dict[str, list[Any]] = {}
-    for path in files:
-        try:
-            rel = path.relative_to(vault).as_posix()
-        except ValueError:
-            continue
-        if rel in skip:
-            # Unparseable last time: leave it out so the next tick retries it.
-            continue
-        signature = _file_signature(path)
-        if signature is not None:
-            entries[rel] = signature
     manifest = {
-        "version": MANIFEST_VERSION,
+        "version": __version__,
         "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "files": entries,
+        "files": files,
     }
-    if index_digest:
-        manifest["index"] = index_digest
+    if digest:
+        manifest["index"] = digest
     return manifest
 
 
@@ -419,29 +354,18 @@ def _manifest_mac(payload: dict[str, Any]) -> str | None:
     return hmac.new(key, canonical, hashlib.sha256).hexdigest()
 
 
-class _IndexInspection(NamedTuple):
-    digest: str
-    source_paths: frozenset[str]
+def index_digest(conn: sqlite3.Connection) -> str | None:
+    """A digest over all that the index file holds, or ``None`` when it cannot be read.
 
-
-def _inspect_index(conn: sqlite3.Connection) -> _IndexInspection | None:
-    """A digest over every value the index holds.
-
-    Signing only the *file* signatures left the database inside the vault unwatched, and
-    the first attempt to fix that covered only `notes_fts.body`. The reviewer forged a
-    `notes_fts.title` and two `notes` columns instead: one UPDATE, one ordinary capture,
-    and `memory_decisions` served a note as a decision whose own frontmatter said
-    `type: project`, with `doctor` green and `manifest_diff` reporting `fresh`. Covering
-    `body` and nothing else just moved the hole.
-
-    So this hashes all of it: every column of `notes`, every column of `notes_fts`, and
-    the link edges. Reading the rows back costs ~4 ms at 800 notes, which is nothing next
-    to the ~70 ms of file hashing already done on the same call.
+    The index lies in the vault, so anything that writes notes can write it. Each earlier
+    digest covered a part, and the next review changed another: a title, a column of
+    `notes`, then a trigger that dropped each new row after the check. So this one names
+    no table. It takes every definition in the file and every row of every table, also of
+    the tables in which SQLite keeps the words of the text index.
     """
     import hashlib
 
     digest = hashlib.sha256()
-    source_paths = set()
 
     def feed(values: Any) -> None:
         for value in values:
@@ -469,40 +393,29 @@ def _inspect_index(conn: sqlite3.Connection) -> _IndexInspection | None:
         digest.update(b"\x1e")
 
     try:
-        columns = [row[1] for row in conn.execute("PRAGMA table_info(notes)")]
-        if not columns:
-            return None
-        feed(("notes", *columns))
-        path_index = columns.index("path")
-        quoted = ["\"" + name.replace("\"", "\"\"") + "\"" for name in columns]
-        for row in conn.execute("SELECT " + ", ".join(quoted) + " FROM notes ORDER BY path"):
-            feed(row)
-            if isinstance(row[path_index], str):
-                source_paths.add(row[path_index])
-        feed(("notes_fts", "path", "title", "body", "tags", "description"))
-        for row in conn.execute(
-            "SELECT path, title, body, tags, description FROM notes_fts ORDER BY path"
-        ):
-            feed(row)
-            if isinstance(row[0], str):
-                source_paths.add(row[0])
-        feed(("links", "source", "destination", "raw_destination"))
-        for row in conn.execute(
-            "SELECT source, destination, raw_destination FROM links "
-            "ORDER BY source, destination, IFNULL(raw_destination, '')"
-        ):
-            feed(row)
-    except (sqlite3.Error, ValueError, TypeError, IndexError):
+        if conn.in_transaction:
+            # A savepoint makes the text index write the words it still holds in memory.
+            conn.execute("SAVEPOINT digest")
+            conn.execute("RELEASE digest")
+        objects = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+        for kind, name, table, sql in objects:
+            feed((kind, name, table, sql))
+            # A view and a virtual table hold no rows of their own.
+            if kind == "table" and not str(sql).upper().startswith("CREATE VIRTUAL"):
+                for row in conn.execute(f"SELECT * FROM {_quoted(name)}"):
+                    feed(row)
+    except (sqlite3.Error, ValueError, TypeError):
         return None
-    return _IndexInspection(digest.hexdigest(), frozenset(source_paths))
+    return digest.hexdigest()
 
 
-def index_digest(conn: sqlite3.Connection) -> str | None:
-    inspection = _inspect_index(conn)
-    return inspection.digest if inspection is not None else None
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
 
 
 def load_manifest(vault: Path) -> dict[str, Any] | None:
+    from knowledgeos import __version__
+
     path = manifest_path(vault)
     if not path.exists():
         return None
@@ -510,7 +423,7 @@ def load_manifest(vault: Path) -> dict[str, Any] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or data.get("version") != MANIFEST_VERSION:
+    if not isinstance(data, dict) or data.get("version") != __version__:
         return None
     if not isinstance(data.get("files"), dict):
         return None
@@ -552,57 +465,21 @@ def save_manifest(vault: Path, manifest: dict[str, Any]) -> None:
     atomic_write(path, json.dumps(manifest, indent=0, sort_keys=True) + "\n", "\n")
 
 
-def manifest_diff(
-    vault: Path, *, hash_contents: bool = True, hash_budget_bytes: int = 64 * 1024 * 1024
-) -> tuple[bool, str]:
-    """``(changed, reason)`` comparing the on-disk markdown set to the manifest.
+def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> tuple[bool, str]:
+    """``(changed, reason)``: do the notes on disk and the index still agree with the manifest?
 
-    ``hash_budget_bytes`` used to *silently* downgrade verification: once the budget was
-    spent, the remaining files were compared on ``(size, mtime)`` only and the function
-    returned ``fresh`` as though it had checked them. A note edited to the same length
-    with its mtime restored — a deliberate act, and the threat model here includes an
-    agent that can write vault files — was then reported fresh forever, and search went
-    on quoting the replaced sentence with nothing anywhere saying so.
-
-    The budget is now a *diagnostic*: every file with a stored digest is hashed, and
-    exceeding the budget is reported in the reason (``fresh_over_budget:<bytes>``) so a
-    slow vault is visible instead of the comparison being quietly weakened. Hashing a
-    personal vault costs well under a second; correctness on the user's own notes is
-    worth more than that.
+    ``sources`` is what this request read already, from `observe_sources`.
     """
     stored = load_manifest(vault)
     if stored is None:
         return True, "manifest_missing"
-    disk = iter_memory_markdown(vault)
-    stored_files = stored.get("files") or {}
-    disk_paths = {p.relative_to(vault).as_posix() for p in disk}
-
-    added = sorted(disk_paths - set(stored_files))
-    if added:
-        return True, f"added:{added[0]}"
-    removed = sorted(set(stored_files) - disk_paths)
-    if removed:
-        return True, f"removed:{removed[0]}"
-
-    hashed = 0
-    for path in disk:
-        rel = path.relative_to(vault).as_posix()
-        old = stored_files.get(rel) or []
-        if len(old) < 2:
-            return True, f"modified:{rel}"
-        try:
-            info = path.stat()
-        except OSError:
-            return True, f"unreadable:{rel}"
-        if list(old[:2]) != [info.st_size, info.st_mtime_ns]:
-            return True, f"modified:{rel}"
-        if hash_contents and len(old) >= 3 and old[2]:
-            # No `continue` on the budget any more. Skipping the hash here meant
-            # returning `fresh` for a file that was never looked at.
-            hashed += info.st_size
-            signature = _file_signature(path)
-            if signature is None or signature[2] != old[2]:
-                return True, f"modified:{rel}"
+    disk = _relative_keys(vault, observe_sources(vault) if sources is None else sources)
+    indexed = stored["files"]
+    for reason, paths in (("added", disk.keys() - indexed.keys()),
+                          ("removed", indexed.keys() - disk.keys()),
+                          ("modified", {path for path in disk if disk[path] != indexed.get(path)})):
+        if paths:
+            return True, f"{reason}:{min(paths)}"
     # The files agree with the manifest. Do the index's rows?
     #
     # They are not the same question. A rewritten `notes_fts.body` leaves every file
@@ -620,19 +497,46 @@ def manifest_diff(
     try:
         conn = connect_database(db_path, timeout=2.0)
         try:
-            inspection = _inspect_index(conn)
+            digest = index_digest(conn)
+            covered = digest is not None and _indexed_paths(conn) == disk.keys()
         finally:
             conn.close()
     except sqlite3.Error:
-        inspection = None
-    if inspection is None or inspection.digest != expected_index:
+        digest = None
+    if digest is None or digest != expected_index:
         return True, "index_tampered"
-    if not inspection.source_paths.issubset(disk_paths):
+    if not covered:
         return True, "index_source_coverage"
-
-    if hashed > hash_budget_bytes:
-        return False, f"fresh_over_budget:{hashed}"
     return False, "fresh"
+
+
+def ensure_index_fresh(vault: Path) -> dict[str, Any]:
+    """Read the vault once and bring the index up to date with it. Never asks the person.
+
+    ``rebuilt`` says that the index was written and ``reason`` why. A refresh that failed is
+    reported, not raised, because the rows already indexed are still useful: each is read
+    from its note again before it is returned. ``busy``: another process holds the index and
+    does the work. ``blocked``: a full disk, a lock that is a folder, a note that cannot be
+    read. Nobody else will finish this, so the person has to hear about it.
+    """
+    out: dict[str, Any] = {"rebuilt": False, "reason": "index_locked"}
+    # Never write to a database that another process holds: a write waits for the whole timeout.
+    if index_state(vault / DB_NAME) == "locked":
+        return {**out, "busy": True, "error": "another process is using the note index"}
+    try:
+        sources = observe_sources(vault)
+        changed, out["reason"] = manifest_diff(vault, sources)
+        if not changed:
+            return out
+        out["counts"] = rebuild_index(vault, sources)
+        if out["counts"].get("failed"):
+            return {**out, "blocked": True,
+                    "error": "Some notes could not be indexed: " + ", ".join(out["counts"]["failed"])}
+        return {**out, "rebuilt": True}
+    except TimeoutError as exc:  # `IndexBusyError`
+        return {**out, "busy": True, "error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - reported to the caller, see above
+        return {**out, "blocked": True, "error": f"{type(exc).__name__}: {exc}"}
 
 
 # --------------------------------------------------------------------------- #
@@ -675,7 +579,7 @@ def index_coverage_problem(vault: Path | str) -> str | None:
     """
     vault = Path(vault)
     db_path = vault / DB_NAME
-    on_disk = {p.relative_to(vault).as_posix() for p in iter_memory_markdown(vault)}
+    on_disk = {p.relative_to(vault).as_posix() for p in observe_sources(vault)}
     try:
         conn = connect_database(db_path, timeout=2.0)
     except sqlite3.Error:
@@ -801,10 +705,6 @@ def index_state(db_path: Path | str) -> str:
     return "ok" if index_schema_problem(db_path) is None else "corrupt"
 
 
-def index_is_healthy(db_path: Path | str) -> bool:
-    return index_state(db_path) == "ok"
-
-
 # --------------------------------------------------------------------------- #
 # quarantine + locking
 # --------------------------------------------------------------------------- #
@@ -886,7 +786,7 @@ def _title_from_note(path: Path, text: str, fm: dict) -> str:
             continue
         if not in_fence and line.startswith("# "):
             return line[2:].strip()
-    return path.stem
+    return composed(path.stem)
 
 
 def _as_text(value: Any) -> str:
@@ -895,7 +795,17 @@ def _as_text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _process_file(args: tuple[Path, Path, dict[str, str]]):
+def searchable_text(title: str, body: str, fm: dict) -> tuple[str, str, str, str]:
+    """All that the text index holds of a note.
+
+    A found note is judged again by this same text (`MemoryAPI._refresh_rows`). When that
+    was the text of the file, a note whose title is only its file name was found by the
+    index and then dropped.
+    """
+    return title, body, _as_text(fm.get("tags") or ""), _as_text(fm.get("description") or "")
+
+
+def _process_file(args: tuple[Path, Path, dict[str, str], Any]):
     """Extract one note. Never consults the database: the file is the only authority.
 
     Round thirteen's critical defect was a cache here — `if rel in db_notes and
@@ -904,18 +814,16 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
     hash together made the rebuild skip the file. The parameter is gone rather than left
     empty, because an empty parameter is an invitation to fill it in again.
     """
-    path, vault, lookup = args
+    path, vault, lookup, policy = args
     try:
         rel = path.relative_to(vault).as_posix()
-        from knowledgeos.remembering import (
-            RememberingPolicy, PolicyError, EXCLUDED, _AdmittedSource, _ExcludedSource,
-        )
-        observed = RememberingPolicy(vault)._observe_source(path)
+        from knowledgeos.remembering import PolicyError, EXCLUDED, _AdmittedSource, _ExcludedSource
+        observed = policy._observe_source(path)
         if isinstance(observed, _ExcludedSource):
             raise PolicyError(EXCLUDED)
         if not isinstance(observed, _AdmittedSource):
             raise OSError("source unavailable or changed while reading")
-        text = observed.text
+        text = composed(observed.text)
         file_hash = observed.signature.sha256
 
         fm = parse_frontmatter(text)
@@ -930,7 +838,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
         #
         # is a Python `list`, and `parser.py` advertises that shape as supported. Handing
         # it to `sqlite3` raises `ProgrammingError: Error binding parameter 9: type 'list'
-        # is not supported`, which `_try_rebuild` could only report as "degraded" — so ONE
+        # is not supported`, which the caller could only report as "degraded" — so ONE
         # ordinary note in a 42-note vault left `notes` and `notes_fts` with zero rows, no
         # manifest written, and every later search answered "Another process is using the
         # note index" while `doctor` printed `[OK] Index healthy` and passed. The
@@ -957,19 +865,10 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
             _as_text(fm.get("review_after") or ""),
             _as_text(fm.get("lesson") or "")[:2000],
         )
-        resolved_links = [
-            (normalize_link(raw, rel, lookup), raw)
-            for raw in extract_raw_links(body_only)
-        ]
-        fts_row = (
-            rel,
-            title,
-            # Index the whole body. Truncating at 1 MB made the tail of a long note
-            # silently unsearchable while `get_note` happily returned it.
-            body_only,
-            _as_text(fm.get("tags") or ""),
-            _as_text(fm.get("description") or ""),
-        )
+        resolved_links = _resolved_links(body_only, rel, lookup)
+        # Index the whole body. Truncating at 1 MB made the tail of a long note silently
+        # unsearchable while `get_note` happily returned it.
+        fts_row = (rel, *map(spaced, searchable_text(title, body_only, fm)))
         return (rel, (note_data, resolved_links, fts_row, observed.signature))
     except Exception as e:
         try:
@@ -979,7 +878,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
         return (rel, e)
 
 
-def _indexed_paths(cur: sqlite3.Cursor) -> set[str]:
+def _indexed_paths(cur: sqlite3.Cursor | sqlite3.Connection) -> set[str]:
     """Every path the index knows about, from both tables.
 
     The reconcile needs the *set*, and the union of `notes` and `notes_fts`: reconciling
@@ -1000,77 +899,106 @@ def _indexed_paths(cur: sqlite3.Cursor) -> set[str]:
 def index_files(vault: Path | str, paths: list[Path]) -> dict[str, Any]:
     """Index specific files in place, for writes that must be searchable at once."""
     vault = checked_database_path(Path(vault) / DB_NAME).parent
+    counts = _update_index(vault, None, paths)
+    if counts is None:
+        unsigned = "index" not in (load_manifest(vault) or {}) and (vault / DB_NAME).exists()
+        # The rebuild takes the same lock and must start after the update let go of it.
+        counts = rebuild_index(vault)
+        if unsigned:
+            counts["rebuilt"] = "no_signed_digest"
+    return counts
+
+
+def _update_index(vault: Path, sources: dict[Path, list[Any]] | None,
+                  written: list[Path] = ()) -> dict[str, Any] | None:
+    """Write only what changed since the index was signed, or ``None`` when it needs a rebuild.
+
+    The index can be built on only when its rows match the digest in the signed manifest.
+    That is checked under the write lock of the database, which is held to the end: a late
+    check alone leaves a gap for another writer.
+    """
+    from knowledgeos.remembering import RememberingPolicy
+
     db_path = vault / DB_NAME
     if not db_path.exists():
-        return rebuild_index(vault)
-
+        return None
     with _rebuild_lock(vault):
         stored = load_manifest(vault)
-        expected_digest = (stored or {}).get("index")
+        if not (stored or {}).get("index"):
+            return None
         conn = None
         try:
-            current_digest = None
-            if expected_digest:
-                try:
-                    conn = connect_database(db_path, timeout=30.0)
-                    conn.execute("PRAGMA busy_timeout=15000")
-                    # Keep other SQLite writers out from verification through the
-                    # resulting digest. A late check alone leaves another write gap.
-                    conn.execute("BEGIN IMMEDIATE")
-                    current_digest = index_digest(conn)
-                except sqlite3.Error as exc:
-                    if "locked" in str(exc).lower() or "busy" in str(exc).lower():
-                        raise
-            if current_digest and current_digest == expected_digest:
-                md_files = iter_memory_markdown(vault)
-                lookup = build_note_lookup(md_files, vault)
-                indexable = set(md_files)
-                targets = [p for p in paths if p in indexable]
-                if not targets:
-                    return {"notes": 0, "links": 0, "fts_updates": 0, "removed": 0, "failed": []}
-                cur = conn.cursor()
-                counts, signatures = _upsert_files(cur, vault, targets, lookup)
-                current_paths = {p.relative_to(vault).as_posix() for p in md_files}
-                for path in _indexed_paths(cur):
-                    if path not in current_paths:
-                        cur.execute("DELETE FROM notes WHERE path = ?", (path,))
-                        cur.execute("DELETE FROM links WHERE source = ?", (path,))
-                        cur.execute("DELETE FROM notes_fts WHERE path = ?", (path,))
-                        counts["removed"] += 1
-                digest = index_digest(conn) or ""
-                conn.commit()
-                files = {
-                    rel: sig
-                    for rel, sig in (stored.get("files") or {}).items()
-                    if rel in current_paths
-                }
-                failed_paths = set(counts.get("failed") or [])
-                for path in targets:
-                    rel = path.relative_to(vault).as_posix()
-                    if rel in failed_paths:
-                        files.pop(rel, None)
-                        continue
-                    signature = signatures.get(rel)
-                    if signature is not None:
-                        files[rel] = list(signature)
-                save_manifest(
-                    vault,
-                    {
-                        "version": MANIFEST_VERSION,
-                        "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                        "files": files,
-                        "index": digest,
-                    },
-                )
-                return counts
+            try:
+                conn = connect_database(db_path, timeout=30.0)
+                conn.execute("PRAGMA busy_timeout=15000")
+                conn.execute("BEGIN IMMEDIATE")
+                trusted = index_digest(conn) == stored["index"]
+            except sqlite3.Error as exc:
+                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                    raise
+                trusted = False
+            if not trusted:
+                return None
+            sources = observe_sources(vault) if sources is None else sources
+            files = stored["files"]
+            disk = _relative_keys(vault, sources)
+            targets = [path for path, rel in zip(sources, disk)
+                       if path in written or files.get(rel) != disk[rel]]
+            cur = conn.cursor()
+            indexed = _indexed_paths(cur)
+            if not targets and indexed == disk.keys() == files.keys():
+                return {"notes": 0, "links": 0, "fts_updates": 0, "removed": 0, "failed": []}
+            lookup = build_note_lookup(list(sources), vault)
+            counts, signatures = _upsert_files(cur, vault, targets, lookup, RememberingPolicy(vault))
+            gone = indexed - disk.keys()
+            _delete_notes(cur, gone)
+            counts["removed"] = len(gone)
+            if indexed != disk.keys():
+                _renew_links(cur, indexed & disk.keys() - signatures.keys(), lookup)
+            digest = index_digest(conn) or ""
+            conn.commit()
+            kept = {rel: files[rel] for rel in files.keys() & disk.keys() - set(counts["failed"])}
+            save_manifest(vault, _manifest(kept | {rel: list(sig) for rel, sig in signatures.items()}, digest))
+            return counts
         finally:
             if conn is not None:
                 conn.close()
-    # The rebuild takes the same lock and must start after this transaction closes.
-    counts = rebuild_index(vault)
-    if not expected_digest:
-        counts["rebuilt"] = "no_signed_digest"
-    return counts
+
+
+def _delete_notes(cur: sqlite3.Cursor, notes: Collection[str]) -> None:
+    """Take notes out of all three tables.
+
+    The text table cannot look up a path. One delete per note read the whole table each
+    time, and a vault that gained thousands of notes at once took a minute.
+    """
+    cur.executemany("DELETE FROM notes WHERE path = ?", ((rel,) for rel in notes))
+    cur.executemany("DELETE FROM links WHERE source = ?", ((rel,) for rel in notes))
+    text_rows = [(rowid,) for rowid, path in cur.execute("SELECT rowid, path FROM notes_fts")
+                 if path is not None and path in notes]
+    cur.executemany("DELETE FROM notes_fts WHERE rowid = ?", text_rows)
+
+
+def _insert_links(cur: sqlite3.Cursor, rel: str, links: list[tuple[str, str]]) -> int:
+    cur.executemany("INSERT INTO links (source, destination, raw_destination) VALUES (?, ?, ?)",
+                    ((rel, destination, raw) for destination, raw in links))
+    return len(links)
+
+
+def _resolved_links(body: str, rel: str, lookup: dict[str, str]) -> list[tuple[str, str]]:
+    return [(normalize_link(raw, rel, lookup), str(raw)) for raw in extract_raw_links(body)]
+
+
+def _renew_links(cur: sqlite3.Cursor, notes: set[str], lookup: dict[str, str]) -> None:
+    """Resolve the links of unchanged notes again, because a note came, went or was renamed.
+
+    The bodies in the index are the text of the notes: the digest was checked, and these
+    notes did not change. A note without a link row holds no link.
+    """
+    bodies = cur.execute("SELECT path, body FROM notes_fts WHERE path IN (SELECT source FROM links)").fetchall()
+    cur.executemany("DELETE FROM links WHERE source = ?", ((rel,) for rel in notes))
+    for rel, body in bodies:
+        if rel in notes:
+            _insert_links(cur, rel, _resolved_links(unspaced(body), rel, lookup))
 
 
 def _upsert_files(
@@ -1078,50 +1006,53 @@ def _upsert_files(
     vault: Path,
     targets: list[Path],
     lookup: dict[str, str],
+    policy: Any,
 ) -> tuple[dict[str, Any], dict[str, tuple[int, int, str]]]:
-    note_count = link_count = fts_updates = 0
-    failed: list[str] = []
-    signatures = {}
-    for path in targets:
-        rel, payload = _process_file((path, vault, lookup))
+    work = [(path, vault, lookup, policy) for path in targets]
+    if len(work) < 32:
+        read = [_process_file(item) for item in work]
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as executor:
+            read = list(executor.map(_process_file, work))
+    for rel, payload in read:
         if isinstance(payload, Exception):
-            failed.append(rel)
-            continue
-        note_data, resolved_links, fts_row, signature = payload
-        cur.execute("DELETE FROM links WHERE source = ?", (rel,))
+            print(f"Error processing {rel}: {payload}", file=sys.stderr)
+    failed = [rel for rel, payload in read if isinstance(payload, Exception)]
+    written = {rel: payload for rel, payload in read if not isinstance(payload, Exception)}
+    _delete_notes(cur, written)
+    link_count = 0
+    signatures = {}
+    for rel, (note_data, resolved_links, fts_row, signature) in written.items():
         cur.execute(_INSERT_NOTE_SQL, note_data)
-        cur.execute("DELETE FROM notes_fts WHERE path = ?", (rel,))
-        cur.execute(
-            "INSERT INTO notes_fts(path, title, body, tags, description) VALUES (?, ?, ?, ?, ?)",
-            fts_row,
-        )
-        fts_updates += 1
-        note_count += 1
+        cur.execute(_INSERT_FTS_SQL, fts_row)
+        link_count += _insert_links(cur, rel, resolved_links)
         signatures[rel] = signature
-        for dest, raw in resolved_links:
-            cur.execute(
-                "INSERT INTO links (source, destination, raw_destination) VALUES (?, ?, ?)",
-                (rel, dest, raw),
-            )
-            link_count += 1
     return {
-        "notes": note_count,
+        "notes": len(signatures),
         "links": link_count,
-        "fts_updates": fts_updates,
+        "fts_updates": len(signatures),
         "removed": 0,
         "failed": failed,
     }, signatures
 
 
-def rebuild_index(vault: Path | str) -> dict[str, Any]:
-    """Create or refresh ``<vault>/knowledge_index.db``. Returns counts."""
+def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = None) -> dict[str, Any]:
+    """Create or refresh ``<vault>/knowledge_index.db``. Returns counts.
+
+    With ``sources``, what `observe_sources` read for this request, only the notes that
+    changed are written. The whole index is built when there is none to build on.
+    """
     vault = checked_database_path(Path(vault) / DB_NAME).parent
+    if sources is not None:
+        counts = _update_index(vault, sources)
+        if counts is not None:
+            return counts
     with _rebuild_lock(vault):
-        md_files = iter_memory_markdown(vault)
+        md_files = list(observe_sources(vault) if sources is None else sources)
         lookup = build_note_lookup(md_files, vault)
         db_path = vault / DB_NAME
         state = index_state(db_path)
-        if state == "corrupt":
+        if state == "corrupt" or state == "ok" and not _can_be_emptied(db_path):
             backup = _quarantine(db_path)
             if backup is None:
                 raise OSError("The unusable note index could not be moved aside; it may still be open")
@@ -1137,15 +1068,8 @@ def rebuild_index(vault: Path | str) -> dict[str, Any]:
         final_state = index_state(db_path)
         if final_state != "ok":
             raise OSError(f"The rebuilt note index is not usable ({final_state})")
-        digest = counts.pop("index_digest", None)
-        manifest = {
-            "version": MANIFEST_VERSION,
-            "built_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "files": {rel: list(signature) for rel, signature in signatures.items()},
-        }
-        if digest:
-            manifest["index"] = digest
-        save_manifest(vault, manifest)
+        save_manifest(vault, _manifest(
+            {rel: list(signature) for rel, signature in signatures.items()}, counts.pop("index_digest", None)))
         counts["index_state"] = final_state
         return counts
 
@@ -1156,138 +1080,58 @@ def _write_index(
     md_files: list[Path],
     lookup: dict[str, str],
 ) -> tuple[dict[str, Any], dict[str, tuple[int, int, str]]]:
+    """Every note into empty tables, in one transaction. Nothing of the old index is kept.
+
+    A row, a trigger or a table that is only carried over is one that nobody checked. A
+    reader sees the old index until the commit, and a failure leaves it as it was.
+    """
+    from knowledgeos.remembering import RememberingPolicy
+
     cur = conn.cursor()
-    cur.executescript(_SCHEMA_SQL)
-    cur.execute(_FTS_SQL)
-    # executescript commits implicitly. Own all state-derived reconciliation and
-    # the final digest only after that schema setup has finished.
-    conn.execute("BEGIN IMMEDIATE")
-
-    link_cols = [r[1] for r in cur.execute("PRAGMA table_info(links)")]
-    added_raw_destination = "raw_destination" not in link_cols
-    if added_raw_destination:
-        cur.execute("ALTER TABLE links ADD COLUMN raw_destination TEXT")
-        # Rows written before this column existed have no raw destination, so their
-        # stored `destination` cannot be re-normalised when the note is cached — and
-        # `normalize_link(None, …)` raised on the first such row, crashing the upgrade.
-        # Without the source text there is nothing to recover, so reprocess every note
-        # once; the new rows carry `raw_destination` and are re-normalisable from then on.
-        cur.execute("UPDATE notes SET file_hash = NULL")
-    note_cols = [r[1] for r in cur.execute("PRAGMA table_info(notes)")]
-    for col in _ADDED_NOTE_COLUMNS:
-        if col not in note_cols:
-            cur.execute(f"ALTER TABLE notes ADD COLUMN {col} TEXT")
-
+    cur.execute("BEGIN IMMEDIATE")
     try:
-        empty_v03 = cur.execute(
-            "SELECT COUNT(*) FROM notes WHERE IFNULL(entity_id,'')='' AND IFNULL(outcome_status,'')=''"
-        ).fetchone()[0]
-        total = cur.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
-        if total and empty_v03 == total:
-            cur.execute("UPDATE notes SET file_hash = NULL")
+        before = _indexed_paths(cur)
     except sqlite3.Error:
-        pass
-
-    current_paths = {p.relative_to(vault).as_posix() for p in md_files}
-    # Reconcile the *union* of the two tables. Removing only the paths `notes` knows
-    # about left a `notes_fts` row behind after `DELETE FROM notes`, and the note was then
-    # invisible to every list that reads `notes` while `search` still found it — two
-    # contradictory answers about the same note. Both tables are cleared for anything
-    # that is no longer on disk.
-    removed = 0
-    for path in _indexed_paths(cur):
-        if path not in current_paths:
-            cur.execute("DELETE FROM notes WHERE path = ?", (path,))
-            cur.execute("DELETE FROM links WHERE source = ?", (path,))
-            cur.execute("DELETE FROM notes_fts WHERE path = ?", (path,))
-            removed += 1
-
-    # Every note is re-extracted on every rebuild. There is no "unchanged" shortcut to
-    # take, which is the point: a row that claims to be unchanged is a row nobody checked.
-    note_count = link_count = fts_updates = 0
-    failed: list[str] = []
-    signatures = {}
-    worker_args = [(p, vault, lookup) for p in md_files]
-    workers = min(8, max(1, (os.cpu_count() or 2)))
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        results = list(executor.map(_process_file, worker_args))
-
-    fts_rowids_initialized = False
-    fts_rowids: dict[Any, list[int]] | None = None
-    for rel, payload in results:
-        if isinstance(payload, Exception):
-            print(f"Error processing {rel}: {payload}", file=sys.stderr)
-            failed.append(rel)
-            continue
-        note_data, resolved_links, fts_row, signature = payload
-        cur.execute("DELETE FROM links WHERE source = ?", (rel,))
-        cur.execute(_INSERT_NOTE_SQL, note_data)
-        if not fts_rowids_initialized:
-            fts_rowids_initialized = True
-            has_triggers = cur.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'trigger' "
-                "UNION ALL SELECT 1 FROM sqlite_temp_master WHERE type = 'trigger' LIMIT 1"
-            ).fetchone()
-            if not has_triggers:
-                fts_rowids = {}
-                for rowid, path in cur.execute("SELECT rowid, path FROM notes_fts"):
-                    fts_rowids.setdefault(path, []).append(rowid)
-                if conn.in_transaction:
-                    temp_shadow = cur.execute(
-                        "SELECT 1 FROM temp.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE LIMIT 1", ("links",)
-                    ).fetchone()
-                    main_link = cur.execute(
-                        "SELECT type, rootpage FROM main.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE", ("links",)
-                    ).fetchone()
-                    occupied_name = cur.execute(
-                        "SELECT 1 FROM main.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE LIMIT 1",
-                        ("kos_links_source_lookup_v1",)
-                    ).fetchone()
-                    if (not temp_shadow and main_link is not None
-                            and main_link[0] == "table" and main_link[1] > 0
-                            and not occupied_name):
-                        cur.execute(
-                            "CREATE INDEX main.kos_links_source_lookup_v1 "
-                            "ON links(source) WHERE source IS NOT NULL"
-                        )
-        if fts_rowids is None:
-            cur.execute("DELETE FROM notes_fts WHERE path = ?", (rel,))
-        else:
-            cur.executemany(
-                "DELETE FROM notes_fts WHERE rowid = ?",
-                ((rowid,) for rowid in fts_rowids.get(rel, ())),
-            )
-        cur.execute(
-            "INSERT INTO notes_fts(path, title, body, tags, description) VALUES (?, ?, ?, ?, ?)",
-            fts_row,
-        )
-        fts_updates += 1
-        note_count += 1
-        signatures[rel] = signature
-        for dest, raw in resolved_links:
-            cur.execute(
-                "INSERT INTO links (source, destination, raw_destination) VALUES (?, ?, ?)",
-                (rel, dest, raw),
-            )
-            link_count += 1
-
-    for key, value in (
-        ("last_rebuild_note_count", note_count),
-        ("last_rebuild_link_count", link_count),
-        ("last_fts_updates", fts_updates),
-        ("last_rebuild_removed", removed),
-    ):
-        cur.execute("INSERT OR REPLACE INTO metadata(key, value) VALUES (?, ?)", (key, str(value)))
-    index_digest_value = index_digest(conn) or ""
+        before = set()
+    _drop_everything(cur)
+    for statement in _SCHEMA:
+        cur.execute(statement)
+    counts, signatures = _upsert_files(cur, vault, md_files, lookup, RememberingPolicy(vault))
+    counts["removed"] = len(before - {path.relative_to(vault).as_posix() for path in md_files})
+    counts["index_digest"] = index_digest(conn) or ""
     conn.commit()
-    return {
-        "notes": note_count,
-        "links": link_count,
-        "fts_updates": fts_updates,
-        "removed": removed,
-        "failed": failed,
-        "index_digest": index_digest_value,
-    }, signatures
+    return counts, signatures
+
+
+def _can_be_emptied(db_path: Path) -> bool:
+    """False when the file holds something that SQLite does not take out, such as a broken
+    virtual table. Such a file is moved aside, or no request could ever build the index."""
+    conn = connect_database(db_path, timeout=30.0)
+    try:
+        cur = conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        try:
+            _drop_everything(cur)
+        except sqlite3.Error:
+            return False
+        finally:
+            conn.rollback()
+        return True
+    finally:
+        conn.close()
+
+
+def _drop_everything(cur: sqlite3.Cursor) -> None:
+    """Take out all that the file defines. Triggers and views go first, since they name tables.
+
+    A virtual table takes the tables along in which it keeps its rows, so the list is read
+    again after each one.
+    """
+    for kinds in ("'trigger', 'view'", "'table'"):
+        while True:
+            found = cur.execute(
+                f"SELECT type, name FROM sqlite_master WHERE type IN ({kinds}) "
+                "ORDER BY sql LIKE 'CREATE VIRTUAL%' DESC, name LIMIT 1").fetchone()
+            if found is None:
+                break
+            cur.execute(f"DROP {found[0]} {_quoted(found[1])}")

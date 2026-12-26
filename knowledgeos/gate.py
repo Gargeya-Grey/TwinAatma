@@ -36,12 +36,12 @@ import re
 import secrets
 import stat
 import sys
-import tempfile
 import time
 import unicodedata
 from pathlib import Path
 from typing import Any, Iterator
 
+from knowledgeos.data_ops import follow_parents
 from knowledgeos.self_model import SECTION_ALIASES
 
 LEDGER_DIR_NAME = "self-proposals"
@@ -70,12 +70,12 @@ _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff
 def _state_home() -> Path:
     override = os.environ.get("KNOWLEDGEOS_STATE_DIR")
     if override:
-        return Path(override).expanduser()
+        return follow_parents(Path(override).expanduser())
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     else:
         base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "TwinAatma"
+    return follow_parents(Path(base) / "TwinAatma")
 
 
 def vault_id(vault: Path) -> str | None:
@@ -114,6 +114,11 @@ def _binding_parents(path: Path) -> None:
 
 def _binding_file(path: Path) -> os.stat_result | None:
     _binding_parents(path)
+    return _plain_file(path)
+
+
+def _plain_file(path: Path) -> os.stat_result | None:
+    """The file itself, or ``None`` when there is none. The folders above it are the caller's to check."""
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -572,13 +577,6 @@ def visible_len(text: str) -> int:
     return count
 
 
-def _padding_ratio(line: str) -> float:
-    """Fraction of a line that is invisible padding (0.0 for an ordinary line)."""
-    if not line.strip():
-        return 0.0
-    return 1.0 - (visible_len(line) / max(1, len(line)))
-
-
 def _meaningful(line: str) -> bool:
     """True when a line contains at least one letter or digit a reader can see."""
     return any(ch.isalnum() for ch in _INVISIBLE_RE.sub("", line))
@@ -645,8 +643,14 @@ def _stray_format(text: str) -> str | None:
     return None
 
 
+# How the line starts that `init` writes into each empty section of a new profile.
+UNSET_SECTION = "Unknown. No owner-confirmed"
+
+
 def append_unique(old_body: str, new_body: str) -> tuple[str, bool]:
     """Add only lines the section does not already contain. Returns ``(body, changed)``.
+
+    The first addition takes the place of the line that says that nothing is known yet.
 
     Existing lines are preserved byte for byte: the previous implementation
     ``rstrip()``-ed everything, so an "append" silently reformatted the human's
@@ -671,7 +675,8 @@ def append_unique(old_body: str, new_body: str) -> tuple[str, bool]:
     if any(a.startswith("|") for a in additions) and not has_table and not has_header:
         additions = [*TABLE_HEADER, *additions]
 
-    trimmed = list(old_lines)
+    said = [line for line in old_lines if line.strip()]
+    trimmed = [] if len(said) == 1 and said[0].startswith(UNSET_SECTION) else list(old_lines)
     while trimmed and not trimmed[-1].strip():
         trimmed.pop()
     merged = [*trimmed, *additions]
@@ -1588,13 +1593,6 @@ def _resolve_proposal(
             "hint": "A hardlink to People/Self.md would let a proposal file mutate your identity.",
         }
     return resolved, {}
-
-
-def _dominant_newline(raw: bytes) -> str:
-    """The line ending most of the file already uses."""
-    crlf = raw.count(b"\r\n")
-    lf = raw.count(b"\n") - crlf
-    return "\r\n" if crlf > lf else "\n"
 
 
 def _bump_frontmatter_date(text: str, today: str) -> str:

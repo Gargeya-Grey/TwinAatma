@@ -110,16 +110,16 @@ after 0.5.
 ### State after the 0.5 work
 
 The column "13 Nov" above is the state before the work. This is the state after it.
-The work was merged into `main` on 13 November (`1ca581f`). Each line says how it was
-checked.
+The work was merged into `main` on 13 November (`1ca581f`), and the first day on any
+machine was finished on 25 December (version 0.5.0). Each line says how it was checked.
 
 | # | State | How it was checked |
 |---|---|---|
 | 0 | 0 | No outside tester yet. This row needs the owner. |
-| 1 | Not passed. Claude Code works in the builder's test chats; Codex was not rechecked. | See "What real Claude Code chats showed" below. The chats ran under the builder's account with the builder's own global rules loaded, so they are not acceptance evidence. |
+| 1 | Works in Claude Code and in Codex, and from one to the other | 25 December, on a Mac, installed with uv in an empty home: a fact told to one assistant came back in a new chat of the other, in another folder. Facts told in English, Japanese, Hindi and German were asked for in the same language. The builder's own login was used, so a tester's chat still counts for more. |
 | 2 | Pass in the source journey | `first_day.py`: after one import the next startup context holds the imported preference and one profile draft waits. No model call. |
 | 3 | The suite's plain-question cases pass | `tests/test_first_contact.py`. The older 7-case count was not run again. Known miss: a question that shares no word and no concept cluster with the note. |
-| 4 | Built, not run for real | The command lines for Claude Code and Codex are built and tested with a recorder in place of the host. A real registration is the person's own step. |
+| 4 | Pass | 25 December: the real `claude` and `codex` commands registered the vault in an empty home, a second time after the vault was moved, and `--remove` took it out again. |
 | 5 | Pass | `tests/test_first_contact.py` and `first_day.py`. |
 | 6 | Full suite green on the commit that holds the sixth-review repairs and the reminder repair | 1274 tests, 33 skipped, run alone on Windows with Python 3.13 (1273 at `19129c2`, 1269 at `ab3651b`, 1249 at `a0171e0`). `tests/score.py` reported 100.0 across 71 scenarios on the same code, and `first_day.py` 37 of 37. Commit `fd1bac1` between the two was red on 15 tests: its reader refused the JSON record of an outcome. It was committed after focused tests only; the next commit repaired it. On Python 3.11 only five changed test files were run here; CI runs the whole suite on 3.11 and on Linux. The mutation check was first run on 13 November, after that suite: 8 of its 51 seeded defects named code that this branch and the October work had rewritten, so they were not applied. They are written again for the present code, every seeded defect is caught, and `tests/test_mutation_targets.py` now fails in the ordinary suite when a seeded defect loses its place. |
 
@@ -144,8 +144,8 @@ Open risks from the same chats, each seen once in a small sample:
 - In 1 of 2 "remember this" chats one model also saved the fact to the host's own
   memory, so the fact was saved twice.
 - The prompt hook starts a process for each prompt. It took 1.6 seconds on a small
-  vault. It is bound by the same freshness check as every memory call, so it is too
-  slow for a 10,000 note vault until the speed work is done.
+  vault. It is bound by the same freshness check as every memory call. The speed work
+  of 25 December made it two to three times faster (decision 7 of that day).
 
 Three chats with the words of the tester page (`docs/try-it.md`), from a fresh install
 on 13 November, showed one more fault. A profile draft waited, and the next chat was
@@ -359,6 +359,8 @@ rule. `tests/test_core.py` alone holds 201 tests.
 
 ## The path to a release, planned backwards
 
+*As it stood on 13 November. What changed since is in "Decisions of 25 December 2026".*
+
 Written on 13 November 2026, after six reviews. The owner asked for the goal first and
 the path back from it. Review findings are not the goal.
 
@@ -392,24 +394,127 @@ What this order changes:
   Candidates until then: recall for a question with other words, hook speed in a large
   vault, a `{...}` mapping in metadata.
 
-## Speed at 10,000 notes is deferred, on purpose
+## Decisions of 25 December 2026: the first day on any machine
 
-Every request reads and hashes every note and recomputes a digest of the whole index.
-That is why 10,000 notes take 27 seconds. It is also what makes these promises true:
-an edit is seen at once, even at the same size with the same modified time; a note
-that gains a credential or forgotten text is withheld at once; a rewritten index row
-is found and repaired.
+The step before outside testers is that the first day passes on macOS with Claude Code
+and with Codex, in any language and from any folder. It did not. A vault below a linked
+folder such as `/tmp` was refused, `codex exec` cancelled every memory call, a command
+in a new terminal took the home folder for a vault, and no question in Japanese,
+Chinese, Thai, Khmer or Korean found an answer.
 
-A cheaper check (size and modified time against a signed record) would miss real
-cases: a sync or backup tool that keeps timestamps, a coarse filesystem clock, and a
-changed index file. An independent review on 13 November judged that trade unsafe as
-a default, and it is right.
+**1. In a script without spaces, each letter is a word of the text index.** So is each
+Korean syllable. A phrase of letters then finds any part of a sentence, and one query
+ranks every language. Korean has spaces, but a particle is written onto the word and a
+compound has none: a search by the first letters of a word would lose `회의` in
+`팀회의`. The limit: only English has a list of common words. A question in Hindi,
+German or French can also offer an unrelated note that shares such a word.
 
-New users have tens or hundreds of notes, where the product is already inside its
-limits. So 0.5 leaves freshness as it is. The speed work returns after people use
-the product, with one constraint: every returned row is still read from the note,
-and a weaker check is an explicit setting with its limits stated, never a silent
-default.
+**2. For forgetting, two such letters count as one word.** So 4 to 16 letters stand for
+the 2 to 8 words by which a forgotten text is recognised in English. Korean is cut by letters
+as well as by words, because a compound is one word. Each sentence is recognised alone, and
+the end of a sentence is seen in every script and behind any sign. Emphasis and the target of
+a link are not part of the words. A forgotten sentence that is typed again in other words is
+not recognised. The limit: an
+ordinary phrase that stands as its own line in a forgotten note ("Next steps",
+`よろしくお願いします`) withholds every note that holds it. Version 0.4 cannot read a
+policy with these fingerprints, and then it releases nothing.
+
+**3. A command uses the one vault this computer knows, and says which.** With several it
+lists them. A vault that was named, by option or by environment, is never replaced by
+another, and a server whose vault is gone does not start a new, empty memory. So a recorded
+path that is out of date no longer leads to the vault around the working folder: a server
+that setup bound to a vault finds it by its ID, and the Cursor hooks do nothing until
+`setup-host --write` ran again.
+
+**4. Each tool tells the host what it does.** It changes nothing, it only adds, or the
+host should ask first. A tool that nobody has placed is announced as one to ask about.
+`memory_accept_self_update` is announced as changing nothing, because it always refuses:
+the question "allow this?" would suggest that a yes in chat counts.
+
+**5. An index belongs to one version of the toolkit.** The version stands in the signed
+manifest, and another version builds the index again. An open chat keeps the server of
+the old version, so after an update the two build in turn until the assistant is
+started again: correct answers, but slow.
+
+**6. One letter has one form inside the toolkit.** A Mac app writes a file name with its
+letters in parts: `회` is two signs there and one sign from a keyboard, so a question never
+met the name. Every text, name and question is put into the one-sign form before it is
+compared, and a quote is given in that form. The file and its path stay as they are.
+
+**7. The same checks cost less; no check is skipped.** Each request still reads, hashes and
+judges every note, and compares the whole index with its signed digest. Nothing from an
+earlier run is trusted. What changed:
+
+- One observation of the vault serves the whole request. The notes were read twice.
+- A changed vault writes only the notes that changed. One edit had cost a new index.
+- The privacy rule searches lower-case text by the start of a word, not each letter in two
+  cases. `tests/test_privacy_patterns.py` compares it with the plain patterns.
+- When a note comes, goes or gets another name, the links of all notes are resolved again. A
+  new note did not become the target of an older `[[link]]` until the next full build.
+  `tests/test_index_update.py` compares an updated index with a new one after random changes.
+
+A signed digest of the privacy rule, so that a note judged once is not judged again, was
+considered and dropped: a text that is forgotten at the same moment can slip past it.
+
+Seconds a person waits, in a fresh process, old code and new in turn on the same Mac on
+25 December, with Python 3.13 (median of 5 runs; the first start of 2 to 3):
+
+| Notes | Before a prompt | First prompt after one edit | First start with all notes new |
+|---|---|---|---|
+| 1,000 | 0.53, now 0.26 | 1.8, now 0.28 | |
+| 3,000 | 1.5, now 0.68 | 5.3, now 0.74 | 5.3 to 8.8, now 1.4 to 1.8 |
+| 10,000 | 4.8, now 2.1 | 19.7, now 2.4 | 16 to 31, now 4.1 to 5.4 |
+
+What is left is the reading and judging of each note. A cheaper check (size and modified time
+against a signed record) would miss real cases: a sync or backup tool that keeps timestamps, a
+coarse filesystem clock, and a changed index file. An independent review on 13 November judged
+that trade unsafe as a default. If it ever comes, it is an explicit setting with its limits
+stated.
+
+**8. Setup speaks to a person, and one line undoes it.** On a terminal `init` prints where the
+vault is and the next command, and not a report of 90 lines. A program still gets the JSON.
+`setup-host --global` a second time replaces the earlier registration, because a person
+runs it again after the vault was moved. `setup-host --host <host> --global --remove` takes
+the registration and the two Claude Code hooks out, also when the vault is gone. `init` on a
+folder that holds notes judges only its own files: a note without a metadata block, as in
+most Obsidian folders, had made the whole setup fail.
+
+**9. An imported line is a rule only when it says so at its start.** "Never …", "Prefers …",
+"I always …", "Use …". The same word later in a line was mostly part of a fact, and in a
+realistic export 5 of 9 drafted lines were plain facts. The limit: "Meetings: never before
+ten" is saved as a note and not drafted as a rule.
+
+**10. uv is the way in.** `uv tool install` with the address of the zip needs no git and no
+Python, and uv itself is one line. The `pip3` of a stock Mac carries a build tool of 2021: it
+installed an empty package with the name `UNKNOWN` and reported success. `setup.py` now stops
+there and names the line that works. `pipx` works too.
+
+**11. Every change that a person should get raises the version.** `uv tool upgrade` does nothing
+while the number is the same. There is no release branch: `main` is what people install.
+
+**12. The README is for a stranger.** It holds the first day, how to update and how to undo. The
+details moved to [the reference](reference.md), and the list of promises with their tests to
+[the guarantees](guarantees.md).
+
+**13. A fact stays in the language it was told in.** Both hosts wrote a Hindi and a Japanese fact
+down in English, and Codex translated the question before it searched. Notes are found by their
+words, so the two could miss each other. The tools now ask for the person's own language in what
+is saved and in what is looked for. After the change, all captures (3 of 3) and all searches (3
+of 3) kept the language; with the old text for searches, 2 of 3 were translated. A small sample.
+
+**14. The index file is trusted whole or not at all.** The signed digest names no table: it takes
+every definition and every row in the file. A review had found a trigger in it that dropped
+each new note after the check, and earlier reviews had found one column after the other that
+a digest did not cover. An index that does not match is built again from empty tables. A file
+that cannot be emptied is moved aside. What
+somebody else put into `knowledge_index.db` is lost then, and so are the rows of a note that
+cannot be read at that moment; the next request reads it.
+
+**15. An import drops no line without a reason.** It counted words between spaces and left out
+each line with fewer than three, so a Japanese or Thai export held "0 memories", and "Name:
+Priya" was lost without a word. A known limit of search, found at the same time: a Korean
+question gives the first two syllables of each word, so `팀회의는` does not find a note that says
+only `회의`.
 
 ## Roadmap
 
@@ -429,8 +534,7 @@ default.
 
 7. Write memory out as `CLAUDE.md` and `AGENTS.md`.
 8. Quarantine for memories from untrusted sources; expiry and conflict review.
-9. One-line install from the package index.
-10. Speed at 10,000 notes, under the constraint above.
+9. A shorter install line, from the package index.
 
 **Later, only on demand**: Open Knowledge Format export, a Claude Code plugin,
 optional semantic recall.

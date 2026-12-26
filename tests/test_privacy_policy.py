@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import sqlite3
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -64,6 +65,123 @@ class RememberingPolicyTests(unittest.TestCase):
         state = (self.vault / ".knowledgeos/autopilot.json").read_text(encoding="utf-8")
         self.assertTrue(fact not in state, "forgotten material remained in session state")
 
+    def test_forgotten_text_is_withheld_in_a_script_without_spaces(self):
+        """Without spaces between words, a sentence is one long word."""
+        cases = {
+            "japanese": ("私は毎週火曜日に東京の事務所で離婚弁護士と会議をします。",
+                         "先月から、私は毎週火曜日に、東京の事務所で離婚弁護士と会議をしますので、その日は休みです。",
+                         "毎週火曜日に東京の事務所で開発チームの定例があります。"),
+            "chinese": ("我每周二在上海办公室和离婚律师开会讨论财产分割。",
+                        "从上个月开始，我每周二在上海办公室和离婚律师开会讨论财产分割，所以那天请假。",
+                        "我每周二在上海办公室和开发团队开例会。"),
+            "short": ("離婚の話し合い中。", "今は離婚の話し合い中なので休みです。", "今は契約の話し合いがあります。"),
+            "thai": ("ฉันพบทนายความหย่าร้าง", "เดือนนี้ฉันพบทนายความหย่าร้างที่สำนักงานบ่อย", "เดือนนี้ฉันพบทีมพัฒนาที่สำนักงานบ่อย"),
+        }
+        for name, (fact, longer, unrelated) in cases.items():
+            with self.subTest(name):
+                captured = self.api.capture(f"One {name}", fact)
+                source = self.vault / captured["path"]
+                folder = self.vault / "Projects"
+                folder.mkdir(exist_ok=True)
+                for stem, text in (("copy", longer), ("other", unrelated)):
+                    (folder / f"{name}-{stem}.md").write_text(
+                        f"---\ntype: project\ntitle: {name} {stem}\n---\n\n{text}\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}-copy.md"))
+                forgotten = self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())
+                self.assertTrue(forgotten.get("ok"))
+                api = MemoryAPI(self.vault)
+                self.assertTrue(api.get_note(f"Projects/{name}-copy.md").get("error"), "a longer sentence gave it back")
+                self.assertFalse(api.capture("Again", longer).get("ok"), "forgotten text was saved again")
+                self.assertIn("body", api.get_note(f"Projects/{name}-other.md"), "an unrelated note was withheld")
+
+    def test_one_sentence_of_a_forgotten_text_is_withheld_in_every_script(self):
+        """Each sentence is recognised alone, so the end of a sentence must be seen in each script."""
+        cases = {
+            "english": ("I left Mark.", "We sold it."),
+            "a quotation": ('She said "I met Lisa."', "We left early."),
+            "emphasis": ("**I called Ravi.**", "Then dinner."),
+            "emphasis with a letter": ("_I called Olga._", "Then lunch."),
+            "german": ("„Ich verließ Jonas.“", "Wir zogen um."),
+            "an old mark in a bracket": ("「ケンと別れました!」", "犬を飼いました。"),
+            "canadian syllabics": ("ᐊᓇᓇ ᐊᐅᓪᓚᖅᑐᖅ᙮", "ᐃᓪᓗ ᓂᐅᕕᖅᑕᐅᔪᖅ᙮"),
+            "hindi": ("मैंने राहुल को छोड़ा।", "घर बिक गया।"),
+            "arabic": ("هل تركت مارك؟", "بعنا البيت."),
+            "urdu": ("میں نے راہول چھوڑا۔", "گھر بک گیا۔"),
+            "armenian": ("Ես լքեցի Մարկին։", "Տունը վաճառվեց։"),
+            "amharic": ("ማርክን ትቼ ሄድኩ።", "ቤቱ ተሸጠ።"),
+            "burmese": ("မာ့ခ်ကို ထားခဲ့တယ်။", "အိမ် ရောင်းပြီးပြီ။"),
+            "khmer": ("ខ្ញុំបានចាកចេញពីម៉ាក។", "ផ្ទះបានលក់ហើយ។"),
+            "tibetan": ("ང་རྡོ་རྗེ་དང་ཁ་བྲལ་བ་ཡིན།", "ཁང་པ་བཙོངས་ཟིན།"),
+            "japanese": ("マークと別れました。", "家を売りました。"),
+            "narrow japanese": ("リサと別れました｡", "車を売りました｡"),
+            "korean": ("마크와 헤어졌어요.", "집을 팔았어요."),
+        }
+        (self.vault / "Projects").mkdir()
+        for name, (secret, second) in cases.items():
+            with self.subTest(name):
+                joint = "" if name in ("burmese", "khmer", "tibetan", "japanese", "narrow japanese",
+                                    "an old mark in a bracket") else " "
+                captured = self.api.capture(f"Two {name}", secret + joint + second)
+                (self.vault / f"Projects/{name}.md").write_text(
+                    f"---\ntype: project\ntitle: {name}\n---\n\n{secret}\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
+                source = self.vault / captured["path"]
+                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
+    def test_no_sign_around_a_sentence_hides_it(self):
+        """A list of closing signs missed 8,000. Each sign of Unicode is tried here."""
+        from knowledgeos.words import SENTENCE_END
+
+        signs = [chr(code) for code in range(0x21, 0x30000) if unicodedata.category(chr(code))[0] in "PS"]
+        self.assertGreater(len(signs), 8000)
+        for ending in "Mark.{} We", "Mark!{}{} We", "Mark?{}我们":
+            hidden = [sign for sign in signs if len(SENTENCE_END.split(f"I left {ending.format(sign, sign)} sold it")) < 2]
+            self.assertEqual(hidden, [], ending)
+        for whole in "Version 3.14 of node.js", "Run ./script now", "See docs/a.md", "obj?.name is set", "Use obj._name":
+            self.assertEqual(SENTENCE_END.split(whole), [whole])
+
+    def test_a_link_or_emphasis_does_not_give_a_forgotten_sentence_back(self):
+        fact = "I left Tobias in the old harbour."
+        written = {"plain": fact, "a link": "I left [Tobias](People/Tobias.md) in the old harbour.",
+                   "a note link": "I left [[People/Tobias|Tobias]] in the old harbour.",
+                   "emphasis": "_I left Tobias_ in the **old** harbour."}
+        (self.vault / "Projects").mkdir()
+        for name, text in written.items():
+            (self.vault / f"Projects/{name}.md").write_text(f"---\ntitle: {name}\n---\n\n{text}\n", encoding="utf-8")
+        captured = self.api.capture("Harbour", fact)
+        source = self.vault / captured["path"]
+        self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+        for name in written:
+            with self.subTest(name):
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
+    def test_a_text_of_one_long_word_is_withheld(self):
+        """Korean writes several words as one."""
+        (self.vault / "Projects").mkdir()
+        for name, fact in {"korean": "이혼변호사상담예약", "japanese": "離婚弁護士相談予約"}.items():
+            with self.subTest(name):
+                captured = self.api.capture(f"Note {name}", fact)
+                (self.vault / f"Projects/{name}.md").write_text(
+                    f"---\ntype: project\ntitle: {name}\n---\n\n{fact} 14:00\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
+                source = self.vault / captured["path"]
+                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
+    def test_a_record_written_by_an_earlier_version_still_withholds(self):
+        fact = "_Rill review meetings happen every second Thursday morning._"
+        (self.vault / "Projects").mkdir()
+        (self.vault / "Projects/copy.md").write_text(f"---\ntitle: Copy\n---\n\n{fact}\n", encoding="utf-8")
+        self.assertIn("body", self.api.get_note("Projects/copy.md"))
+        digest = hashlib.sha256(b"_rill review meetings happen every second thursday morning").hexdigest()
+        ledger = {"version": 1, "superseded": {}, "forgotten": {"Inbox/one.md": {
+            "sha256": "0" * 64, "recorded_at": "2026-10-19T00:00:00+00:00",
+            "fingerprints": [{"words": 8, "sha256": digest}]}}}
+        (self.vault / ".knowledgeos").mkdir(exist_ok=True)
+        (self.vault / ".knowledgeos/remembering-policy.json").write_text(json.dumps(ledger), encoding="utf-8")
+        self.assertTrue(MemoryAPI(self.vault).get_note("Projects/copy.md").get("error"))
+
     def test_source_export_omits_excluded_legacy_notes_and_preserves_sources(self):
         toolkit = self.root / "toolkit"
         candidate = Path(__file__).resolve().parents[1]
@@ -102,7 +220,7 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(token not in json.dumps(observed), "derived intelligence trusted excluded cache fields")
 
     def test_sensitive_sources_remain_in_raw_inventory_and_validation(self):
-        from knowledgeos.indexer import iter_markdown, iter_memory_markdown
+        from knowledgeos.indexer import iter_markdown, observe_sources
         from knowledgeos.validator import validate_vault
 
         path = self.vault / "Projects/private-invalid.md"
@@ -110,7 +228,7 @@ class RememberingPolicyTests(unittest.TestCase):
         path.write_text("---\ntype: project\nprivacy: exclude\nstatus: invalid-state\n---\n\n# Private source\n", encoding="utf-8")
         original = path.read_bytes()
         self.assertTrue(path in iter_markdown(self.vault), "raw source inventory hid a private source")
-        self.assertTrue(path not in iter_memory_markdown(self.vault), "memory admission accepted an excluded source")
+        self.assertTrue(path not in observe_sources(self.vault), "memory admission accepted an excluded source")
         report = validate_vault(self.vault)
         self.assertTrue(report["summary"]["errors"] > 0, "validation silently treated an invalid private source as valid")
         self.assertTrue(path.read_bytes() == original, "validation changed a private source")

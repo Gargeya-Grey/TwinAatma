@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +36,9 @@ jobs:
           name: scorecard-${{ matrix.os }}-py${{ matrix.python }}
           path: ${{ runner.temp }}/scorecard.json
           retention-days: 14
+      - name: The first day of a new person, through the real command line and server
+        shell: bash
+        run: python -B .agents/skills/verify-twinaatma/scripts/first_day.py --output "$RUNNER_TEMP/first-day"
       - name: Vault init smoke (from the package, no scripts/)
         shell: bash
         run: |
@@ -79,8 +82,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # The newest Ubuntu image has no Python 3.9, and 3.9 is the one a stock Mac has.
+        os: [ubuntu-24.04, windows-latest]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - { os: macos-latest, python: "3.13" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

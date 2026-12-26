@@ -95,7 +95,7 @@ def _check_hook_interpreter(vault: Path, hooks_dir: Path) -> bool:
     # A hook that runs `twinaatma hook <name>` has no script directory at all, so the
     # rule only applies to commands that name a `.py` file.
     scripted = [command for command in commands if ".py" in command or "knowledgeos hook" in command]
-    if scripted and not all("-P" in command.split() for command in scripted):
+    if scripted and not all({"-P", "-I"} & set(command.split()) for command in scripted):
         print("  [WARNING] A hook is launched without -P, so its own folder is on sys.path.")
         print("            A file there named json.py would run on every chat.")
         print("            Re-run `twinaatma init` to fix the command.")
@@ -274,7 +274,7 @@ def _check_privacy_markers(vault: Path) -> None:
         print(f"  [OK] {marked} note(s) carry a privacy marker, so assistants are not offered them.")
         print("       A note with a privacy key stays private unless its value is one of: ordinary,")
         print("       public, shared, open, normal, none, low, or a plain no (false, no, off, 0,")
-        print("       null, empty). Change the value to share a note.")
+        print("       null, ~, empty). Change the value to share a note.")
     if not_read:
         print(f"  [OK] {not_read} note(s) have metadata in a form the toolkit does not read, so")
         print("       assistants are not offered them either. Write the metadata as plain")
@@ -602,7 +602,7 @@ def run_doctor(vault: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from knowledgeos.vault_resolve import resolve_vault
+    from knowledgeos.vault_resolve import NotAVault, require_vault
 
     args = list(sys.argv[1:] if argv is None else argv)
     explicit = None
@@ -610,7 +610,12 @@ def main(argv: list[str] | None = None) -> int:
         index = args.index("--vault")
         if index + 1 < len(args):
             explicit = args[index + 1]
-    return run_doctor(resolve_vault(explicit))
+    try:
+        vault = require_vault(explicit)
+    except NotAVault as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return run_doctor(vault)
 
 
 if __name__ == "__main__":

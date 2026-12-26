@@ -21,8 +21,18 @@ import shutil
 import tempfile
 from pathlib import Path
 
+import setuptools
 from setuptools import setup
 from setuptools.command.build_py import build_py as _build_py
+
+if int(setuptools.__version__.split(".")[0]) < 61:
+    # An older one does not read pyproject.toml. The `pip3` of a stock Mac then installed an
+    # empty package named UNKNOWN and reported success.
+    raise SystemExit(
+        "This pip builds with setuptools " + setuptools.__version__ + ", which is too old for TwinAatma. "
+        "Install it with uv (https://docs.astral.sh/uv/):\n"
+        "  uv tool install https://github.com/Gargeya-Grey/TwinAatma/archive/refs/heads/main.zip"
+    )
 
 ROOT = Path(__file__).resolve().parent
 

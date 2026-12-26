@@ -391,6 +391,14 @@ class SetupCommand(TempVaultCase):
         self.assertIn("hooks were not set", err)
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_a_setup_without_its_hooks_is_not_reported_as_done(self):
+        self.home.mkdir()
+        (self.home / "settings.json").write_text("{ not json", encoding="utf-8")
+        code, out, err = self.run_setup()
+        self.assertEqual(code, 1)
+        self.assertIn("Registered.", out)
+        self.assertIn("cannot be read as JSON", err)
+
     def test_a_machine_without_claude_code_gets_no_settings_file(self):
         code, _out, _err = self.run_setup(registered=False)
         self.assertEqual(code, 1)

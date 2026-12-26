@@ -230,20 +230,20 @@ class AlternativeWriterTests(unittest.TestCase):
         vault = self.fixture()
         identity = vault / "People/Self.md"
         before = identity.read_bytes()
-        target = vault / "LICENSE"
-        target.write_bytes(b"My existing license.\r\n")
-        beside = vault / "LICENSE.new"
+        target = vault / "knowledgeos.config.example.json"
+        target.write_bytes(b"My existing example.\r\n")
+        beside = vault / "knowledgeos.config.example.new.json"
         self.hardlink(identity, beside)
         source = self.evidence_dir / ("source-" + uuid.uuid4().hex[:8])
         source.mkdir()
-        (source / "LICENSE").write_bytes(b"New toolkit license.\n")
+        (source / "knowledgeos.config.example.json").write_bytes(b"{}\n")
         code = ("from pathlib import Path\nfrom knowledgeos.init_vault import init_vault\n"
                 f"init_vault(Path('.'), source_root=Path({str(source)!r}), force=True)\n")
         result = self.command(vault, ["-c", code])
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(identity.read_bytes(), before)
         self.assertEqual(beside.read_bytes(), before)
-        self.assertEqual(target.read_bytes(), b"My existing license.\r\n")
+        self.assertEqual(target.read_bytes(), b"My existing example.\r\n")
 
     def test_init_refuses_linked_personal_and_template_directories(self):
         for name in ("People", "Templates"):

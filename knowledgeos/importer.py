@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from knowledgeos.words import spaced
+
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_FILES = 200
 # New notes written by one run. A larger source continues on the next run, because a
@@ -32,11 +34,15 @@ SOURCE_SUFFIXES = {".md", ".mdc", ".txt", ".markdown"}
 
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
 _HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
+# A rule says so at its start: "Never …", "Prefers …", "I always …", "Use …". The same word
+# later in the line is mostly part of a fact: "Moved to Pune to write a book".
 _RULE = re.compile(
-    r"\b(always|never|prefers?|preferred|avoids?|don't|do not|doesn't|does not|must|should|"
-    r"likes?|dislikes?|hates?|wants?|rather|instead of|keep|use|write|no)\b",
+    r"(?:(?:the user|user|i|we|you|they|he|she)\s+)?(?:(?:also|generally|usually|strongly|really)\s+)?"
+    r"(?:always|never|prefers?|avoids?|likes?|dislikes?|hates?|don['\u2019]t|do not|doesn['\u2019]t|does not)\b"
+    r"|(?:please\s+)?(?:use|write|keep|no)\b",
     re.IGNORECASE,
 )
+_A_NAME_PREFERS = re.compile(r"(?:[A-Z][\w'-]+\s+){1,3}prefers\b")
 _MARKUP = re.compile(r"[<>`#|\[\]{}]")
 
 
@@ -66,7 +72,7 @@ def _strip_frontmatter(text: str) -> str:
     if text.startswith("---"):
         end = text.find("\n---", 3)
         if end != -1:
-            return text[text.find("\n", end + 1) + 1:]
+            return text[end + 1:].partition("\n")[2]
     return text
 
 
@@ -81,8 +87,11 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
     def flush() -> None:
         nonlocal current, in_bullet
         body = "\n".join(current).strip()
+        # A list entry of one word can be a whole fact ("Vegetarian"). A paragraph of one word
+        # is a rest of the chat ("ok"). `spaced` gives a text without spaces its words.
+        says_something = re.search(r"\w", body) and (in_bullet or len(spaced(body).split()) > 1)
         current, in_bullet = [], False
-        if len(body.split()) >= 3:
+        if says_something:
             items.append(Item(body[:MAX_ITEM_CHARS], heading, source, excluded))
 
     for line in _strip_frontmatter(text.replace("\r\n", "\n")).split("\n"):
@@ -119,7 +128,7 @@ def _rule_line(item: Item) -> str | None:
     line = " ".join(item.text.split("\n", 1)[0].split())
     if not 3 <= len(line.split()) <= 40 or len(line) > MAX_RULE_CHARS:
         return None
-    if not _RULE.search(line):
+    if not (_RULE.match(line) or _A_NAME_PREFERS.match(line)):
         return None
     return _MARKUP.sub("", line).strip() or None
 

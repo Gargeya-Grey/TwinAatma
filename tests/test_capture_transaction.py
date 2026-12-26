@@ -146,7 +146,7 @@ class CaptureTransactionTests(unittest.TestCase):
         conn = sqlite3.connect(self.vault / indexer.DB_NAME)
         try:
             return {table: conn.execute("SELECT * FROM " + table + " ORDER BY rowid").fetchall()
-                    for table in ("notes", "notes_fts", "links", "metadata")}
+                    for table in ("notes", "notes_fts", "links")}
         finally:
             conn.close()
 
@@ -465,28 +465,32 @@ class CaptureTransactionTests(unittest.TestCase):
         self.assert_signed_source()
 
     def test_partial_sql_mutation_rolls_back_and_idempotent_retry_converges(self):
-        sql = (
-            "CREATE TRIGGER reject_capture_links BEFORE INSERT ON links "
-            "WHEN NEW.source LIKE 'Inbox/%' "
-            "AND EXISTS(SELECT 1 FROM notes WHERE path=NEW.source) "
-            "AND EXISTS(SELECT 1 FROM notes_fts WHERE path=NEW.source) "
-            "BEGIN SELECT RAISE(ABORT,'capture failed after notes and fulltext mutation'); END;")
-        self.record("rollback-fault", {"sql": sql})
-        conn = sqlite3.connect(self.vault / indexer.DB_NAME)
-        try:
-            conn.execute(sql)
-            conn.commit()
-        finally:
-            conn.close()
+        connect = indexer.connect_database
+        written = set()
+
+        def refuse_links(action, table, _column, _database, _origin):
+            """The links of a note are written last, after its row and its text."""
+            if action == sqlite3.SQLITE_INSERT and table in ("notes", "notes_fts", "links"):
+                written.add(table)
+                return sqlite3.SQLITE_DENY if table == "links" else sqlite3.SQLITE_OK
+            return sqlite3.SQLITE_OK
+
+        def refusing(path, **options):
+            conn = connect(path, **options)
+            conn.set_authorizer(refuse_links)
+            return conn
+
         before = self.rows()
         manifest = (self.vault / indexer.MANIFEST_REL).read_bytes()
         arguments = {"title": "Rollback capture", "content": "rollbackdurableglyph is retained.",
                      "request_id": "rollback-capture-once"}
-        result = dispatch(self.api, "memory_capture", arguments)
+        with mock.patch.object(indexer, "connect_database", side_effect=refusing):
+            result = dispatch(self.api, "memory_capture", arguments)
         self.record("rollback-capture", result)
+        self.assertEqual(written, {"notes", "notes_fts", "links"})
         self.assertEqual(result.get("ok"), True, result)
         self.assertEqual(result.get("indexed"), False, result)
-        self.assertIn("capture failed after notes and fulltext mutation", result.get("index_error", ""))
+        self.assertIn("not authorized", result.get("index_error", ""))
         saved = self.vault / result["path"]
         raw = saved.read_bytes()
         self.assertIn(b"rollbackdurableglyph is retained.", raw)
@@ -494,12 +498,6 @@ class CaptureTransactionTests(unittest.TestCase):
         self.assertEqual((self.vault / indexer.MANIFEST_REL).read_bytes(), manifest)
         self.record("rollback-observed", {"tables_restored": True, "manifest_unchanged": True,
                                           "capture_sha256": hashlib.sha256(raw).hexdigest()})
-        conn = sqlite3.connect(self.vault / indexer.DB_NAME)
-        try:
-            conn.execute("DROP TRIGGER reject_capture_links")
-            conn.commit()
-        finally:
-            conn.close()
         retried = dispatch(self.api, "memory_capture", arguments)
         self.record("rollback-retry", retried)
         self.assertEqual({key: retried.get(key) for key in ("ok", "indexed", "path")},

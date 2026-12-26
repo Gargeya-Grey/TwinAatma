@@ -1,7 +1,7 @@
 ---
 type: research
-title: Claude Code Architecture: The Agent Harness Deep Dive
-description: Research note for Claude Code Architecture: The Agent Harness Deep Dive.
+title: "Claude Code Architecture: The Agent Harness Deep Dive"
+description: "Research note for Claude Code Architecture: The Agent Harness Deep Dive."
 schema: knowledgeos-v0.2
 status: active
 created: 2026-06-14

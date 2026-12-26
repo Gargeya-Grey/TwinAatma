@@ -7,7 +7,6 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from knowledgeos.memory import MemoryAPI
-from knowledgeos.parser import parse_frontmatter
 
 
 def pending_outcome_reviews(api: MemoryAPI, today: str | None = None) -> list[dict[str, Any]]:
@@ -306,22 +305,6 @@ def propose_from_drift(api: MemoryAPI, days: int = 30) -> dict[str, Any]:
             return api._note_frozen(combined)
         suppressed.append(combined)
     return api._note_frozen(suppressed[0] if suppressed else result)
-
-
-def _proposal_status(fm: dict, text: str) -> str:
-    """Normalized proposal status. Old DBs used 'refined' for accepted proposals."""
-    status = str(fm.get("status") or "").strip().lower()
-    if status == "refined" and "## Applied" in text:
-        return "accepted"
-    if "## Applied" in text and status in {"", "draft"}:
-        return "accepted"
-    if "## Rejected" in text and status in {"", "draft", "refined"}:
-        return "archived"
-    return status
-
-
-def is_open_proposal(fm: dict, text: str) -> bool:
-    return _proposal_status(fm, text) == "draft"
 
 
 def list_open_proposals(api: MemoryAPI) -> list[dict[str, Any]]:

@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from knowledgeos.words import word_count
+
 # The host caps the context one hook adds at 10,000 characters.
 MAX_CHARS = 9000
 MAX_NOTES = 5
@@ -71,7 +73,7 @@ def session_context(api: Any) -> str:
 def prompt_context(api: Any, prompt: str) -> str:
     """The saved notes that match one prompt, or an empty string."""
     prompt = prompt.strip()
-    if len(prompt.split()) < MIN_PROMPT_WORDS or prompt.startswith("/"):
+    if word_count(prompt) < MIN_PROMPT_WORDS or prompt.startswith("/"):
         return ""
     found = api.bootstrap_context(task_hint=prompt[:MAX_HINT_CHARS], limit=MAX_NOTES)
     rows = (found.get("relevant") or {}).get("ranked") or []

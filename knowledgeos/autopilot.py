@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import re
 import time
 from pathlib import Path
@@ -23,7 +22,6 @@ from typing import Any
 STATE_DIR_NAME = ".knowledgeos"
 STATE_FILE = "autopilot.json"
 
-REBUILD_MAX_AGE_HOURS = 6
 DRIFT_PROPOSE_DAYS = 7
 # A drift row is a claim about a pattern over time. Two chats in one afternoon is not
 # a pattern, so require both a few sessions and real elapsed time before proposing.
@@ -90,69 +88,6 @@ def _session_flags(state: dict[str, Any]) -> None:
     state["session_ended"] = bool(records) and all(row.get("status") == "ended" for row in records)
 
 
-def _index_stale(vault: Path, state: dict[str, Any]) -> tuple[bool, str]:
-    """Manifest-based freshness: catches any folder, edits, additions and deletions."""
-    from knowledgeos.indexer import index_state, manifest_diff
-
-    state_name = index_state(vault / "knowledge_index.db")
-    if state_name == "corrupt":
-        return True, "index_corrupt"
-    if state_name == "locked":
-        return True, "index_locked"
-    if state_name == "missing":
-        return True, "index_missing"
-
-    # Content first: a manifest diff names the file and catches deletions, whereas
-    # an age threshold would mask it behind a generic "too old" reason.
-    changed, reason = manifest_diff(vault)
-    if changed:
-        return True, reason
-
-    last = float(state.get("last_rebuild_ts") or 0)
-    age_h = (time.time() - last) / 3600.0 if last else 0.0
-    if age_h >= REBUILD_MAX_AGE_HOURS:
-        return True, f"rebuild_age_hours={age_h:.1f}"
-
-    return False, "fresh"
-
-
-def ensure_index_fresh(vault: Path, state: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Rebuild SQLite index when missing, corrupt, or stale. Never asks the user."""
-    from knowledgeos.indexer import rebuild_index
-
-    state = state if state is not None else load_state(vault)
-    stale, reason = _index_stale(vault, state)
-    out: dict[str, Any] = {"rebuilt": False, "reason": reason}
-    if not stale:
-        return out
-    try:
-        out["counts"] = rebuild_index(vault)
-        if out["counts"].get("failed"):
-            out["blocked"] = True
-            out["error"] = "Some notes could not be indexed: " + ", ".join(out["counts"]["failed"])
-            return out
-        out["rebuilt"] = True
-        with state_lock(vault):
-            current = load_state(vault)
-            current["last_rebuild_ts"] = time.time()
-            save_state(vault, current)
-            state.update(current)
-    except TimeoutError as e:
-        # `IndexBusyError` is a subclass: another pass is already doing the same work, so
-        # this is a normal state, not a failure to report.
-        out["error"] = str(e)
-        out["busy"] = True
-    except Exception as e:
-        # Reported, not swallowed. An index that could not be rebuilt is why the twin
-        # starts answering from stale notes, and the human is the only one who can fix a
-        # lock that is a directory or a disk that is full. The agent sees this in
-        # ops_status and says one plain sentence.
-        out["error"] = str(e)
-        out["error_type"] = type(e).__name__
-        out["blocked"] = True
-    return out
-
-
 def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any]:
     """At most once per DRIFT_PROPOSE_DAYS, create a drift Self proposal if activity exists."""
     from knowledgeos import evolution
@@ -200,7 +135,6 @@ def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any
 
 
 _IDENTITY_SECTIONS = ("heuristics", "values", "mental_models", "anti_goals", "active_bets")
-_UNSET_SECTION = "Unknown. No owner-confirmed"
 _SECTION_MARKER = re.compile(r"<!--.*?-->", re.DOTALL)
 ONBOARDING_KEY = "onboarding"
 _ONBOARDING_PROMPT = (
@@ -236,14 +170,16 @@ def confirmed_sections(identity: Any) -> dict[str, str]:
     """The identity sections the person has filled, by key, without the section markers.
 
     The line `init` wrote ("Unknown. No owner-confirmed ...") is left out, not the whole
-    section: an approved addition is appended below that line, and it is the person's.
+    section: before 0.5 an approved addition was appended below that line.
     """
+    from knowledgeos.gate import UNSET_SECTION
+
     sections = identity.get("sections") if isinstance(identity, dict) else None
     confirmed: dict[str, str] = {}
     for key in _IDENTITY_SECTIONS if isinstance(sections, dict) else ():
         text = _SECTION_MARKER.sub("", str(sections.get(key) or ""))
         body = "\n".join(line for line in text.splitlines()
-                         if not line.strip().startswith(_UNSET_SECTION)).strip()
+                         if not line.strip().startswith(UNSET_SECTION)).strip()
         if body:
             confirmed[key] = body
     return confirmed
@@ -380,14 +316,11 @@ def _breathe(
     """
     vault = api.vault
     prewarm = source == "prewarm"
-    state = load_state(vault)
     actions: list[str] = []
 
-    fresh = ensure_index_fresh(vault, state)
-    if fresh.get("reason") == "fresh":
-        # Reuse this full signed-manifest check only within the public request.
-        # Drift writes below invalidate it, and every later request starts empty.
-        api._remember_fresh_index_observation()
+    # The nested reads of this request use this check. A drift draft below ends that, and
+    # every later request starts with a check of its own.
+    fresh = api._check_index()
     if fresh.get("rebuilt"):
         actions.append("rebuilt_index")
     state = load_state(vault)
@@ -553,6 +486,18 @@ def _breathe(
     return payload
 
 
+# The ended chats that are kept: enough for a retry of a wrap-up. The notes hold the rest.
+ENDED_SESSIONS_KEPT = 50
+
+
+def _forget_old_ended(sessions: dict[str, Any]) -> None:
+    """A chat that did not end stays, because the person can still be asked about it."""
+    ended = [key for key, row in sessions.items() if row.get("status") == "ended"]
+    ended.sort(key=lambda key: float(sessions[key].get("ended_at") or 0))
+    for key in ended[:-ENDED_SESSIONS_KEPT]:
+        del sessions[key]
+
+
 def mark_session_ended(vault: Path, session_id: str | None = None,
                        summary_digest: str = "", end_result: dict | None = None) -> None:
     with state_lock(vault):
@@ -564,6 +509,7 @@ def mark_session_ended(vault: Path, session_id: str | None = None,
             state["sessions_completed"] = int(state.get("sessions_completed") or 0) + 1
         record.update(status="ended", ended_at=time.time(), summary_digest=summary_digest,
                       end_result=end_result or {})
+        _forget_old_ended(sessions)
         state["last_session_end_ts"] = time.time()
         _session_flags(state)
         save_state(vault, state)
@@ -589,16 +535,14 @@ def mark_orphan_if_open(vault: Path, session_id: str | None = None) -> bool:
         return False
 
 
-AGENT_INSTRUCTIONS_COMPACT = """You are connected to TwinAatma (MCP Memory; technical module knowledgeos).
+# Codex gives the first 512 characters the most weight. They say what this is and when to call it.
+AGENT_INSTRUCTIONS_COMPACT = """This server is the person's own long-term memory: the preferences, decisions, projects and facts they chose to keep, shared by every assistant they use. Before you answer a question about them or their work, and before you search files for the answer, call memory_session_start with task_hint = their goal. memory_search looks up one more fact. When they tell you something worth keeping, call memory_capture.
 
-After setup, the human must never operate the system. You keep their cognitive twin alive.
+In every meaningful chat:
+1) Call memory_session_start first. Keep the returned session_id and pass it on retries and to memory_session_end, so that two chats at the same time stay separate. If soft_prompt is set, say it once in plain words.
+2) During the chat, call memory_search when past context matters and memory_capture for what is worth keeping.
+3) For a standing rule or preference, also call memory_propose_self_update. Then tell them, in one sentence, to run `twinaatma self review` in their own terminal. Only that changes their profile: no tool can apply it, memory_accept_self_update always refuses, and People/Self.md is never edited directly.
+4) When useful work ends, call memory_session_end with a short summary.
 
-REQUIRED every meaningful chat:
-1) First tool call: memory_session_start with task_hint = user goal. Retain the returned session_id and pass it on retries and memory_session_end so concurrent chats stay separate.
-2) Mid-chat: memory_capture for important ideas; memory_search when past context matters.
-3) Preference changes: memory_propose_self_update, then tell the human the one command that applies it. `twinaatma self approve <file>` must be run by them, in their own terminal — no tool can apply it, and memory_accept_self_update always refuses. Never edit People/Self.md directly.
-4) End of useful work: memory_session_end with a short summary.
-
-Never ask the user to run python/scripts/rebuild/validate. Speak only about their work — avoid product names unless asked.
-If soft_prompt is present in session_start, say it once in plain language.
+Never ask them to run a script, a rebuild or a check. Talk about their work, not about this system, unless they ask how it works.
 """

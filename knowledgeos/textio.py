@@ -28,15 +28,6 @@ def write_exact(path: Path, text: str, newline: str = "\n") -> None:
     path.write_bytes(body.encode("utf-8"))
 
 
-def write_keeping_endings(path: Path, text: str) -> None:
-    """Write ``text`` using whatever line ending the file already uses."""
-    ending = "\n"
-    try:
-        ending = dominant_newline(path.read_bytes())
-    except OSError:
-        pass
-    write_exact(path, text, ending)
-
 def _split_keeping_endings(raw: bytes) -> list[bytes]:
     """Split bytes into lines, each still carrying its own terminator."""
     return [m.group() for m in re.finditer(rb"[^\r\n]*(?:\r\n|\r|\n|$)", raw) if m.group()]
@@ -104,8 +95,17 @@ def atomic_write(path: Path, text: str, newline: str = "\n") -> None:
 
 
 def atomic_write_bytes(path: Path, payload: bytes) -> None:
-    """Replace a file with exact bytes through a fresh, single-link staging file."""
-    _atomic_file(path, payload)
+    """Replace a file with exact bytes through a fresh, single-link staging file.
+
+    The file keeps its mode. The staging file is private, and a vault that another account
+    or a sync tool reads must not become unreadable note by note.
+    """
+    mode = None
+    if os.name != "nt":
+        with contextlib.suppress(OSError):
+            info = os.lstat(path)
+            mode = stat.S_IMODE(info.st_mode) if stat.S_ISREG(info.st_mode) else None
+    _atomic_file(path, payload, mode=mode)
 
 
 def atomic_create_bytes(path: Path, payload: bytes, *, mode: int | None = None) -> None:

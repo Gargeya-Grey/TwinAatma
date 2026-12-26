@@ -1,7 +1,7 @@
 ---
 type: decision
-title: Public brand is TwinAatma — internals stay knowledgeos
-description: Adopt TwinAatma as the human-facing product name (twin of the Self/soul); keep package paths, kos: IDs, schema versions, and MCP module ids stable until a later versioned migration.
+title: "Public brand is TwinAatma — internals stay knowledgeos"
+description: "Adopt TwinAatma as the human-facing product name (twin of the Self/soul); keep package paths, kos: IDs, schema versions, and MCP module ids stable until a later versioned migration."
 schema: knowledgeos-v0.3
 status: active
 created: 2026-07-12

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from knowledgeos.database import connect_database
+from knowledgeos.words import composed, other_words, pieces, spaced
 
 _QUESTION_STARTS = {"what", "which", "who", "where", "when", "why", "how", "help", "remind", "please", "can", "could", "would"}
 _QUESTION_STOP_WORDS = {
@@ -38,6 +39,11 @@ def _tokens(raw: str) -> list[str]:
     return out
 
 
+def _phrase(text: str) -> str:
+    """The text as one FTS5 phrase, in the form the index holds."""
+    return f'"{spaced(text)}"'
+
+
 def _fts_query(raw: str) -> str:
     """Build a safe AND query, removing conversational scaffolding from questions.
 
@@ -47,12 +53,7 @@ def _fts_query(raw: str) -> str:
     tokens = _tokens(raw)
     if len(tokens) >= 4 and tokens[0].lower() in _QUESTION_STARTS:
         tokens = [token for token in tokens if token.lower() not in _QUESTION_STOP_WORDS]
-    if not tokens:
-        return '""'
-    cleaned = [t.replace('"', "") for t in tokens if t.replace('"', "")]
-    if not cleaned:
-        return '""'
-    return " AND ".join(f'"{t}"' for t in cleaned[:12])
+    return " AND ".join(map(_phrase, tokens[:12])) or '""'
 
 
 _CONTEXT_SCAFFOLDING = _QUESTION_STOP_WORDS | {
@@ -60,8 +61,6 @@ _CONTEXT_SCAFFOLDING = _QUESTION_STOP_WORDS | {
     "its", "there", "some", "any", "all", "more", "most", "very", "only",
     "each", "such", "these", "those", "their", "them", "also", "just", "so",
 }
-# Reciprocal-rank constant for merging substring hits into the bm25 order.
-_FUSION_K = 60
 # Extra candidates fetched so that dropping navigation pages still leaves a full answer.
 _SCAFFOLD_POOL = 16
 _CONCEPT_INDEX: dict[str, tuple[int, ...]] | None = None
@@ -100,7 +99,7 @@ def _concept_index() -> dict[str, tuple[int, ...]]:
 
 
 def _context_terms(raw: str) -> list[str]:
-    return list(dict.fromkeys(token.lower() for token in _tokens(raw)
+    return list(dict.fromkeys(token.lower() for token in _tokens(other_words(raw))
                               if token.lower() not in _CONTEXT_SCAFFOLDING))[:24]
 
 
@@ -130,37 +129,21 @@ def _concept_expansions(raw: str) -> list[str]:
     return expansions[:120]
 
 
-def _context_parts(raw: str) -> tuple[list[str], list[str], list[str]]:
-    """FTS clauses for the task's words, FTS clauses for expansions, substring terms.
+def _context_query(raw: str) -> str:
+    """Find candidate memories for a task, rather than require its every word.
 
-    Expansions in scripts FTS cannot segment (CJK, kana, hangul) are matched as
-    substrings, the same way `blended_search` answers such a query.
+    One query for the words and their concept expansions, so that a rare exact word
+    still outweighs a common expansion in the bm25 order.
     """
-    lexical: list[str] = []
+    clauses: list[str] = []
     for term in _context_terms(raw):
-        lexical.append(f'"{term}"')
+        clauses.append(f'"{term}"')
         # Porter stems "explain" and "explanation" differently, so a long word also
         # matches by its first five letters.
         if len(term) >= 6 and term.isalpha():
-            lexical.append(f'"{term[:5]}"*')
-    expansion: list[str] = []
-    substrings: list[str] = []
-    for entry in _concept_expansions(raw):
-        if _needs_substring_fallback(entry):
-            substrings.append(entry)
-        else:
-            expansion.append(f'"{entry}"')
-    return lexical, expansion, substrings[:8]
-
-
-def _context_query(raw: str) -> str:
-    """Find candidate memories for a task, rather than require its every word."""
-    lexical, expansion, _substrings = _context_parts(raw)
-    return " OR ".join(lexical + expansion) or '""'
-
-
-def _context_substrings(raw: str) -> list[str]:
-    return _context_parts(raw)[2]
+            clauses.append(f'"{term[:5]}"*')
+    clauses += map(_phrase, pieces(raw)[:48] + _concept_expansions(raw))
+    return " OR ".join(clauses) or '""'
 
 
 def _like(raw: str) -> str:
@@ -169,70 +152,37 @@ def _like(raw: str) -> str:
     return f"%{escaped}%"
 
 
-def _needs_substring_fallback(query: str) -> bool:
-    """True when FTS tokenising is unlikely to represent this query faithfully.
+def _has_symbol(query: str) -> bool:
+    """True when the query holds an emoji or another symbol, which FTS5 drops."""
+    return any(unicodedata.category(ch) == "So" for ch in query)
 
-    ``unicode61`` splits CJK into per-character tokens and drops emoji entirely,
-    so a two-character CJK query becomes an AND of single characters that does not
-    behave like a word search. A substring scan is the honest answer there.
+
+def _note_rows(conn: sqlite3.Connection, where: str, values: tuple[Any, ...], limit: int,
+               rank: str = "0.0") -> list[dict[str, Any]]:
+    """Rows of the text index with what the metadata table says about each note.
+
+    A snippet is quoted from the note itself, by `MemoryAPI._refresh_rows`.
     """
-    for ch in query:
-        code = ord(ch)
-        if 0x3040 <= code <= 0x30FF:  # kana
-            return True
-        if 0x3400 <= code <= 0x9FFF:  # CJK
-            return True
-        if 0xAC00 <= code <= 0xD7AF:  # hangul
-            return True
-        if 0xF900 <= code <= 0xFAFF:
-            return True
-        if 0x1F000 <= code <= 0x1FAFF:  # emoji
-            return True
-    return False
-
-
-def _fts_rows(conn: sqlite3.Connection, match: str, limit: int) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        """
-        SELECT path, title,
-               snippet(notes_fts, 2, '«', '»', '…', 16) AS snippet,
-               bm25(notes_fts) AS rank
-        FROM notes_fts
-        WHERE notes_fts MATCH ?
+    return [dict(row) for row in conn.execute(
+        f"""
+        SELECT f.path, n.title, IFNULL(n.type, '') AS type, IFNULL(n.status, '') AS status,
+               IFNULL(n.entity_id, '') AS entity_id, '' AS snippet, {rank} AS rank
+        FROM notes_fts f LEFT JOIN notes n ON n.path = f.path
+        WHERE {where}
         ORDER BY rank
         LIMIT ?
         """,
-        (match, limit),
-    ).fetchall()
-    return [dict(row) for row in rows]
+        (*values, limit),
+    ).fetchall()]
+
+
+def _fts_rows(conn: sqlite3.Connection, match: str, limit: int) -> list[dict[str, Any]]:
+    return _note_rows(conn, "notes_fts MATCH ?", (match,), limit, "bm25(notes_fts)")
 
 
 def _context_rows(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
-    """Rank a task's words and their concept expansions together, by bm25.
-
-    One query, so a rare exact word still outweighs a common expansion. Expansions in
-    scripts FTS cannot segment are found by substring; that list has no bm25 order, so
-    it is merged by reciprocal rank. Without it the order is plain bm25.
-    """
-    lexical, expansion, substrings = _context_parts(query)
-    pool = max(limit * 2, 16)
-    rows = _fts_rows(conn, " OR ".join(lexical + expansion) or '""', pool)
-    if not substrings:
-        return rows[:limit]
-    where = " OR ".join("f.body LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\'" for _ in substrings)
-    params: list[Any] = [value for term in substrings for value in (_like(term), _like(term))]
-    found = [dict(row) for row in conn.execute(
-        f"SELECT f.path, f.title, substr(f.body, 1, 160) AS snippet, 0.0 AS rank "
-        f"FROM notes_fts f WHERE {where} LIMIT ?",
-        (*params, pool),
-    ).fetchall()]
-    fused: dict[str, dict[str, Any]] = {}
-    for ranked in (rows, found):
-        for position, row in enumerate(ranked, 1):
-            entry = fused.setdefault(row["path"], {"row": row, "score": 0.0})
-            entry["score"] += 1.0 / (_FUSION_K + position)
-    ordered = sorted(fused.values(), key=lambda entry: (-entry["score"], entry["row"]["path"]))
-    return [dict(entry["row"], rank=-entry["score"]) for entry in ordered[:limit]]
+    """The best notes for a task, without the pages a vault uses to find its way around."""
+    return without_scaffold(_fts_rows(conn, _context_query(query), limit + _SCAFFOLD_POOL))[:limit]
 
 
 # Pages a vault uses to find its way around. They describe the vault, not the person,
@@ -282,7 +232,8 @@ def without_scaffold(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if not _is_scaffold(str(row.get("path") or ""), str(row.get("type") or ""))]
 
 
-def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool = False) -> dict[str, Any]:
+def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool = False,
+                   api: Any = None) -> dict[str, Any]:
     from knowledgeos.remembering import RememberingPolicy, PolicyError, refusal
     from knowledgeos.database import checked_database_path
 
@@ -291,7 +242,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
         RememberingPolicy(db_path.parent).require_text(query)
     except PolicyError as error:
         return refusal(error)
-    query = (query or "").strip()
+    query = composed(query or "").strip()
     if not query:
         return {"error": "query required"}
     if not db_path.exists():
@@ -343,68 +294,22 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
 
     if fts_available:
         try:
-            if context:
-                rows = _context_rows(conn, query, limit + _SCAFFOLD_POOL)
-            else:
-                rows = _fts_rows(conn, _fts_query(query), limit)
-            for r in rows:
-                meta = conn.execute(
-                    "SELECT type, status, entity_id FROM notes WHERE path = ?",
-                    (r["path"],),
-                ).fetchone()
-                if context and (
-                        len(fts_hits) >= limit or _is_scaffold(r["path"], meta["type"] if meta else "")):
-                    continue
-                fts_hits.append(
-                    {
-                        "title": r["title"],
-                        "path": r["path"],
-                        "snippet": r["snippet"],
-                        "rank": r["rank"],
-                        "type": (meta["type"] if meta else ""),
-                        "status": (meta["status"] if meta else ""),
-                        "entity_id": (meta["entity_id"] if meta else ""),
-                        "score": 4,
-                    }
-                )
-        except sqlite3.OperationalError as e:
-            results["fts_error"] = str(e)
-
-    # Scripts FTS cannot tokenise (CJK, emoji) fall back to a substring scan of the
-    # indexed body. Only on demand: it is a full scan, and only a miss pays for it.
-    if not fts_hits and _needs_substring_fallback(query):
-        try:
-            rows = conn.execute(
-                """
-                SELECT f.path, f.title,
-                       substr(f.body, max(1, instr(f.body, ?) - 60), 160) AS snippet
-                FROM notes_fts f
-                WHERE f.body LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\'
-                LIMIT ?
-                """,
-                (query, _like(query), _like(query), limit),
-            ).fetchall()
-            for r in rows:
-                fts_hits.append(
-                    {
-                        "title": r["title"],
-                        "path": r["path"],
-                        "snippet": r["snippet"],
-                        "rank": 0.0,
-                        "type": "",
-                        "status": "",
-                        "entity_id": "",
-                        "score": 3,
-                        "match": "substring",
-                    }
-                )
-            results["substring_fallback"] = True
+            fts_hits = [dict(row, score=4) for row in (
+                _context_rows(conn, query, limit) if context else _fts_rows(conn, _fts_query(query), limit))]
+            if not fts_hits and _has_symbol(query):
+                # A full scan, so only a miss pays for it.
+                written = _like(spaced(query))
+                fts_hits = [dict(row, score=3) for row in _note_rows(
+                    conn, "f.body LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\'", (written, written), limit)]
         except sqlite3.OperationalError as e:
             results["fts_error"] = str(e)
 
     if context:
         # A draft or a map page whose title matches the task is still not memory.
         fts_hits = without_scaffold(fts_hits)
+        for row in fts_hits:
+            # `bootstrap_context` quotes a longer passage of the notes it offers.
+            row.pop("snippet")
         for name in meta_sections:
             results[name] = without_scaffold(results[name])
     results["fts"] = fts_hits
@@ -426,7 +331,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
                     "type": row.get("type", ""),
                     "status": row.get("status", ""),
                     "entity_id": row.get("entity_id", ""),
-                    "snippet": (row.get("snippet") or row.get("description") or "")[:400],
+                    **({} if context else {"snippet": ""}),
                     "score": score,
                     "source": bucket,
                     "rank": row.get("rank", 0.0),
@@ -438,32 +343,16 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
     # though, so when the answer is empty the notes task context would find are offered
     # in their own labelled list, never mixed into the answer.
     possibly_related: list[dict[str, Any]] = []
-    if fts_available and not context and not ranked and not _needs_substring_fallback(query):
+    if fts_available and not context and not ranked:
         try:
-            for r in _context_rows(conn, query, limit + _SCAFFOLD_POOL):
-                if len(possibly_related) >= limit:
-                    break
-                meta = conn.execute(
-                    "SELECT type, status, entity_id FROM notes WHERE path = ?", (r["path"],),
-                ).fetchone()
-                if _is_scaffold(r["path"], meta["type"] if meta else ""):
-                    continue
-                possibly_related.append({
-                    "title": r["title"],
-                    "path": r["path"],
-                    "type": (meta["type"] if meta else ""),
-                    "status": (meta["status"] if meta else ""),
-                    "entity_id": (meta["entity_id"] if meta else ""),
-                    "snippet": (r["snippet"] or "")[:400],
-                    "rank": r["rank"],
-                })
+            possibly_related = _context_rows(conn, query, limit)
         except sqlite3.OperationalError:
-            possibly_related = []
+            pass
     conn.close()
     try:
         from knowledgeos.memory import MemoryAPI
 
-        api = MemoryAPI(db_path.parent)
+        api = api or MemoryAPI(db_path.parent)
         for key, rows in list(results.items()):
             if isinstance(rows, list) and rows and isinstance(rows[0], dict):
                 results[key] = api._refresh_rows(rows, query, context=context)

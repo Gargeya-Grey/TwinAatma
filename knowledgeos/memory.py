@@ -6,7 +6,7 @@ unless explicitly accepted.
 from __future__ import annotations
 
 import datetime
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import wraps
 from threading import local
@@ -15,20 +15,21 @@ import json
 import re
 import secrets
 import sqlite3
+import unicodedata
 from pathlib import Path
 from typing import Any
 
 from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
-from knowledgeos.self_model import SECTION_ALIASES, load_self
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
                                      metadata_text, policy_boundary)
+from knowledgeos.words import SENTENCE_END, composed, spaced, unspaced
 
 SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
-PROPOSAL_MODES = {"replace", "append"}
-_TABLE_HEADER = ["| Topic | Shift Observed | Date Flagged | Evidence |", "|---|---|---|---|"]
 FENCE_RE = re.compile(r"(`{3,})")
 STARTUP_CONTEXT_BYTES = 16 * 1024
+SNIPPET_CHARS = 180
+_PARAGRAPH_END = re.compile(r"\r?\n[ \t]*\r?\n")
 
 
 def _context_bytes(value: dict[str, Any]) -> int:
@@ -52,12 +53,15 @@ def _one_line(text: Any) -> str:
 
 
 def _slug_filename(text: Any, max_len: int = 60) -> str:
-    """Filesystem-safe name that keeps non-ASCII words (CJK titles used to collapse)."""
-    words = str(text or "").split()
+    """Filesystem-safe name that keeps non-ASCII words (CJK titles used to collapse).
+
+    A combining mark is part of its letter: without them Hindi and Thai lose their vowels.
+    """
+    words = composed(str(text or "")).split()
     cleaned: list[str] = []
     for word in words:
         kept = "".join(
-            ch for ch in word if ch.isalnum() or ch in {"-", "_", "."}
+            ch for ch in word if ch.isalnum() or ch in "-_." or unicodedata.category(ch)[0] == "M"
         )
         if kept:
             cleaned.append(kept)
@@ -136,13 +140,6 @@ class MemoryAPI:
         if observation is not None:
             observation.freshness_checked = False
 
-    def _remember_fresh_index_observation(self) -> None:
-        observation = getattr(self._request_local, "observation", None)
-        if observation is not None:
-            observation.freshness_checked = True
-            self.index_locked = False
-            self.index_blocked = None
-
     # --- sandbox ---
 
     def _resolve(self, rel_or_abs: str | Path) -> Path:
@@ -183,52 +180,31 @@ class MemoryAPI:
         resolved.relative_to(self.vault)
         return resolved
 
-    def _ensure_index(self, *, check_freshness: bool = False) -> None:
+    def _ensure_index(self) -> None:
         observation = getattr(self._request_local, "observation", None)
-        if check_freshness and observation is not None and observation.freshness_checked:
-            return
-        self._check_index(check_freshness=check_freshness)
+        if observation is None or not observation.freshness_checked:
+            self._check_index()
+
+    def _check_index(self) -> dict[str, Any]:
+        """Compare the whole vault with the index, repair the index, and say what happened.
+
+        A search must not serve text from a note that was deleted or edited seconds ago.
+        There is no throttle: a throttle is a window in which the product lies about the
+        person's own notes. The nested reads of one request share one check. The next
+        request checks again, also right after a busy answer.
+
+        A refresh that failed does not fail the question. The rows already indexed are still
+        used, and every row is read from its note before it is returned.
+        """
+        from knowledgeos.indexer import ensure_index_fresh
+
+        fresh = ensure_index_fresh(self.vault)
+        self.index_blocked = fresh["error"] if fresh.get("blocked") else None
+        self.index_locked = bool(fresh.get("busy") or fresh.get("blocked"))
+        observation = getattr(self._request_local, "observation", None)
         if observation is not None:
-            observation.freshness_checked = check_freshness
-
-    def _check_index(self, *, check_freshness: bool) -> None:
-        from knowledgeos.indexer import index_state, manifest_diff
-
-        # Only the full-vault observation is reused by nested reads in this request.
-        # Returned candidates still read current source bytes, and the next public
-        # request always probes again, including immediately after a busy response.
-        self.index_locked = False
-        state = index_state(self.db_path)
-        if state == "locked":
-            # Another process is writing the index; reads can proceed with a busy
-            # timeout. Never quarantine or delete a live database, and never try to
-            # write to it: a write would block on the lock for the whole timeout.
-            #
-            # Skipping the freshness check here was a real defect — while any other
-            # process held the database (another chat, a rebuild, `init` in a second
-            # window) a note deleted seconds ago was still served. Callers that can
-            # filter cheaply do so instead; every row-returning tool drops rows whose
-            # file is gone.
-            self.index_locked = True
-            self.index_blocked = None
-            return
-        if state != "ok":
-            self._try_rebuild()
-            return
-        self.index_blocked = None
-        if not check_freshness:
-            return
-
-        # A search must not serve text from a note that was deleted or edited seconds
-        # ago. There is no throttle: a throttle is a window in which the product lies
-        # about the user's own notes, and on a personal vault the check is cheap
-        # (`manifest_diff` caps how much content it hashes).
-        if not self._indexed_files_exist():
-            self._try_rebuild()
-        else:
-            changed, _reason = manifest_diff(self.vault, hash_contents=True)
-            if changed:
-                self._try_rebuild()
+            observation.freshness_checked = True
+        return fresh
 
     def _note_frozen(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Say so, in the payload, when the answer is drawn from a frozen index.
@@ -257,39 +233,6 @@ class MemoryAPI:
                 "they are current, but notes added since it was frozen may be missing."
             )
         return payload
-
-    def _try_rebuild(self) -> None:
-        """Rebuild the index, or degrade to filtered reads if the database is busy.
-
-        A failed rebuild is not something the user asked about. Letting
-        `OperationalError: database is locked` escape meant the first tool of a chat
-        answered a question nobody asked, after blocking for the full busy timeout. The
-        rows already indexed are still usable; `_live_rows` drops the ones whose file is
-        gone, which is the correct answer while another process holds the write lock.
-        """
-        from knowledgeos.indexer import rebuild_index
-
-        self._invalidate_index_observation()
-        try:
-            counts = rebuild_index(self.vault)
-            failed = counts.get("failed") or []
-            if failed:
-                self.index_locked = True
-                self.index_blocked = "Some notes could not be indexed: " + ", ".join(failed)
-                return
-            self.index_locked = False
-            self.index_blocked = None
-        except TimeoutError:
-            # `IndexBusyError`: whoever holds the lock is doing the work, so the answer is
-            # "read what is already there", not an error. Not remembered as a fault.
-            self.index_locked = True
-            self.index_blocked = None
-        except Exception as exc:
-            # A lock path that is a directory, a read-only disk, a full disk: nobody else
-            # is going to finish this, so reads are degraded *and* the fault is kept for
-            # `ops_status` to report once, in plain language.
-            self.index_locked = True
-            self.index_blocked = f"{type(exc).__name__}: {exc}"
 
     def _live_rows(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Drop results whose file is gone.
@@ -330,12 +273,12 @@ class MemoryAPI:
         way it was matched, and the row is dropped only when nothing in the note still
         supports it.
         """
-        from knowledgeos.parser import split_frontmatter
+        from knowledgeos.indexer import searchable_text
         from knowledgeos.search import is_undecided_draft
 
-        needle = (query or "").strip().lower()
         out: list[dict[str, Any]] = []
         matcher = _FtsMatcher(query, context=context)
+        needle = matcher.raw.lower()
         metadata_buckets = ("title", "tags", "project", "description")
         try:
             policy = RememberingPolicy(self.vault)
@@ -352,7 +295,8 @@ class MemoryAPI:
                 except (OSError, ValueError):
                     # Deleted, or made unreadable. Serving its text would be a lie.
                     continue
-                frontmatter, _body = split_frontmatter(text)
+                text = composed(text)
+                frontmatter, body = split_frontmatter(text)
                 updated = dict(row)
                 _refresh_display_fields(updated, frontmatter, path, text)
                 if needle:
@@ -365,8 +309,9 @@ class MemoryAPI:
                     #     instead is a strictly stronger question and lost real hits —
                     #     `Depl` no longer found `Deploy`, `alph` no longer found the
                     #     `alpha` tag: 24 of 526 matching pairs on a realistic vault.
-                    #   * the body still matches, decided by the index's own tokenizer
-                    #     (porter/unicode61), so `reviews` still finds `reviewed`.
+                    #   * what the index holds of the note still matches, decided by the
+                    #     index's own tokenizer (porter/unicode61), so `reviews` still
+                    #     finds `reviewed`.
                     #
                     # Fields come from the frontmatter, never from the row: a `ranked`
                     # row is a blend of several buckets and carries no `tags` key at all,
@@ -392,7 +337,8 @@ class MemoryAPI:
                         # `!!!` tokenise to nothing). That is *not* support: counting it
                         # as a match meant removing a `---` tag still returned the note
                         # under `tags`, on the strength of a query that matched nothing.
-                        supported = matcher.verdict(text) is True
+                        supported = matcher.verdict("\n".join(
+                            searchable_text(derived_title, body, frontmatter))) is True
                     if not supported:
                         continue
 
@@ -400,41 +346,14 @@ class MemoryAPI:
                     # Rebuilt from the file, never from the index. That is what makes the
                     # quoted sentence the user's own: a forged `notes_fts.body` has
                     # nothing to do with what this function returns.
-                    updated["snippet"] = _snippet(text, query)
+                    updated["snippet"] = matcher.excerpt(body, SNIPPET_CHARS)[0].replace("\n", " ").strip()
                 out.append(updated)
         finally:
             matcher.close()
         return out
 
-
-    def _indexed_files_exist(self) -> bool:
-        """True when every path the index knows about is still on disk.
-
-        Cheap (one indexed column, no filesystem walk) and catches the case users hit
-        most: a note was deleted, and search kept returning it.
-        """
-        try:
-            conn = connect_database(self.db_path, timeout=10.0)
-        except sqlite3.Error:
-            return True
-        try:
-            rows = conn.execute("SELECT path FROM notes").fetchall()
-        except sqlite3.Error:
-            return True
-        finally:
-            conn.close()
-        for (rel,) in rows:
-            if not rel:
-                continue
-            try:
-                if not (self.vault / rel).exists():
-                    return False
-            except OSError:
-                return False
-        return True
-
     def _conn(self) -> sqlite3.Connection:
-        self._ensure_index(check_freshness=True)
+        self._ensure_index()
         if not self.db_path.exists():
             raise FileNotFoundError(f"Index missing and could not be built at {self.db_path}")
         # A read timeout, not a write timeout. Thirty seconds of silence before failing
@@ -479,45 +398,14 @@ class MemoryAPI:
         return self._search(query, limit)
 
     def _search(self, query: str, limit: int, *, context: bool = False) -> dict[str, Any]:
-        from knowledgeos.search import blended_search, without_scaffold
+        from knowledgeos.search import blended_search
 
-        self._ensure_index(check_freshness=True)
-        payload = blended_search(self.db_path, query, limit, context=context)
-        # A row can be stale when the index was busy or a rebuild failed. Serving the
-        # text of a deleted note is worse than returning fewer hits. Every bucket needs
-        # this, not just the ranked one: the metadata buckets (`title`, `tags`, …) are
-        # exactly what a caller reads when it wants a list rather than a ranking.
-        for key, value in list(payload.items()):
-            if isinstance(value, list) and value and isinstance(value[0], dict):
-                # Always, not only while the index is locked. `index_locked` answers
-                # "is another process writing?" — it says nothing about whether the rows
-                # are telling the truth. The index lives inside the vault, so an agent
-                # that can write notes can write `notes_fts.body`, and one UPDATE was
-                # enough to make `search` quote a policy no note contained, survive two
-                # full rebuilds, and hand the same forged sentence to the agent as
-                # "Self heuristics". The index is a cache; the file is the note. Every
-                # row is re-derived from the file before it is returned.
-                rows = self._live_rows(value)
-                # `possibly_related` was found the way task context finds notes, so it is
-                # re-tested against the files the same way.
-                as_context = context or key == "possibly_related"
-                rows = self._refresh_rows(rows, query, context=as_context)
-                payload[key] = without_scaffold(rows) if as_context else rows
-        if not payload.get("possibly_related"):
-            payload.pop("possibly_related", None)
-            payload.pop("possibly_related_note", None)
-        if self.index_locked and not self.index_blocked:
-            # The results above are re-derived from the files, so nothing here is stale —
-            # but they came from a *set* of rows the index froze earlier, so a note added
-            # since then cannot appear at all. That is a real, narrow failure to answer,
-            # and the caller has no way to guess it: the payload used to look exactly like
-            # a complete answer. One boolean is enough for an agent to say "still
-            # indexing" instead of "you never wrote that down".
-            payload["index_frozen"] = True
-            payload["index_frozen_note"] = (
-                "Another process is using the note index. Results are read from the files, "
-                "so quotes are current, but notes added since it was frozen may be missing."
-            )
+        self._ensure_index()
+        # Every row in every bucket was read from its note: `blended_search` passes them
+        # through `_refresh_rows`. The index lives inside the vault, where an agent that can
+        # write notes can write `notes_fts.body` too. One UPDATE was enough to make `search`
+        # quote a policy that no note contained. The index is a cache; the file is the note.
+        payload = blended_search(self.db_path, query, limit, context=context, api=self)
         return self._note_frozen(payload)
 
     @_memory_boundary
@@ -536,7 +424,7 @@ class MemoryAPI:
         # `_conn()`. Reading the flag before connecting asked a question nobody had
         # answered yet — it was False on the first call of a session, so the file-based
         # path below was never taken and the stale edge was served anyway.
-        self._ensure_index(check_freshness=True)
+        self._ensure_index()
         # The *edges* are the stale part, and the index is a writable cache besides.
         # Dropping a neighbour whose file is gone was not enough: the reviewer deleted the
         # `[Beta](Beta.md)` link from Alpha and `related(Alpha)` still returned Beta for as
@@ -561,7 +449,8 @@ class MemoryAPI:
         Resolution uses the same lookup the indexer builds, so a note that resolves here
         resolves identically there.
         """
-        from knowledgeos.links import build_note_lookup, extract_raw_links, link_candidates, normalize_link
+        from knowledgeos.links import (build_note_lookup, extract_raw_links, link_candidates, name_key,
+                                       normalize_link)
         from knowledgeos.indexer import iter_notes
 
         policy = RememberingPolicy(self.vault)
@@ -570,6 +459,9 @@ class MemoryAPI:
         files = [p for p in iter_notes(self.vault) if policy.read(p, historical=False) is not None]
         lookup = build_note_lookup(files, self.vault)
         by_rel: dict[str, Path] = {p.relative_to(self.vault).as_posix(): p for p in files}
+        if rel not in by_rel:
+            # The caller typed the name in another spelling that this disk accepts.
+            rel = lookup.get(name_key(rel), rel)
         warnings_by_source: dict[str, list[dict[str, Any]]] = {}
 
         def outgoing(source: str) -> set[str]:
@@ -622,12 +514,13 @@ class MemoryAPI:
             if path is None:
                 continue
             try:
-                front, _body = split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+                text = composed(path.read_text(encoding="utf-8", errors="replace"))
             except OSError:
-                front = {}
+                text = ""
+            front, _body = split_frontmatter(text)
             out.append(
                 {
-                    "title": str(front.get("title") or path.stem),
+                    "title": _derived_title(path, text, front),
                     "path": target,
                     "type": str(front.get("type") or ""),
                     "status": str(front.get("status") or ""),
@@ -644,7 +537,7 @@ class MemoryAPI:
         text = policy.read(path, historical=not bool(task_hint))
         if text is None:
             raise PolicyError(EXCLUDED)
-        fm, body = split_frontmatter(text)
+        fm, body = split_frontmatter(composed(text))
         body_length = len(body)
         body_start = 0
         try:
@@ -1207,9 +1100,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 row["excerpt_start"] = note["body_start"]
                 row["excerpt_end"] = note["body_end"]
                 row["sha256"] = note["sha256"]
-                if row.get("snippet") and row["snippet"] in row["excerpt"]:
-                    row.pop("snippet", None)
-                for key in ("score", "source", "rank"):
+                for key in ("snippet", "score", "source", "rank"):
                     row.pop(key, None)
                 for key in ("type", "status", "entity_id"):
                     if not row.get(key):
@@ -1258,10 +1149,6 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                                "offset_basis": "canonical_section"}
                 identity["sections"][key] = excerpt
                 _partial_context(ctx, "self.sections")
-        if _context_bytes(ctx) > max_bytes:
-            for row in ctx.get("relevant", {}).get("ranked", []):
-                if row.pop("snippet", None) is not None:
-                    _partial_context(ctx, "relevant.ranked.snippets")
         for name, rows in groups[:-1]:
             while rows and _context_bytes(ctx) > max_bytes:
                 rows.pop()
@@ -1316,11 +1203,11 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
         # A rebuild that could not run is the one failure that quietly makes every later
         # answer wrong: the twin keeps quoting notes as they were. It used to be caught
-        # and dropped in `ensure_index_fresh`, so nothing anywhere mentioned it. Report it
+        # and dropped by the refresh, so nothing anywhere mentioned it. Report it
         # as an environment problem the human can actually fix, in one sentence.
         index_blocked = self.index_blocked
         try:
-            self._ensure_index(check_freshness=True)
+            self._ensure_index()
         except Exception:
             pass
         index_blocked = index_blocked or self.index_blocked
@@ -1413,6 +1300,8 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 result["error"] = "The session summary was not saved; this session remains unfinished."
                 result["retryable"] = True
                 return result
+        # The next chat has to find the summary, and the status below reads the same index.
+        result["freshness"] = self._check_index()
         # `soft_prompt_for_human` returns ``(prompt, key)``. `session_start` unpacks it;
         # this one stored the whole tuple, so `soft_prompt` was a two-element list and
         # `ask_human` was that list or a string depending on whether anything was
@@ -1440,10 +1329,6 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             soft
             or "If nothing pending, continue helping — do not invent chores or mention KnowledgeOS."
         )
-        # Freshen index after captures so next chat stays relevant
-        from knowledgeos.autopilot import ensure_index_fresh, load_state
-
-        result["freshness"] = ensure_index_fresh(self.vault, load_state(self.vault))
         mark_session_ended(self.vault, session_id=session_id, summary_digest=summary_digest, end_result=result)
         return result
 
@@ -1457,7 +1342,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         result = record_outcome(self.vault, OutcomeReview(
             path, expected_sha256, outcome_status, actual_outcome, lesson, belief_before, belief_after))
         try:
-            self._ensure_index(check_freshness=True)
+            self._ensure_index()
             status = "blocked" if self.index_blocked else "busy" if self.index_locked else "current"
         except Exception:
             status = "blocked"
@@ -1537,38 +1422,26 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
 
 class _FtsMatcher:
-    """Decide whether a note still matches a query, the way the index would.
+    """Decide whether a note still matches a query, and where, the way the index would.
 
     A plain substring test is not the same question, and neither is a hand-rolled
     stemmer. The index is FTS5 with ``porter unicode61``, so ``reviews`` matches
-    ``reviewed`` and ``running`` matches ``run``. Approximating that in Python produced
-    both errors: round eleven's substring test dropped stemmed hits (``reviews``,
-    ``deploys``, and three of twenty queries in the round-twelve probe), and
-    ``_matches_query``'s ``any(stem)`` rule kept a row whose note no longer contained the
-    query at all — the reviewer's note had lost "falsified" and still matched "vendor audit
-    falsified".
+    ``reviewed`` and ``running`` matches ``run``. Approximating that in Python dropped
+    stemmed hits, and kept a row whose note had lost a word of the query.
 
     So ask SQLite, with the same tokenizer, on a throwaway in-memory table. It is exact,
     it costs one INSERT per candidate, and it cannot drift from the index.
     """
 
     def __init__(self, query: str, *, context: bool = False) -> None:
-        from knowledgeos.search import _context_query, _context_substrings, _fts_query, _needs_substring_fallback
+        from knowledgeos.search import _context_query, _fts_query, _has_symbol
 
-        self.query = _context_query(query or "") if context else _fts_query(query or "")
-        # Concept expansions in CJK or kana are found by substring, so they are re-tested
-        # the same way.
-        self.expansion_substrings = _context_substrings(query or "") if context else []
+        self.raw = composed(query or "").strip()
+        self.query = _context_query(self.raw) if context else _fts_query(self.raw)
         self.conn: sqlite3.Connection | None = None
-        self.raw = (query or "").strip()
-        # Mirror the index's own choice of matcher. For kana, CJK, hangul and emoji
-        # `unicode61` tokenises per character, so `blended_search` answers those with a
-        # LIKE scan. Asking FTS5 here instead would drop a note the index had just found
-        # — the CJK regression test caught exactly that as the one failure of this change.
-        self.substring = bool(self.raw) and _needs_substring_fallback(self.raw)
-        if not query:
-            return
-        if self.substring:
+        # `blended_search` looks for such a query as it was written when no word matches.
+        self.as_written = _has_symbol(self.raw)
+        if not self.raw or self.query == '""':
             return
         try:
             self.conn = sqlite3.connect(":memory:")
@@ -1581,55 +1454,77 @@ class _FtsMatcher:
     def verdict(self, text: str) -> bool | None:
         """True, False, or ``None`` when the query cannot be decided.
 
-        "Undecidable" used to be indistinguishable from "matched", because the error path
-        and the hit path both returned ``True``. That is safe for a snippet — the text is
-        re-derived from the file either way — but it hides a real class: a query like
-        ``---``, ``!!!``, ``"`` or ``*`` tokenises to nothing, so `_fts_query` produces the
-        empty phrase, SQLite raises on it, and *every* row was kept. The caller was then
-        told a note matched a query that never matched anything.
-
-        Returning the distinction costs nothing and lets each caller choose: dropping
-        rows on ``None`` would lose notes, so they keep them, but the answer can now say
-        the match could not be verified instead of asserting one.
+        A query like ``---``, ``!!!``, ``"`` or ``*`` holds no word. That is no support:
+        counting it as a match kept every row for a query that never matched anything.
         """
-        if self.substring:
-            return self.raw.lower() in (text or "").lower()
-        if self.conn is None or not self.query or self.query == '""':
-            return None
+        if self.as_written and self.raw.lower() in (text or "").lower():
+            return True
+        if self.conn is None:
+            return False if self.as_written else None
         try:
-            self.conn.execute("DELETE FROM t")
-            self.conn.execute("INSERT INTO t(body) VALUES (?)", (text,))
-            row = self.conn.execute(
-                "SELECT count(*) FROM t WHERE t MATCH ?", (self.query,)
-            ).fetchone()
-            if row and row[0]:
-                return True
+            return bool(self._ask("count(*)", text)[0])
         except sqlite3.Error:
             return None
-        return any(term in (text or "") for term in self.expansion_substrings)
 
-    def matches(self, text: str) -> bool:
-        """True unless the note positively fails to match.
+    def _ask(self, what: str, text: str, *values: Any) -> tuple[Any, ...] | None:
+        """One row about the text, held the way the index holds it."""
+        self.conn.execute("DELETE FROM t")
+        self.conn.execute("INSERT INTO t(body) VALUES (?)", (spaced(text or ""),))
+        return self.conn.execute(f"SELECT {what} FROM t WHERE t MATCH ?", (*values, self.query)).fetchone()
 
-        ``None`` (undecidable) counts as a match: a snippet is re-derived from the file
-        either way, so keeping it cannot quote stale text, while dropping it would lose a
-        note the caller really did write.
-        """
-        return self.verdict(text) is not False
+    def _focus(self, body: str) -> int:
+        """Where in the body the words of the query stand closest together, or -1."""
+        row = None
+        opening = "\ue000"
+        while opening in body:
+            opening += "\ue000"
+        if self.conn is not None:
+            with suppress(sqlite3.Error):
+                row = self._ask("snippet(t, 0, ?, '', '', 64)", body, opening)
+        if row is None:
+            return body.lower().find(self.raw.lower()) if self.raw else -1
+        before, _, match = str(row[0]).partition(opening)
+        anchor = body.find(unspaced(before + match.replace(opening, "")))
+        # Counted up to the first letter that matched: a space in front of it is part of
+        # the note, or was put there for the index.
+        return anchor + len(unspaced(before + match[:1])) - 1 if anchor >= 0 else -1
+
+    def excerpt(self, body: str, max_chars: int) -> tuple[str, int]:
+        """The passage of the body that answers the query, and where it starts."""
+        def prefix(text: str) -> str:
+            return text[:max_chars].encode("utf-8")[:max_chars].decode("utf-8", errors="ignore")
+
+        if len(body) <= max_chars and len(body.encode("utf-8")) <= max_chars:
+            return body, 0
+        focus = self._focus(body)
+        if focus < 0:
+            return prefix(body), 0
+        paragraphs = [0] + [match.end() for match in _PARAGRAPH_END.finditer(body)] + [len(body)]
+        start = max(point for point in paragraphs if point <= focus)
+        end = min(point for point in paragraphs if point > focus)
+        if re.fullmatch(r"#{1,6}[ \t]+[^\r\n]+", body[start:end].strip()):
+            following = [point for point in paragraphs if point > end]
+            if following:
+                end = following[0]
+        if end - start <= max_chars and len(body[start:end].encode("utf-8")) <= max_chars:
+            return body[start:end], start
+        lead = body[max(0, focus - max_chars):focus].encode("utf-8")[-(max_chars // 3):].decode("utf-8", errors="ignore")
+        start = focus - len(lead)
+        end = start + len(prefix(body[start:]))
+        # Keep whole sentences or paragraphs when the selected passage fits the budget.
+        boundaries = sorted({*paragraphs, *(match.end() for match in SENTENCE_END.finditer(body))})
+        starts = [point for point in boundaries if start <= point <= focus]
+        ends = [point for point in boundaries if focus < point <= end]
+        if starts:
+            start = starts[0]
+        if ends:
+            end = ends[-1]
+        return body[start:end], start
 
     def close(self) -> None:
         if self.conn is not None:
             self.conn.close()
             self.conn = None
-
-
-def _matches_query(text: str, query: str) -> bool:
-    """Single-shot convenience wrapper around :class:`_FtsMatcher`."""
-    matcher = _FtsMatcher(query)
-    try:
-        return matcher.matches(text)
-    finally:
-        matcher.close()
 
 
 def _derived_title(path: Path, text: str, frontmatter: dict[str, Any]) -> str:
@@ -1696,135 +1591,28 @@ def _refresh_display_fields(
         row[key] = rendered
 
 
-def _snippet(text: str, query: str, radius: int = 90) -> str:
-    low = text.lower()
-    q = query.lower()
-    i = low.find(q)
-    if i < 0:
-        return text[: radius * 2].replace("\n", " ")
-    start = max(0, i - radius)
-    end = min(len(text), i + len(query) + radius)
-    return text[start:end].replace("\n", " ")
-
-
 def _task_excerpt(body: str, task_hint: str, max_chars: int) -> tuple[str, int]:
-    def prefix(text: str) -> str:
-        return text[:max_chars].encode("utf-8")[:max_chars].decode("utf-8", errors="ignore")
-
-    if len(body) <= max_chars and len(body.encode("utf-8")) <= max_chars:
-        return body, 0
-    fragment = ""
-    focus = 0
     matcher = _FtsMatcher(task_hint, context=True)
     try:
-        if matcher.conn is not None:
-            opening, closing = "\ue000", "\ue001"
-            while opening in body or closing in body:
-                opening += "\ue000"
-                closing += "\ue001"
-            matcher.conn.execute("INSERT INTO t(body) VALUES (?)", (body,))
-            row = matcher.conn.execute(
-                "SELECT snippet(t, 0, ?, ?, '', 64) FROM t WHERE t MATCH ?",
-                (opening, closing, matcher.query),
-            ).fetchone()
-            if row:
-                marked = str(row[0])
-                focus = marked.find(opening)
-                fragment = marked.replace(opening, "").replace(closing, "")
-        elif matcher.substring:
-            offset = body.lower().find(task_hint.lower())
-            if offset >= 0:
-                fragment = body[offset:offset + len(task_hint)]
-    except sqlite3.Error:
-        pass
+        return matcher.excerpt(body, max_chars)
     finally:
         matcher.close()
-    if not fragment:
-        # A concept expansion found by substring (CJK, kana) has no FTS snippet.
-        fragment = next((term for term in matcher.expansion_substrings if term in body), "")
-
-    anchor = body.find(fragment) if fragment else -1
-    if anchor < 0:
-        return prefix(body), 0
-    focus = anchor + max(0, focus)
-    paragraphs = [0] + [match.end() for match in re.finditer(r"\r?\n[ \t]*\r?\n", body)] + [len(body)]
-    start = max(point for point in paragraphs if point <= focus)
-    end = min(point for point in paragraphs if point > focus)
-    if re.fullmatch(r"#{1,6}[ \t]+[^\r\n]+", body[start:end].strip()):
-        following = [point for point in paragraphs if point > end]
-        if following:
-            end = following[0]
-    if end - start <= max_chars and len(body[start:end].encode("utf-8")) <= max_chars:
-        return body[start:end], start
-    lead = body[max(0, focus - max_chars):focus].encode("utf-8")[-(max_chars // 3):].decode("utf-8", errors="ignore")
-    start = focus - len(lead)
-    end = start + len(prefix(body[start:]))
-    # Keep whole sentences or paragraphs when the selected passage fits the budget.
-    boundaries = [0] + [match.end() for match in re.finditer(
-        r"\r?\n[ \t]*\r?\n|[.!?。！？][\"'’”\)\]]*\s+", body
-    )] + [len(body)]
-    starts = [point for point in boundaries if start <= point <= focus]
-    ends = [point for point in boundaries if focus < point <= end]
-    if starts:
-        start = starts[0]
-    if ends:
-        end = ends[-1]
-    return body[start:end], start
 
 
-def _extract_proposed(text: str) -> str | None:
-    """Content of the single ```markdown block (see knowledgeos.gate)."""
-    from knowledgeos import gate
-
-    return gate.extract_proposed(text)
-
-
-def _section_body(self_text: str, section_key: str) -> str | None:
-    from knowledgeos import gate
-
-    return gate.section_body(self_text, section_key)
-
-
-def _section_digest(self_text: str, section_key: str) -> str:
-    from knowledgeos import gate
-
-    try:
-        return gate.section_digest(self_text, section_key)
-    except ValueError:
-        return ""
-
-
-def _append_unique(old_body: str, new_body: str) -> str:
-    from knowledgeos import gate
-
-    merged, _changed = gate.append_unique(old_body, new_body)
-    return merged
-
-
-def _replace_self_section(
-    self_text: str,
-    section_key: str,
-    new_body: str,
-    mode: str = "replace",
-) -> tuple[str, bool]:
-    from knowledgeos import gate
-
-    try:
-        return gate.replace_section(self_text, section_key, new_body, mode=mode)
-    except ValueError:
-        return self_text, False
-
+# Notes are found by their words, so a fact and a question must meet in one language.
+_THEIR_WORDS = "in the language the person used, not translated."
 
 TOOL_SPECS = [
     {
         "name": "memory_self_get",
-        "description": "Return the Ego Node (People/Self.md) with parsed heuristics, values, anti-goals, active bets, drift.",
+        "description": "Return this person's approved profile (People/Self.md): the rules they work by, values, anti-goals, active bets, drift.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "memory_search",
         "description": (
-            "Search the KnowledgeOS vault (titles, tags, projects, descriptions, body). "
+            "Search this person's own memory: the facts, preferences, decisions and notes they "
+            "saved (titles, tags, projects, descriptions, body). "
             "`ranked` holds only notes that contain every word of the query. When it is "
             "empty, `possibly_related` may list notes that contain some of the words or "
             "close ones: read one with memory_get_note before you rely on it."
@@ -1832,7 +1620,7 @@ TOOL_SPECS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string"},
+                "query": {"type": "string", "description": "The words to look for, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 20},
             },
             "required": ["query"],
@@ -1888,7 +1676,9 @@ TOOL_SPECS = [
         "name": "memory_capture",
         "description": (
             "Remember something worth keeping (auto-write allowed). Pass the thought as "
-            "content; a title is optional and is taken from the first sentence when absent."
+            "content, in the language the person used and close to their own words, not "
+            "translated: they will ask for it in those words. A title is optional and is "
+            "taken from the first sentence when absent."
         ),
         "inputSchema": {
             "type": "object",
@@ -1976,11 +1766,11 @@ TOOL_SPECS = [
     },
     {
         "name": "memory_bootstrap_context",
-        "description": "Subconscious load: Self + active projects + pending outcomes + optional search for a task hint.",
+        "description": "Load this person's profile, active projects, pending outcomes and the notes that match a task hint.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },
@@ -2035,7 +1825,7 @@ TOOL_SPECS = [
             "type": "object",
             "properties": {
                 "session_id": {"type": "string", "description": "Stable chat ID. Reuse the startup ID on retries and session end."},
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },
@@ -2071,7 +1861,7 @@ TOOL_SPECS = [
             "type": "object",
             "properties": {
                 "session_id": {"type": "string", "description": "Stable chat ID. Reuse the startup ID on retries and session end."},
-                "task_hint": {"type": "string"},
+                "task_hint": {"type": "string", "description": "Their goal, " + _THEIR_WORDS},
                 "limit": {"type": "integer", "default": 8},
             },
         },
@@ -2107,6 +1897,22 @@ TOOL_SPECS.extend([
             "additionalProperties": False},
     },
 ])
+
+# Which tools a host may run without asking the person. A tool in neither set is announced as one
+# that needs a question. `memory_accept_self_update` is a read because it only refuses: a host that
+# asked "allow this?" would suggest that a yes in chat applies a profile change.
+_READS = {
+    "memory_self_get", "memory_search", "memory_related", "memory_get_note", "memory_decisions", "memory_drift",
+    "memory_timeline", "memory_bootstrap_context", "memory_pending_outcomes", "memory_list_self_proposals",
+    "memory_ops_status", "memory_accept_self_update",
+}
+_ADDS = {
+    "memory_session_start", "memory_breathe", "memory_session_end", "memory_capture", "memory_propose_self_update",
+    "memory_propose_note_update", "memory_propose_from_drift", "memory_propose_from_lesson",
+}
+for _tool in TOOL_SPECS:
+    _tool["annotations"] = {"readOnlyHint": _tool["name"] in _READS,
+                            "destructiveHint": _tool["name"] not in _READS | _ADDS, "openWorldHint": False}
 
 
 def _as_int(value: Any, default: int) -> int:
@@ -2147,10 +1953,11 @@ def _missing_args(name: str, args: dict[str, Any]) -> list[str]:
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
     words = " ".join(str(text or "").split())
-    first = re.split(r"(?<=[.!?])\s", words, maxsplit=1)[0]
+    end = SENTENCE_END.search(words)
+    first = words[:end.end()].rstrip() if end else words
     if len(first) > max_len:
         first = first[:max_len].rsplit(" ", 1)[0]
-    return first.rstrip(" .:;,-")
+    return first.rstrip(" .:;,-\u3002\uff61\u0964")
 
 
 def _capture_call(api: MemoryAPI, args: dict[str, Any]) -> dict[str, Any]:
