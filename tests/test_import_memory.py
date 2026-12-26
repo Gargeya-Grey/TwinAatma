@@ -47,12 +47,29 @@ class SplitItems(unittest.TestCase):
         self.assertEqual(len(items), 2)
         self.assertIn("overnight", items[0].text)
 
+    def test_no_line_that_says_something_is_dropped(self):
+        """A rule that counted words between spaces dropped every Japanese line, and "Name: Priya"."""
+        said = ["Name: Priya", "Vegetarian", "我吃素", "東京に住んでいます", "ฉันชอบดื่มชาขิงตอนเช้า", "ខ្ញុំចូលចិត្តតែខ្ញី",
+                "저는 서울에 살아요", "मैं पुणे में रहता हूँ"]
+        for text in ("".join(f"- {line}\n" for line in said), "\n\n".join(said).replace("Vegetarian", "- Vegetarian")):
+            self.assertEqual([item.text for item in importer.split_items(f"## Me\n\n{text}\n\n---\n\n* * *\n")], said)
+
     def test_frontmatter_is_not_an_item(self):
         items = importer.split_items("---\ntitle: secret title words\n---\n\nOne real fact lives here.\n")
         self.assertEqual([item.text for item in items], ["One real fact lives here."])
 
 
 class ImportMemory(ImportCase):
+    def test_a_file_in_any_language_comes_back_in_a_search(self):
+        from test_every_script import FACTS
+
+        source = self.source("all.md", "".join(f"- {fact}\n" for fact, _question in FACTS.values()))
+        report = importer.import_path(self.api(), source, "All", draft_profile=False)
+        self.assertEqual((report["found"], report["imported"]), (len(FACTS), len(FACTS)), report)
+        for language, (fact, _question) in FACTS.items():
+            with self.subTest(language):
+                self.assertIn(fact, str(self.api().search(fact)))
+
     def test_an_import_makes_the_first_chat_useful(self):
         report = importer.import_path(self.api(), self.source("assistant-memory.md", EXPORT), "Other assistant")
         self.assertEqual((report["found"], report["imported"], report["failed"]), (5, 5, 0), report)

@@ -410,14 +410,19 @@ compound has none: a search by the first letters of a word would lose `회의` i
 German or French can also offer an unrelated note that shares such a word.
 
 **2. For forgetting, two such letters count as one word.** So 4 to 16 letters stand for
-the 2 to 8 words by which a forgotten text is recognised in English. The limit: an
+the 2 to 8 words by which a forgotten text is recognised in English. Korean is cut by letters
+as well as by words, because a compound is one word. Each sentence is recognised alone, and
+the end of a sentence is seen in every script, also behind a quotation mark. The limit: an
 ordinary phrase that stands as its own line in a forgotten note ("Next steps",
 `よろしくお願いします`) withholds every note that holds it. Version 0.4 cannot read a
 policy with these fingerprints, and then it releases nothing.
 
 **3. A command uses the one vault this computer knows, and says which.** With several it
 lists them. A vault that was named, by option or by environment, is never replaced by
-another, and a server whose vault is gone does not start a new, empty memory.
+another, and a server whose vault is gone does not start a new, empty memory. So a recorded
+path that is out of date no longer leads to the vault around the working folder: a server
+that setup bound to a vault finds it by its ID, and the Cursor hooks do nothing until
+`setup-host --write` ran again.
 
 **4. Each tool tells the host what it does.** It changes nothing, it only adds, or the
 host should ask first. A tool that nobody has placed is announced as one to ask about.
@@ -494,6 +499,19 @@ down in English, and Codex translated the question before it searched. Notes are
 words, so the two could miss each other. The tools now ask for the person's own language in what
 is saved and in what is looked for. After the change, all captures (3 of 3) and all searches (3
 of 3) kept the language; with the old text for searches, 2 of 3 were translated. A small sample.
+
+**14. The index file is trusted whole or not at all.** The signed digest names no table: it takes
+every definition and every row in the file. A review had found a trigger in it that dropped
+each new note after the check, and earlier reviews had found one column after the other that
+a digest did not cover. An index that does not match is built again from empty tables. What
+somebody else put into `knowledge_index.db` is lost then, and so are the rows of a note that
+cannot be read at that moment; the next request reads it.
+
+**15. An import drops no line without a reason.** It counted words between spaces and left out
+each line with fewer than three, so a Japanese or Thai export held "0 memories", and "Name:
+Priya" was lost without a word. A known limit of search, found at the same time: a Korean
+question gives the first two syllables of each word, so `팀회의는` does not find a note that says
+only `회의`.
 
 ## Roadmap
 

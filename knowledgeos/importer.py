@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from knowledgeos.words import spaced
+
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_FILES = 200
 # New notes written by one run. A larger source continues on the next run, because a
@@ -85,8 +87,11 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
     def flush() -> None:
         nonlocal current, in_bullet
         body = "\n".join(current).strip()
+        # A list entry of one word can be a whole fact ("Vegetarian"). A paragraph of one word
+        # is a rest of the chat ("ok"). `spaced` gives a text without spaces its words.
+        says_something = re.search(r"\w", body) and (in_bullet or len(spaced(body).split()) > 1)
         current, in_bullet = [], False
-        if len(body.split()) >= 3:
+        if says_something:
             items.append(Item(body[:MAX_ITEM_CHARS], heading, source, excluded))
 
     for line in _strip_frontmatter(text.replace("\r\n", "\n")).split("\n"):

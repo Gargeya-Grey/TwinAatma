@@ -40,15 +40,26 @@ class RebuildReplacementTests(unittest.TestCase):
     def rows(self):
         with sqlite3.connect(self.db) as conn:
             return {table: conn.execute("SELECT * FROM " + table + " ORDER BY rowid").fetchall()
-                    for table in ("notes", "notes_fts", "links", "metadata")}
+                    for table in ("notes", "notes_fts", "links")}
 
-    def test_failed_duplicate_and_null_rows_survive_successful_replacement(self):
+    def refused_link_writes(self):
+        """The disk or another program refuses a write in the middle of the rebuild."""
+        connect = indexer.connect_database
+
+        def refusing(path, **options):
+            conn = connect(path, **options)
+            conn.set_authorizer(lambda action, table, column, database, origin:
+                                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_INSERT and table == "links"
+                                else sqlite3.SQLITE_OK)
+            return conn
+
+        return mock.patch.object(indexer, "connect_database", side_effect=refusing)
+
+    def test_a_rebuild_keeps_no_row_that_it_did_not_read_from_a_note(self):
+        """Also of a note that cannot be read now. It is named, and the next request reads it."""
         with sqlite3.connect(self.db) as conn:
-            for path in ("a.md", "b.md", None):
+            for path in ("a.md", "b.md", "gone.md", None):
                 conn.execute("INSERT INTO notes_fts(path,title,body) VALUES(?, 'Retained', 'old duplicate')", (path,))
-            conn.execute("INSERT INTO notes_fts(path,title,body) VALUES('gone.md','Gone','goneglyph')")
-            retained = conn.execute("SELECT rowid,* FROM notes_fts WHERE path='b.md' OR path IS NULL ORDER BY rowid").fetchall()
-            links = conn.execute("SELECT * FROM links WHERE source='b.md' ORDER BY id").fetchall()
         self.write("a", "a currentglyph [[b]]\n")
         before = self.sources()
         process_file = indexer._process_file
@@ -62,12 +73,12 @@ class RebuildReplacementTests(unittest.TestCase):
             result = indexer.rebuild_index(self.vault)
         self.assertEqual({key: result[key] for key in ("notes", "fts_updates", "removed", "failed", "index_state")},
                          {"notes": 2, "fts_updates": 2, "removed": 2, "failed": ["b.md"], "index_state": "ok"})
-        with sqlite3.connect(self.db) as conn:
-            self.assertEqual(conn.execute("SELECT rowid,* FROM notes_fts WHERE path='b.md' OR path IS NULL ORDER BY rowid").fetchall(), retained)
-            self.assertEqual(conn.execute("SELECT path,title,body FROM notes_fts WHERE path='a.md'").fetchall(),
-                             [("a.md", "A current", "a currentglyph [[b]]\n")])
-            self.assertEqual(conn.execute("SELECT * FROM links WHERE source='b.md' ORDER BY id").fetchall(), links)
-            self.assertEqual(conn.execute("SELECT path FROM notes_fts WHERE path='gone.md'").fetchall(), [])
+        rows = self.rows()
+        self.assertEqual(sorted(row[0] for row in rows["notes_fts"]), ["People/Self.md", "a.md"])
+        self.assertEqual({row[1] for row in rows["links"]}, {"a.md"})
+        refreshed = indexer.ensure_index_fresh(self.vault)
+        self.assertEqual((refreshed["rebuilt"], refreshed["reason"]), (True, "added:b.md"))
+        self.assertEqual(sorted(row[0] for row in self.rows()["notes_fts"]), ["People/Self.md", "a.md", "b.md"])
         self.assertEqual(self.sources(), before)
 
     def test_note_trigger_cannot_leave_forged_search_content(self):
@@ -83,25 +94,20 @@ class RebuildReplacementTests(unittest.TestCase):
         self.assertEqual(self.sources(), before)
 
     def test_failed_write_rolls_back_all_tables_and_retry_reads_current_source(self):
-        with sqlite3.connect(self.db) as conn:
-            conn.executescript("CREATE TRIGGER fail_later BEFORE INSERT ON notes WHEN NEW.path='b.md' "
-                               "BEGIN SELECT RAISE(ABORT,'synthetic replacement failure'); END;")
         before = self.rows()
         self.write("a", "a revisedglyph [[b]]\n")
         sources = self.sources()
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "synthetic replacement failure"):
+        with self.refused_link_writes(), self.assertRaisesRegex(sqlite3.DatabaseError, "not authorized"):
             indexer.rebuild_index(self.vault)
         self.assertEqual(self.rows(), before)
         self.assertEqual(self.sources(), sources)
-        with sqlite3.connect(self.db) as conn:
-            conn.execute("DROP TRIGGER fail_later")
         self.assertEqual(indexer.rebuild_index(self.vault)["failed"], [])
         with sqlite3.connect(self.db) as conn:
             self.assertEqual(conn.execute("SELECT body FROM notes_fts WHERE path='a.md'").fetchall(),
                              [("a revisedglyph [[b]]\n",)])
         self.assertEqual(self.sources(), sources)
 
-    def test_public_rebuild_preserves_link_view_and_instead_of_triggers(self):
+    def test_a_view_in_the_place_of_a_table_is_replaced_by_the_table(self):
         with sqlite3.connect(self.db) as conn:
             conn.executescript(
                 "ALTER TABLE links RENAME TO retained_edges;"
@@ -111,10 +117,6 @@ class RebuildReplacementTests(unittest.TestCase):
                 "VALUES(NEW.source,NEW.destination,NEW.raw_destination); END;"
                 "CREATE TRIGGER view_delete INSTEAD OF DELETE ON links BEGIN "
                 "DELETE FROM retained_edges WHERE id=OLD.id; END;")
-            before_schema = conn.execute(
-                "SELECT type,name,tbl_name,sql FROM sqlite_master "
-                "WHERE name IN ('links','retained_edges','view_insert','view_delete','kos_links_source_lookup_v1') "
-                "ORDER BY name").fetchall()
         before_sources = self.sources()
         result = indexer.rebuild_index(self.vault)
         self.assertEqual((result["notes"], result["links"], result["failed"], result["index_state"]), (3, 2, [], "ok"))
@@ -122,45 +124,19 @@ class RebuildReplacementTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT source,destination,raw_destination FROM links ORDER BY source").fetchall(),
                              [("a.md", "b.md", "b"), ("b.md", "a.md", "a")])
             self.assertEqual(conn.execute(
-                "SELECT type,name,tbl_name,sql FROM sqlite_master "
-                "WHERE name IN ('links','retained_edges','view_insert','view_delete','kos_links_source_lookup_v1') "
-                "ORDER BY name").fetchall(), before_schema)
-        self.assertEqual(self.sources(), before_sources)
-
-    def test_public_rebuild_preserves_unrelated_same_name_table(self):
-        with sqlite3.connect(self.db) as conn:
-            conn.execute("DROP INDEX IF EXISTS kos_links_source_lookup_v1")
-            conn.execute("CREATE TABLE kos_links_source_lookup_v1(sentinel TEXT)")
-            conn.execute("INSERT INTO kos_links_source_lookup_v1 VALUES('preserve unknown owner')")
-            before_schema = conn.execute("SELECT sql FROM sqlite_master WHERE name='kos_links_source_lookup_v1'").fetchall()
-        before_sources = self.sources()
-        result = indexer.rebuild_index(self.vault)
-        self.assertEqual((result["notes"], result["links"], result["failed"], result["index_state"]), (3, 2, [], "ok"))
-        with sqlite3.connect(self.db) as conn:
-            self.assertEqual(conn.execute("SELECT * FROM kos_links_source_lookup_v1").fetchall(), [("preserve unknown owner",)])
-            self.assertEqual(conn.execute("SELECT sql FROM sqlite_master WHERE name='kos_links_source_lookup_v1'").fetchall(), before_schema)
+                "SELECT type, name FROM sqlite_master "
+                "WHERE name IN ('links', 'retained_edges', 'view_insert', 'view_delete')").fetchall(), [("table", "links")])
         self.assertEqual(self.sources(), before_sources)
 
     def test_sql_write_refusal_rolls_back_schema_and_preserves_signed_publication(self):
         with sqlite3.connect(self.db) as conn:
-            conn.execute("DROP INDEX IF EXISTS kos_links_source_lookup_v1")
             before_schema = conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()
         before_rows = self.rows()
         before_sources = self.sources()
         manifest = self.vault / indexer.MANIFEST_REL
         publication = manifest.read_bytes()
-        connect = indexer.connect_database
-
-        def refuse_link_insert(path, **options):
-            conn = connect(path, **options)
-            conn.set_authorizer(lambda action, table, column, database, origin:
-                                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_INSERT and table == "links"
-                                else sqlite3.SQLITE_OK)
-            return conn
-
-        with mock.patch.object(indexer, "connect_database", side_effect=refuse_link_insert):
-            with self.assertRaisesRegex(sqlite3.DatabaseError, "not authorized"):
-                indexer.rebuild_index(self.vault)
+        with self.refused_link_writes(), self.assertRaisesRegex(sqlite3.DatabaseError, "not authorized"):
+            indexer.rebuild_index(self.vault)
         self.assertEqual(self.rows(), before_rows)
         with sqlite3.connect(self.db) as conn:
             self.assertEqual(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall(), before_schema)

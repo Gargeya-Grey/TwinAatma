@@ -99,7 +99,9 @@ the check first, so that it fails on the fault, then the code.
 | Import does not enter a link while it walks, and names what it skips or withholds | `tests/test_import_memory.py` |
 | No text for the assistant says that an answer in chat decides a profile change | `tests/test_first_contact.py`, class `AWaitingProfileChange`: every starter file, hook, tool description and chat start is read |
 | A fact is found again in the script it was written in, by search, before a prompt and at the start of a chat | `tests/test_every_script.py`: 13 languages on each route |
-| An updated index equals an index that was built new | `tests/test_index_update.py`: random changes to a vault, then both are compared |
+| An updated index equals an index that was built new, and nothing that was put into the file stays | `tests/test_index_update.py`: random changes to a vault, then both are compared; six kinds of planted objects |
+| A sentence of a forgotten text is withheld in every script | `tests/test_privacy_policy.py`: 13 scripts and signs. The end of a sentence is defined once, in `knowledgeos/words.py` |
+| A vault that was named is never replaced by another | `tests/test_any_folder.py`: commands, server and hooks, by option and by environment |
 | The fast privacy search finds what the plain patterns find | `tests/test_privacy_patterns.py` |
 | A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
 | A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |

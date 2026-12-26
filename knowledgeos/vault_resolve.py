@@ -238,32 +238,20 @@ def walk_up(start: Path) -> Path | None:
 
 
 def resolve_vault(explicit: Path | str | None = None, cwd: Path | str | None = None) -> Path:
-    if explicit:
-        p = Path(explicit).expanduser()
-        if p.exists():
-            # An explicit path always wins, even if it is not a vault: ignoring it
-            # would silently operate on a different vault than the caller named.
-            return p.resolve()
-        # A recorded absolute path goes stale the moment the vault is moved or
-        # renamed (or opened on another machine). The generated MCP config stores
-        # one, so fall back to walking up from the working directory — the host
-        # launches the server inside the vault — instead of failing every call.
-        base = Path(cwd).expanduser().resolve() if cwd else Path.cwd().resolve()
-        found = walk_up(base)
-        if found:
-            return found
-        return p.resolve()
-    env = os.environ.get("KNOWLEDGEOS_VAULT")
-    if env:
-        candidate = Path(env).expanduser()
-        if candidate.is_dir() and is_vault_root(candidate.resolve()):
-            return candidate.resolve()
+    """The folder a request is about. It can be one that holds no vault: ask `is_vault_root`.
+
+    A vault that was named, by option or by environment, is never replaced by another, also
+    when it is gone: the caller would read and write a memory that nobody meant. A server
+    that `setup-host` bound to a vault still finds it after a move, by its ID
+    (`resolve_host_vault`).
+    """
+    named = explicit or os.environ.get("KNOWLEDGEOS_VAULT")
+    if named:
+        return Path(named).expanduser().resolve()
     base = Path(cwd).expanduser().resolve() if cwd else Path.cwd().resolve()
     found = walk_up(base)
     if found:
         return found
-    if env:
-        return candidate.resolve()
     known = known_vaults()
     return known[0] if len(known) == 1 else base
 
@@ -304,10 +292,6 @@ def require_vault(explicit: Path | str | None = None, cwd: Path | str | None = N
     ``.knowledgeos/`` and an index there and returned success, so a user who ran the
     tool in the wrong folder got a silently empty "memory" instead of an error.
     """
-    named = explicit or os.environ.get("KNOWLEDGEOS_VAULT")
-    if named and not is_vault_root(Path(named).expanduser()):
-        # The person named a vault. Another one is never used in its place.
-        raise NotAVault(Path(named).expanduser())
     vault = resolve_vault(explicit, cwd)
     if not is_vault_root(vault):
         raise NotAVault(vault)

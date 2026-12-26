@@ -399,8 +399,8 @@ def claude_hook_groups(vault: Path) -> dict[str, dict]:
     if extra_env:
         # A hook entry cannot carry the import path a source checkout needs.
         raise UnsupportedHost(
-            "The Claude Code hooks need the installed `twinaatma` command. Install the "
-            "package with pip, then run this command again."
+            "The Claude Code hooks need the installed `twinaatma` command. Install it as the "
+            "README says, then run this command again."
         )
     args = [*base_args, *_CLAUDE_HOOK_MARK, "--vault", str(Path(vault).resolve())]
     return {event: {"hooks": [{"type": "command", "command": command, "args": args, "timeout": timeout}]}
@@ -656,11 +656,10 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
         return _remove(args.host, args.vault, args.do_print)
 
     try:
+        from knowledgeos.gate import vault_key
         from knowledgeos.vault_resolve import read_vault_id
         if args.vault is not None:
             read_vault_id(args.vault)
-            if not args.vault.expanduser().exists():
-                read_vault_id(Path.cwd())
         else:
             read_vault_id(Path.cwd())
             if os.environ.get("KNOWLEDGEOS_VAULT"):
@@ -679,6 +678,10 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
                         print(f"\nAnd these entries in {claude_settings_path()}:\n{snippet}")
                 return 0
             done, message = install_user(args.host, vault, args.transport)
+            if done:
+                # This records where the vault is. A command in another folder finds it by the
+                # record, also after the vault was moved and set up again.
+                vault_key(vault)
             print(message, file=sys.stdout if done else sys.stderr)
             # The hooks tell the assistant to use this server. They are set only when
             # this run registered the server for this vault, so they never point at a
@@ -689,6 +692,7 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
                 except UnsupportedHost as exc:
                     hooked, note = False, str(exc)
                 print(note, file=sys.stdout if hooked else sys.stderr)
+                done = hooked
             elif hooks:
                 print("The Claude Code hooks were not set, because this run did not register the "
                       "server. Register it and run this command again. If you register it by "

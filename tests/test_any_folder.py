@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from support import ROOT, TempVaultCase
 from test_import_command import CommandCase
@@ -78,6 +79,40 @@ class ANewTerminal(CommandCase):
                     self.assertIn("unplugged-disk", err)
 
 
+    def test_doctor_does_not_check_another_vault_in_its_place(self):
+        missing = str(self.root / "unplugged-disk")
+        os.chdir(self.vault)
+        for how in ("option", "environment"):
+            with self.subTest(how=how):
+                os.environ["KNOWLEDGEOS_VAULT"] = missing if how == "environment" else ""
+                code, out, err, _ = self.run_cli("doctor", *(["--vault", missing] if how == "option" else []))
+                self.assertEqual(code, 1, out)
+                self.assertIn("unplugged-disk", err)
+                self.assertNotIn(str(self.vault), out)
+
+    def test_doctor_names_the_vaults_when_there_are_several(self):
+        second = self.root / "second"
+        init_vault(second)
+        self.draft()
+        code, _out, err, _ = self.run_cli("doctor")
+        self.assertEqual(code, 1)
+        for path in (self.vault, second):
+            self.assertIn(f"--vault {path}", err)
+
+    def test_after_a_move_the_same_setup_command_is_enough(self):
+        """The person ran it as the reference says, and the next command still named the old place."""
+        self.draft()
+        moved = self.root / "moved"
+        self.vault.rename(moved)
+        self.vault = moved
+        with mock.patch("knowledgeos.host_setup.install_user", return_value=(True, "Registered.")):
+            code, out, err, _ = self.run_cli("setup-host", "--host", "codex", "--vault", str(moved), "--global")
+        self.assertEqual(code, 0, err)
+        code, out, err, _ = self.run_cli("self", "pending")
+        self.assertEqual(code, 0, err)
+        self.assertIn("People/Self-Proposals/", out)
+
+
 class BelowALinkedFolder(CommandCase):
     """`/tmp` and `/var` are links on a Mac, `~/Dropbox` is one, and some home folders are."""
 
@@ -132,6 +167,29 @@ class AVaultThatMoved(TempVaultCase):
             self.assertTrue(reply["isError"], reply)
             self.assertIn("not a TwinAatma vault", reply["content"][0]["text"])
         self.assertFalse(gone.exists(), "a second, empty memory was started at the old place")
+
+    def test_the_server_and_the_hooks_do_not_use_the_vault_they_are_started_in(self):
+        gone = str(self.root / "old-place")
+        self.api().session_start(task_hint="plan", session_id="s1")
+        state = self.vault / ".knowledgeos/autopilot.json"
+        before = state.read_bytes()
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "memory_capture", "arguments": {"content": "Meant for the other vault."}}}
+        event = {"hook_event_name": "SessionStart", "memory_session_id": "s1"}
+        for how in ("option", "environment"):
+            for argv, said in ((["mcp"], call), (["hook", "twin_session_start"], event), (["hook", "twin_session_end"], event)):
+                with self.subTest(argv=argv, how=how):
+                    done = subprocess.run(
+                        [sys.executable, "-B", "-m", "knowledgeos", *argv, *(["--vault", gone] if how == "option" else [])],
+                        input=json.dumps(said) + "\n", capture_output=True, text=True, timeout=60, cwd=self.vault,
+                        env={**os.environ, "PYTHONPATH": str(ROOT), "KNOWLEDGEOS_VAULT": gone if how == "environment" else ""})
+                    if argv == ["mcp"]:
+                        self.assertIn("not a TwinAatma vault", done.stdout, done.stderr)
+                    else:
+                        self.assertEqual(done.stdout.strip(), "{}", done.stderr)
+                    self.assertEqual(state.read_bytes(), before)
+        self.assertNotIn("Meant for the other vault", "".join(
+            path.read_text(encoding="utf-8") for path in (self.vault / "Inbox").glob("*.md")))
 
     def test_no_hook_starts_a_second_memory(self):
         gone = self.root / "old-place"

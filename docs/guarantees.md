@@ -47,7 +47,7 @@ product does not defend against is in [the threat model](threat-model.md).
 | Rewriting any indexed column cannot make search describe a note as something it is not, in any bucket | `spec: truth.a_forged_metadata_column_is_not_served` |
 | Rewriting or emptying index rows cannot make a note unsearchable, and a tampered index is repaired, not trusted | `spec: truth.a_forged_index_row_cannot_hide_a_note`, `truth.deleted_index_rows_are_repaired` |
 | An ordinary capture repairs a tampered index instead of certifying it, and restores a deleted row | `spec: truth.a_capture_cannot_bless_a_forged_index`, `truth.a_deleted_index_row_is_repaired_by_a_capture` |
-| The index is a cache: every row returned re-derives every displayed field from the note, and the manifest vouches for the whole index | `spec: truth.a_forged_metadata_column_is_not_served`, `reads.removed_metadata_is_not_served` (`index_digest`) |
+| The index is a cache: every row returned re-derives every displayed field from the note, and the manifest vouches for the whole index file: every definition and every row in it | `spec: truth.a_forged_metadata_column_is_not_served`, `reads.removed_metadata_is_not_served`, `test_nothing_that_was_put_into_the_file_outlives_a_new_index` |
 | A closed decision stays closed, and is never asked about again, even when the index lags | `spec: truth.forged_status_cannot_reopen_a_closed_decision`, `truth.the_closed_decision_is_not_asked_about` |
 | A held index does not turn a stemmed query into a miss | `spec: reads.stemmed_query_survives_a_locked_index` |
 | A template is not a decision | `spec: truth.a_decision_template_is_not_a_decision` |

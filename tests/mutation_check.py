@@ -185,8 +185,8 @@ MUTATIONS = [
             ),
             (
                 "knowledgeos/indexer.py",
-                """    if inspection is None or inspection.digest != expected_index:""",
-                """    if inspection is None:""",
+                """    if digest is None or digest != expected_index:""",
+                """    if digest is None:""",
             ),
         ],
     ),
@@ -197,15 +197,15 @@ MUTATIONS = [
         # body then survives forever because every rebuild says "unchanged".
         "truth.a_forged_index_row_cannot_hide_a_note",
         "knowledgeos/indexer.py",
-        """    if inspection is None or inspection.digest != expected_index:""",
-        """    if inspection is None:""",
+        """    if digest is None or digest != expected_index:""",
+        """    if digest is None:""",
     ),
     (
         # Round 12 CRITICAL: drop the digest, so a tampered index reads as fresh.
         "truth.deleted_index_rows_are_repaired",
         "knowledgeos/indexer.py",
-        """    if inspection is None or inspection.digest != expected_index:""",
-        """    if inspection is None:""",
+        """    if digest is None or digest != expected_index:""",
+        """    if digest is None:""",
     ),
     (
         # Round 12 HIGH: let the pending-outcome filter run on index columns again.

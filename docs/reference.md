@@ -41,6 +41,7 @@ source.
 
 - Each fact becomes an ordinary note that says where it came from. The same file twice adds
   nothing.
+- A paragraph of a single word is left out. A list entry of a single word is kept.
 - A line that is a rule at its start ("Always …", "Never …", "I prefer …") goes into **one
   profile draft** for you to decide. A rule you rejected is not drafted again.
 - What looks like a password or a key is left out. A file that marks itself private is left out

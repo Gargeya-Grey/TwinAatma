@@ -252,7 +252,7 @@ class HostVaultMoveTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 self.refusal([*arguments, '--vault', str(self.vault)])
 
-    def test_ordinary_explicit_precedence_and_stale_path_compatibility_remain(self):
+    def test_an_unbound_server_uses_the_named_vault_or_none(self):
         expected = self.note(self.vault, 'The explicit vault owns cobalt sails.')
         workspace = self.directory / 'other'
         shutil.copytree(self.base, workspace)
@@ -262,10 +262,12 @@ class HostVaultMoveTests(unittest.TestCase):
                                   environment=dict(self.environment, KNOWLEDGEOS_HOST_VAULT_ID='malformed'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(values[0]['sha256'], expected)
-        result, values = self.mcp([('memory_get_note', {'path_or_id': 'Projects/Harborline.md'})],
-                                  arguments=['--vault', str(self.directory / 'absent')], cwd=self.vault)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(values[0]['sha256'], expected)
+        asked = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                 'params': {'name': 'memory_get_note', 'arguments': {'path_or_id': 'Projects/Harborline.md'}}}
+        result = self.cli('mcp', '--vault', str(self.directory / 'absent'), cwd=self.vault,
+                          data=json.dumps(asked).encode() + b'\n')
+        self.assertIn(b'not a TwinAatma vault', result.stdout, result.stderr)
+        self.assertNotIn(expected.encode(), result.stdout)
 
     def test_marker_malformed_shapes_duplicate_keys_encoding_and_size_refuse(self):
         marker = self.vault / '.knowledgeos-vault.json'

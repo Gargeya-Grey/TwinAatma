@@ -23,14 +23,13 @@ from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
                                      metadata_text, policy_boundary)
-from knowledgeos.words import composed, spaced, unspaced
+from knowledgeos.words import SENTENCE_END, composed, spaced, unspaced
 
 SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
 FENCE_RE = re.compile(r"(`{3,})")
 STARTUP_CONTEXT_BYTES = 16 * 1024
 SNIPPET_CHARS = 180
-# Japanese and Chinese put no space after a sentence.
-_SENTENCE_END = re.compile(r"\r?\n[ \t]*\r?\n|[.!?][\"'’”)\]]*\s+|[。！？][\"'’”)\]」』）]*\s*")
+_PARAGRAPH_END = re.compile(r"\r?\n[ \t]*\r?\n")
 
 
 def _context_bytes(value: dict[str, Any]) -> int:
@@ -515,7 +514,7 @@ class MemoryAPI:
             if path is None:
                 continue
             try:
-                text = path.read_text(encoding="utf-8", errors="replace")
+                text = composed(path.read_text(encoding="utf-8", errors="replace"))
             except OSError:
                 text = ""
             front, _body = split_frontmatter(text)
@@ -1500,7 +1499,7 @@ class _FtsMatcher:
         focus = self._focus(body)
         if focus < 0:
             return prefix(body), 0
-        paragraphs = [0] + [match.end() for match in re.finditer(r"\r?\n[ \t]*\r?\n", body)] + [len(body)]
+        paragraphs = [0] + [match.end() for match in _PARAGRAPH_END.finditer(body)] + [len(body)]
         start = max(point for point in paragraphs if point <= focus)
         end = min(point for point in paragraphs if point > focus)
         if re.fullmatch(r"#{1,6}[ \t]+[^\r\n]+", body[start:end].strip()):
@@ -1513,7 +1512,7 @@ class _FtsMatcher:
         start = focus - len(lead)
         end = start + len(prefix(body[start:]))
         # Keep whole sentences or paragraphs when the selected passage fits the budget.
-        boundaries = [0] + [match.end() for match in _SENTENCE_END.finditer(body)] + [len(body)]
+        boundaries = sorted({*paragraphs, *(match.end() for match in SENTENCE_END.finditer(body))})
         starts = [point for point in boundaries if start <= point <= focus]
         ends = [point for point in boundaries if focus < point <= end]
         if starts:
@@ -1954,11 +1953,11 @@ def _missing_args(name: str, args: dict[str, Any]) -> list[str]:
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
     words = " ".join(str(text or "").split())
-    # Japanese and Chinese put no space after a sentence.
-    first = re.split(r"(?<=[.!?\u0964])\s|(?<=[\u3002\uff01\uff1f])", words, maxsplit=1)[0]
+    end = SENTENCE_END.search(words)
+    first = words[:end.end()].rstrip() if end else words
     if len(first) > max_len:
         first = first[:max_len].rsplit(" ", 1)[0]
-    return first.rstrip(" .:;,-\u3002\u0964")
+    return first.rstrip(" .:;,-\u3002\uff61\u0964")
 
 
 def _capture_call(api: MemoryAPI, args: dict[str, Any]) -> dict[str, Any]:

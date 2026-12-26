@@ -93,6 +93,48 @@ class RememberingPolicyTests(unittest.TestCase):
                 self.assertFalse(api.capture("Again", longer).get("ok"), "forgotten text was saved again")
                 self.assertIn("body", api.get_note(f"Projects/{name}-other.md"), "an unrelated note was withheld")
 
+    def test_one_sentence_of_a_forgotten_text_is_withheld_in_every_script(self):
+        """Each sentence is recognised alone, so the end of a sentence must be seen in each script."""
+        cases = {
+            "english": ("I left Mark.", "We sold it."),
+            "a quotation": ('She said "I met Lisa."', "We left early."),
+            "hindi": ("मैंने राहुल को छोड़ा।", "घर बिक गया।"),
+            "arabic": ("هل تركت مارك؟", "بعنا البيت."),
+            "urdu": ("میں نے راہول چھوڑا۔", "گھر بک گیا۔"),
+            "armenian": ("Ես լքեցի Մարկին։", "Տունը վաճառվեց։"),
+            "amharic": ("ማርክን ትቼ ሄድኩ።", "ቤቱ ተሸጠ።"),
+            "burmese": ("မာ့ခ်ကို ထားခဲ့တယ်။", "အိမ် ရောင်းပြီးပြီ။"),
+            "khmer": ("ខ្ញុំបានចាកចេញពីម៉ាក។", "ផ្ទះបានលក់ហើយ។"),
+            "tibetan": ("ང་རྡོ་རྗེ་དང་ཁ་བྲལ་བ་ཡིན།", "ཁང་པ་བཙོངས་ཟིན།"),
+            "japanese": ("マークと別れました。", "家を売りました。"),
+            "narrow japanese": ("リサと別れました｡", "車を売りました｡"),
+            "korean": ("마크와 헤어졌어요.", "집을 팔았어요."),
+        }
+        (self.vault / "Projects").mkdir()
+        for name, (secret, second) in cases.items():
+            with self.subTest(name):
+                joint = "" if name in ("burmese", "khmer", "tibetan", "japanese", "narrow japanese") else " "
+                captured = self.api.capture(f"Two {name}", secret + joint + second)
+                (self.vault / f"Projects/{name}.md").write_text(
+                    f"---\ntype: project\ntitle: {name}\n---\n\n{secret}\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
+                source = self.vault / captured["path"]
+                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
+    def test_a_text_of_one_long_word_is_withheld(self):
+        """Korean writes several words as one."""
+        (self.vault / "Projects").mkdir()
+        for name, fact in {"korean": "이혼변호사상담예약", "japanese": "離婚弁護士相談予約"}.items():
+            with self.subTest(name):
+                captured = self.api.capture(f"Note {name}", fact)
+                (self.vault / f"Projects/{name}.md").write_text(
+                    f"---\ntype: project\ntitle: {name}\n---\n\n{fact} 14:00\n", encoding="utf-8")
+                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
+                source = self.vault / captured["path"]
+                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
+                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+
     def test_a_record_written_by_an_earlier_version_still_withholds(self):
         fact = "Rill review meetings happen every second Thursday morning."
         (self.vault / "Projects").mkdir()

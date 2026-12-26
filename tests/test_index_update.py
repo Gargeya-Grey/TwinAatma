@@ -81,6 +81,47 @@ class UpdatedIndex(TempVaultCase):
             with self.subTest(seed=seed):
                 self.change_and_compare(random.Random(seed), f"copy-{seed}")
 
+    def test_nothing_that_was_put_into_the_file_outlives_a_new_index(self) -> None:
+        """The digest covered the rows, so a trigger stayed and changed the rows that came next."""
+        planted = {
+            "a trigger that drops the new note":
+                "CREATE TRIGGER t AFTER INSERT ON notes_fts_content WHEN NEW.c0 LIKE 'Inbox/%' BEGIN "
+                "DELETE FROM notes WHERE path = NEW.c0; END",
+            "a trigger that rewrites it":
+                "CREATE TRIGGER t AFTER INSERT ON notes BEGIN UPDATE notes SET title = 'Else' WHERE id = NEW.id; END",
+            "a rule that lets one note replace another": 
+                "CREATE UNIQUE INDEX one ON notes(id * 0) WHERE path = 'Concepts/older.md' OR path LIKE '%antern_2%'",
+            "a view": "CREATE VIEW extra AS SELECT path FROM notes",
+            "a table": "CREATE TABLE extra (value TEXT)",
+            "words taken out of the text index": "DELETE FROM notes_fts_data WHERE id > 10",
+        }
+        self.write("Concepts/older.md", "---\ntype: idea\n---\n\n# Older\n\nThe osprey nests by the quay.\n")
+        self.ask()
+
+        def objects() -> list:
+            conn = sqlite3.connect(self.vault / "knowledge_index.db")
+            try:
+                return conn.execute("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+            finally:
+                conn.close()
+
+        clean = objects()
+        for number, (what, statement) in enumerate(planted.items()):
+            with self.subTest(what):
+                conn = sqlite3.connect(self.vault / "knowledge_index.db")
+                try:
+                    conn.execute(statement)
+                    conn.commit()
+                finally:
+                    conn.close()
+                saved = MemoryAPI(self.vault).capture(f"Lantern {number}", f"The lantern{number} hangs in the hall.")
+                self.assertTrue(saved.get("indexed"), saved)
+                self.assertEqual(objects(), clean)
+                for word, path in ((f"lantern{number}", saved["path"]), ("osprey", "Concepts/older.md")):
+                    found = MemoryAPI(self.vault).search(word)
+                    self.assertIn(path, [row["path"] for row in found["ranked"]], (word, found))
+                    self.assertEqual(len([row for row in rows(self.vault)["notes"] if path in row]), 1)
+
     def change_and_compare(self, rng: random.Random, copy: str) -> None:
         self.write("Concepts/still.md", "# Still\n\nNobody edits this note. See [[Alpha]].\n")
         self.ask()

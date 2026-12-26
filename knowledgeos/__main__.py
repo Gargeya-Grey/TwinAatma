@@ -202,9 +202,8 @@ def _cmd_doctor(argv: list[str], root: Path) -> int:
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
     from knowledgeos.doctor import run_doctor
-    from knowledgeos.vault_resolve import resolve_vault
 
-    return run_doctor(resolve_vault(args.vault))
+    return run_doctor(require_vault(args.vault))
 
 
 def _cmd_validate(argv: list[str], root: Path) -> int:

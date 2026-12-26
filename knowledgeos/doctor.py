@@ -274,7 +274,7 @@ def _check_privacy_markers(vault: Path) -> None:
         print(f"  [OK] {marked} note(s) carry a privacy marker, so assistants are not offered them.")
         print("       A note with a privacy key stays private unless its value is one of: ordinary,")
         print("       public, shared, open, normal, none, low, or a plain no (false, no, off, 0,")
-        print("       null, empty). Change the value to share a note.")
+        print("       null, ~, empty). Change the value to share a note.")
     if not_read:
         print(f"  [OK] {not_read} note(s) have metadata in a form the toolkit does not read, so")
         print("       assistants are not offered them either. Write the metadata as plain")
@@ -602,7 +602,7 @@ def run_doctor(vault: Path) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from knowledgeos.vault_resolve import resolve_vault
+    from knowledgeos.vault_resolve import require_vault
 
     args = list(sys.argv[1:] if argv is None else argv)
     explicit = None
@@ -610,7 +610,7 @@ def main(argv: list[str] | None = None) -> int:
         index = args.index("--vault")
         if index + 1 < len(args):
             explicit = args[index + 1]
-    return run_doctor(resolve_vault(explicit))
+    return run_doctor(require_vault(explicit))
 
 
 if __name__ == "__main__":

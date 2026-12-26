@@ -24,9 +24,8 @@ _KATAKANA = "ァ-ヺー-ヿ"
 _HIRAGANA = "ぁ-ゟ"
 _SOUTHEAST_ASIAN = "฀-໿က-႟ក-៿"
 _HANGUL = "가-힣"
-UNSPACED = re.compile(f"[{_HAN}{_KATAKANA}{_HIRAGANA}{_SOUTHEAST_ASIAN}]")
-_BY_LETTER = re.compile(f"[{_HAN}{_KATAKANA}{_HIRAGANA}{_SOUTHEAST_ASIAN}{_HANGUL}]")
-_SPACED = re.compile(f" ?({_BY_LETTER.pattern}) ?")
+BY_LETTER = re.compile(f"[{_HAN}{_KATAKANA}{_HIRAGANA}{_SOUTHEAST_ASIAN}{_HANGUL}]")
+_SPACED = re.compile(f" ?({BY_LETTER.pattern}) ?")
 # How many letters say something on their own. Two for Chinese characters, three for
 # katakana, four for scripts with a letter for each sound. Hiragana mostly carries
 # grammar, so it counts only in a text that holds nothing else. A Korean word says it at
@@ -35,6 +34,15 @@ _RUNS = [*((re.compile(f"[{letters}]+"), width) for letters, width in
            ((_HAN, 2), (_KATAKANA, 3), (_SOUTHEAST_ASIAN, 4))),
          (re.compile(f"(?<![{_HANGUL}])[{_HANGUL}]{{1,2}}"), 2)]
 _HIRAGANA_RUN = re.compile(f"[{_HIRAGANA}]+")
+# Where a sentence ends, with the quotation marks and brackets that close there. `.`, `!`
+# and `?` also stand inside a word or a number, so a space must follow. The other signs
+# end a sentence wherever they stand: Chinese and Japanese put no space after one, and
+# neither do Khmer, Burmese and Tibetan always. They are the marks that Unicode calls
+# sentence terminals, in the scripts of living languages, and the Tibetan shad.
+SENTENCE_END = re.compile(
+    r"(?:[.!?…](?=[\"'’”»)\]]*(?:\s|$))"
+    "|[。！？｡．।॥؟۔؝؞։።፧፨។៕၊။༎།᠃᠉᱾᱿꓿꘎꘏꛳꛷꯫‼‽⁇⁈⁉])"
+    r"[\"'’”»)\]」』）】]*\s*")
 
 
 def composed(text: str) -> str:
@@ -42,7 +50,7 @@ def composed(text: str) -> str:
 
 
 def spaced(text: str) -> str:
-    return _BY_LETTER.sub(r" \g<0> ", text)
+    return BY_LETTER.sub(r" \g<0> ", text)
 
 
 def unspaced(text: str) -> str:
@@ -52,12 +60,12 @@ def unspaced(text: str) -> str:
 
 def other_words(text: str) -> str:
     """The text without the letters that `pieces` takes."""
-    return _BY_LETTER.sub(" ", text)
+    return BY_LETTER.sub(" ", text)
 
 
 def word_count(text: str) -> int:
-    """Words, where two letters of a script without spaces count as one."""
-    return len(UNSPACED.sub(" ", text).split()) + len(UNSPACED.findall(text)) // 2
+    """Words, where two letters of these scripts count as one."""
+    return len(other_words(text).split()) + len(BY_LETTER.findall(text)) // 2
 
 
 def pieces(text: str) -> list[str]:

@@ -23,7 +23,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Collection, Iterator, NamedTuple
+from typing import Any, Callable, Collection, Iterator
 
 from knowledgeos.data_ops import personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
@@ -118,8 +118,9 @@ def _skip_root_name(vault: Path, name: str) -> bool:
         return True
     return lowered in ROOT_SKIP_FILES and _is_toolkit_repo(vault)
 
-_SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS notes (
+# `links` is looked up by its source each time a note changes.
+_SCHEMA = ("""
+CREATE TABLE notes (
   id INTEGER PRIMARY KEY,
   title TEXT NOT NULL,
   path TEXT UNIQUE NOT NULL,
@@ -140,33 +141,22 @@ CREATE TABLE IF NOT EXISTS notes (
   outcome_status TEXT,
   review_after TEXT,
   lesson TEXT
-);
-CREATE TABLE IF NOT EXISTS links (
+)""", """
+CREATE TABLE links (
   id INTEGER PRIMARY KEY,
   source TEXT NOT NULL,
   destination TEXT NOT NULL,
   raw_destination TEXT,
   FOREIGN KEY (source) REFERENCES notes(path)
-);
-CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT);
-"""
-
-_FTS_SQL = """
-CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
+)""", "CREATE INDEX links_by_source ON links(source)", """
+CREATE VIRTUAL TABLE notes_fts USING fts5(
   path UNINDEXED,
   title,
   body,
   tags,
   description,
   tokenize = 'porter unicode61'
-)
-"""
-
-_ADDED_NOTE_COLUMNS = [
-    "description", "resource", "timestamp", "schema", "file_hash",
-    "entity_id", "confidence", "last_reviewed", "outcome_status",
-    "review_after", "lesson",
-]
+)""")
 
 _INSERT_FTS_SQL = "INSERT INTO notes_fts(path, title, body, tags, description) VALUES (?, ?, ?, ?, ?)"
 _INSERT_NOTE_SQL = """INSERT OR REPLACE INTO notes
@@ -364,29 +354,18 @@ def _manifest_mac(payload: dict[str, Any]) -> str | None:
     return hmac.new(key, canonical, hashlib.sha256).hexdigest()
 
 
-class _IndexInspection(NamedTuple):
-    digest: str
-    source_paths: frozenset[str]
+def index_digest(conn: sqlite3.Connection) -> str | None:
+    """A digest over all that the index file holds, or ``None`` when it cannot be read.
 
-
-def _inspect_index(conn: sqlite3.Connection) -> _IndexInspection | None:
-    """A digest over every value the index holds.
-
-    Signing only the *file* signatures left the database inside the vault unwatched, and
-    the first attempt to fix that covered only `notes_fts.body`. The reviewer forged a
-    `notes_fts.title` and two `notes` columns instead: one UPDATE, one ordinary capture,
-    and `memory_decisions` served a note as a decision whose own frontmatter said
-    `type: project`, with `doctor` green and `manifest_diff` reporting `fresh`. Covering
-    `body` and nothing else just moved the hole.
-
-    So this hashes all of it: every column of `notes`, every column of `notes_fts`, and
-    the link edges. Reading the rows back costs ~4 ms at 800 notes, which is nothing next
-    to the ~70 ms of file hashing already done on the same call.
+    The index lies in the vault, so anything that writes notes can write it. Each earlier
+    digest covered a part, and the next review changed another: a title, a column of
+    `notes`, then a trigger that dropped each new row after the check. So this one names
+    no table. It takes every definition in the file and every row of every table, also of
+    the tables in which SQLite keeps the words of the text index.
     """
     import hashlib
 
     digest = hashlib.sha256()
-    source_paths = set()
 
     def feed(values: Any) -> None:
         for value in values:
@@ -414,37 +393,24 @@ def _inspect_index(conn: sqlite3.Connection) -> _IndexInspection | None:
         digest.update(b"\x1e")
 
     try:
-        columns = [row[1] for row in conn.execute("PRAGMA table_info(notes)")]
-        if not columns:
-            return None
-        feed(("notes", *columns))
-        path_index = columns.index("path")
-        quoted = ["\"" + name.replace("\"", "\"\"") + "\"" for name in columns]
-        for row in conn.execute("SELECT " + ", ".join(quoted) + " FROM notes ORDER BY path"):
-            feed(row)
-            if isinstance(row[path_index], str):
-                source_paths.add(row[path_index])
-        feed(("notes_fts", "path", "title", "body", "tags", "description"))
-        for row in conn.execute(
-            "SELECT path, title, body, tags, description FROM notes_fts ORDER BY path"
-        ):
-            feed(row)
-            if isinstance(row[0], str):
-                source_paths.add(row[0])
-        feed(("links", "source", "destination", "raw_destination"))
-        for row in conn.execute(
-            "SELECT source, destination, raw_destination FROM links "
-            "ORDER BY source, destination, IFNULL(raw_destination, '')"
-        ):
-            feed(row)
-    except (sqlite3.Error, ValueError, TypeError, IndexError):
+        if conn.in_transaction:
+            # A savepoint makes the text index write the words it still holds in memory.
+            conn.execute("SAVEPOINT digest")
+            conn.execute("RELEASE digest")
+        objects = conn.execute("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").fetchall()
+        for kind, name, table, sql in objects:
+            feed((kind, name, table, sql))
+            # A view and a virtual table hold no rows of their own.
+            if kind == "table" and not str(sql).upper().startswith("CREATE VIRTUAL"):
+                for row in conn.execute(f"SELECT * FROM {_quoted(name)}"):
+                    feed(row)
+    except (sqlite3.Error, ValueError, TypeError):
         return None
-    return _IndexInspection(digest.hexdigest(), frozenset(source_paths))
+    return digest.hexdigest()
 
 
-def index_digest(conn: sqlite3.Connection) -> str | None:
-    inspection = _inspect_index(conn)
-    return inspection.digest if inspection is not None else None
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
 
 
 def load_manifest(vault: Path) -> dict[str, Any] | None:
@@ -531,14 +497,15 @@ def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> 
     try:
         conn = connect_database(db_path, timeout=2.0)
         try:
-            inspection = _inspect_index(conn)
+            digest = index_digest(conn)
+            covered = digest == expected_index and _indexed_paths(conn) == disk.keys()
         finally:
             conn.close()
     except sqlite3.Error:
-        inspection = None
-    if inspection is None or inspection.digest != expected_index:
+        digest = None
+    if digest is None or digest != expected_index:
         return True, "index_tampered"
-    if not inspection.source_paths <= disk.keys():
+    if not covered:
         return True, "index_source_coverage"
     return False, "fresh"
 
@@ -911,7 +878,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str], Any]):
         return (rel, e)
 
 
-def _indexed_paths(cur: sqlite3.Cursor) -> set[str]:
+def _indexed_paths(cur: sqlite3.Cursor | sqlite3.Connection) -> set[str]:
     """Every path the index knows about, from both tables.
 
     The reconcile needs the *set*, and the union of `notes` and `notes_fts`: reconciling
@@ -1041,7 +1008,15 @@ def _upsert_files(
     lookup: dict[str, str],
     policy: Any,
 ) -> tuple[dict[str, Any], dict[str, tuple[int, int, str]]]:
-    read = [_process_file((path, vault, lookup, policy)) for path in targets]
+    work = [(path, vault, lookup, policy) for path in targets]
+    if len(work) < 32:
+        read = [_process_file(item) for item in work]
+    else:
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as executor:
+            read = list(executor.map(_process_file, work))
+    for rel, payload in read:
+        if isinstance(payload, Exception):
+            print(f"Error processing {rel}: {payload}", file=sys.stderr)
     failed = [rel for rel, payload in read if isinstance(payload, Exception)]
     written = {rel: payload for rel, payload in read if not isinstance(payload, Exception)}
     _delete_notes(cur, written)
@@ -1105,128 +1080,40 @@ def _write_index(
     md_files: list[Path],
     lookup: dict[str, str],
 ) -> tuple[dict[str, Any], dict[str, tuple[int, int, str]]]:
+    """Every note into empty tables, in one transaction. Nothing of the old index is kept.
+
+    A row, a trigger or a table that is only carried over is one that nobody checked. A
+    reader sees the old index until the commit, and a failure leaves it as it was.
+    """
     from knowledgeos.remembering import RememberingPolicy
 
     cur = conn.cursor()
-    cur.executescript(_SCHEMA_SQL)
-    cur.execute(_FTS_SQL)
-    # executescript commits implicitly. Own all state-derived reconciliation and
-    # the final digest only after that schema setup has finished.
-    conn.execute("BEGIN IMMEDIATE")
-
-    link_cols = [r[1] for r in cur.execute("PRAGMA table_info(links)")]
-    added_raw_destination = "raw_destination" not in link_cols
-    if added_raw_destination:
-        cur.execute("ALTER TABLE links ADD COLUMN raw_destination TEXT")
-        # Rows written before this column existed have no raw destination, so their
-        # stored `destination` cannot be re-normalised when the note is cached — and
-        # `normalize_link(None, …)` raised on the first such row, crashing the upgrade.
-        # Without the source text there is nothing to recover, so reprocess every note
-        # once; the new rows carry `raw_destination` and are re-normalisable from then on.
-        cur.execute("UPDATE notes SET file_hash = NULL")
-    note_cols = [r[1] for r in cur.execute("PRAGMA table_info(notes)")]
-    for col in _ADDED_NOTE_COLUMNS:
-        if col not in note_cols:
-            cur.execute(f"ALTER TABLE notes ADD COLUMN {col} TEXT")
-
+    cur.execute("BEGIN IMMEDIATE")
     try:
-        empty_v03 = cur.execute(
-            "SELECT COUNT(*) FROM notes WHERE IFNULL(entity_id,'')='' AND IFNULL(outcome_status,'')=''"
-        ).fetchone()[0]
-        total = cur.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
-        if total and empty_v03 == total:
-            cur.execute("UPDATE notes SET file_hash = NULL")
+        before = _indexed_paths(cur)
     except sqlite3.Error:
-        pass
-
-    current_paths = {p.relative_to(vault).as_posix() for p in md_files}
-    # Reconcile the *union* of the two tables. Removing only the paths `notes` knows
-    # about left a `notes_fts` row behind after `DELETE FROM notes`, and the note was then
-    # invisible to every list that reads `notes` while `search` still found it — two
-    # contradictory answers about the same note. Both tables are cleared for anything
-    # that is no longer on disk.
-    gone = _indexed_paths(cur) - current_paths
-    _delete_notes(cur, gone)
-
-    # Every note is re-extracted on every rebuild. There is no "unchanged" shortcut to
-    # take, which is the point: a row that claims to be unchanged is a row nobody checked.
-    note_count = link_count = fts_updates = 0
-    failed: list[str] = []
-    signatures = {}
-    policy = RememberingPolicy(vault)
-    worker_args = [(p, vault, lookup, policy) for p in md_files]
-    workers = min(8, max(1, (os.cpu_count() or 2)))
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        results = list(executor.map(_process_file, worker_args))
-
-    fts_rowids_initialized = False
-    fts_rowids: dict[Any, list[int]] | None = None
-    for rel, payload in results:
-        if isinstance(payload, Exception):
-            print(f"Error processing {rel}: {payload}", file=sys.stderr)
-            failed.append(rel)
-            continue
-        note_data, resolved_links, fts_row, signature = payload
-        cur.execute("DELETE FROM links WHERE source = ?", (rel,))
-        cur.execute(_INSERT_NOTE_SQL, note_data)
-        if not fts_rowids_initialized:
-            fts_rowids_initialized = True
-            has_triggers = cur.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'trigger' "
-                "UNION ALL SELECT 1 FROM sqlite_temp_master WHERE type = 'trigger' LIMIT 1"
-            ).fetchone()
-            if not has_triggers:
-                fts_rowids = {}
-                for rowid, path in cur.execute("SELECT rowid, path FROM notes_fts"):
-                    fts_rowids.setdefault(path, []).append(rowid)
-                if conn.in_transaction:
-                    temp_shadow = cur.execute(
-                        "SELECT 1 FROM temp.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE LIMIT 1", ("links",)
-                    ).fetchone()
-                    main_link = cur.execute(
-                        "SELECT type, rootpage FROM main.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE", ("links",)
-                    ).fetchone()
-                    occupied_name = cur.execute(
-                        "SELECT 1 FROM main.sqlite_master "
-                        "WHERE name = ? COLLATE NOCASE LIMIT 1",
-                        ("kos_links_source_lookup_v1",)
-                    ).fetchone()
-                    if (not temp_shadow and main_link is not None
-                            and main_link[0] == "table" and main_link[1] > 0
-                            and not occupied_name):
-                        cur.execute(
-                            "CREATE INDEX main.kos_links_source_lookup_v1 "
-                            "ON links(source) WHERE source IS NOT NULL"
-                        )
-        if fts_rowids is None:
-            cur.execute("DELETE FROM notes_fts WHERE path = ?", (rel,))
-        else:
-            cur.executemany(
-                "DELETE FROM notes_fts WHERE rowid = ?",
-                ((rowid,) for rowid in fts_rowids.get(rel, ())),
-            )
-        cur.execute(_INSERT_FTS_SQL, fts_row)
-        fts_updates += 1
-        note_count += 1
-        signatures[rel] = signature
-        link_count += _insert_links(cur, rel, resolved_links)
-
-    for key, value in (
-        ("last_rebuild_note_count", note_count),
-        ("last_rebuild_link_count", link_count),
-        ("last_fts_updates", fts_updates),
-        ("last_rebuild_removed", len(gone)),
-    ):
-        cur.execute("INSERT OR REPLACE INTO metadata(key, value) VALUES (?, ?)", (key, str(value)))
-    index_digest_value = index_digest(conn) or ""
+        before = set()
+    _drop_everything(cur)
+    for statement in _SCHEMA:
+        cur.execute(statement)
+    counts, signatures = _upsert_files(cur, vault, md_files, lookup, RememberingPolicy(vault))
+    counts["removed"] = len(before - {path.relative_to(vault).as_posix() for path in md_files})
+    counts["index_digest"] = index_digest(conn) or ""
     conn.commit()
-    return {
-        "notes": note_count,
-        "links": link_count,
-        "fts_updates": fts_updates,
-        "removed": len(gone),
-        "failed": failed,
-        "index_digest": index_digest_value,
-    }, signatures
+    return counts, signatures
+
+
+def _drop_everything(cur: sqlite3.Cursor) -> None:
+    """Take out all that the file defines. Triggers and views go first, since they name tables.
+
+    A virtual table takes the tables along in which it keeps its rows, so the list is read
+    again after each one. SQLite's own tables cannot be dropped.
+    """
+    for kinds in ("'trigger', 'view'", "'table'"):
+        while True:
+            found = cur.execute(
+                f"SELECT type, name FROM sqlite_master WHERE type IN ({kinds}) AND name NOT LIKE 'sqlite~_%' ESCAPE '~' "
+                "ORDER BY sql LIKE 'CREATE VIRTUAL%' DESC, name LIMIT 1").fetchone()
+            if found is None:
+                break
+            cur.execute(f"DROP {found[0]} {_quoted(found[1])}")

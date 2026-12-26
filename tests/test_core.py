@@ -2615,12 +2615,12 @@ class GateBoundaryTests(TempVaultCase):
         self.assertNotIn("KNOWLEDGEOS_GATE_KEY", blob)
         self.assertNotIn("KNOWLEDGEOS_STATE_DIR", blob)
 
-    def test_stale_vault_path_in_mcp_config_falls_back_to_the_working_directory(self):
-        """The generated config records an absolute path; a moved vault must still work."""
+    def test_a_recorded_vault_path_is_never_replaced_by_the_working_directory(self):
+        """A moved vault is found by its ID (`tests/test_host_vault_move.py`), never by the folder."""
         from knowledgeos.vault_resolve import resolve_vault
 
         stale = self.root / "old-location" / "vault"
-        self.assertEqual(resolve_vault(stale, cwd=self.vault), self.vault.resolve())
+        self.assertEqual(resolve_vault(stale, cwd=self.vault), stale.resolve())
 
     def test_doctor_names_where_the_signing_key_came_from(self):
         """"signed: true" hid which key was in use; an env override is a weaker one."""

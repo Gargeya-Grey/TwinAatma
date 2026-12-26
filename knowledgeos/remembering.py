@@ -28,7 +28,7 @@ from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
 from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes
-from knowledgeos.words import UNSPACED
+from knowledgeos.words import BY_LETTER, SENTENCE_END
 
 POLICY = "twinaatma-remembering-policy-v1"
 UNAVAILABLE = "Remembering policy state is unavailable; no memory was released or saved."
@@ -700,15 +700,15 @@ def _words(text):
 
 # How a sentence is cut into fingerprints: the text between two units, the fewest units
 # that identify a sentence, and the size of a window. A sentence in a script without
-# spaces is one long word, and any change around it gives another word. It is also cut
-# by letters, two for each word.
+# spaces is one long word, and so is a Korean compound. Any change around it gives another
+# word. It is also cut by letters, two for each word.
 _PRINTS = {"words": (" ", 2, 8), "characters": ("", 4, 16)}
 
 
 def _units(text):
     words = _words(text)
     joined = "".join(words)
-    return {"words": words, "characters": joined if UNSPACED.search(joined) else ""}
+    return {"words": words, "characters": joined if BY_LETTER.search(joined) else ""}
 
 
 def _window_digests(units, kind, width):
@@ -733,7 +733,7 @@ def _fingerprints(text):
         if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
             continue
         line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
-        for sentence in re.split(r"[.!?](?:\s|$)|[。！？]", line):
+        for sentence in SENTENCE_END.split(line):
             found.update(_sentence_prints(sentence))
     if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
@@ -1118,7 +1118,7 @@ class RememberingPolicy:
     def current_connection(self):
         """A disposable relational view of permitted current sources, never cache claims."""
         import sqlite3
-        from knowledgeos.indexer import iter_notes, _process_file, _SCHEMA_SQL, _INSERT_NOTE_SQL
+        from knowledgeos.indexer import iter_notes, _process_file, _SCHEMA, _INSERT_NOTE_SQL
         from knowledgeos.links import build_note_lookup
 
         files = [path for path in iter_notes(self.vault) if self.read(path, historical=False) is not None]
@@ -1127,7 +1127,8 @@ class RememberingPolicy:
         conn = sqlite3.connect(":memory:")
         conn.row_factory = sqlite3.Row
         try:
-            conn.executescript(_SCHEMA_SQL)
+            for statement in _SCHEMA:
+                conn.execute(statement)
             for path in files:
                 relative, parsed = _process_file((path, self.vault, lookup, self))
                 if isinstance(parsed, Exception):
