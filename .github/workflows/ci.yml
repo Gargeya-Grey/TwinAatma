@@ -82,7 +82,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # The newest Ubuntu image has no Python 3.9, and 3.9 is the one a stock Mac has.
+        os: [ubuntu-24.04, windows-latest]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
         include:
           - { os: macos-latest, python: "3.13" }
