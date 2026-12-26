@@ -76,9 +76,10 @@ Help with general reasoning. Say memory is temporarily unreachable. Do **not** h
 This section is for agents that change TwinAatma's own code in this repository.
 `twinaatma init` leaves it out of a person's vault.
 
-Read `docs/product-direction.md` for what is built next, and
-`outputs/handoffs/CURRENT.md` for the latest handoff. Recheck the checkout before you
-rely on saved state.
+Read `docs/product-direction.md` for what is built next. Raise the version in
+`pyproject.toml` and in `FALLBACK_VERSION` (`knowledgeos/__init__.py`) with every change
+that a person should get: `uv tool upgrade twinaatma` does nothing while the number is the
+same, and people install from `main`.
 
 Read `docs/threat-model.md` before you review or harden this code. A finding outside its
 release bar is recorded in the feature notes, not patched. When the same kind of fault
@@ -96,9 +97,12 @@ the check first, so that it fails on the fault, then the code.
 | The toolkit reads every file it writes, and so does a full YAML parser; a saved fact is read back under any title | `tests/test_privacy_metadata_comments.py`, class `WhatTheToolkitWrites` (random titles, read back with both) |
 | A text that holds a marked metadata block, at its start or further down, is not saved as an ordinary note | `tests/test_privacy_metadata_comments.py`, class `ANoteAboutPrivacy` |
 | Import does not enter a link while it walks, and names what it skips or withholds | `tests/test_import_memory.py` |
-| A document names only tools that exist | `tests/test_docs.py` |
 | No text for the assistant says that an answer in chat decides a profile change | `tests/test_first_contact.py`, class `AWaitingProfileChange`: every starter file, hook, tool description and chat start is read |
 | A fact is found again in the script it was written in, by search, before a prompt and at the start of a chat | `tests/test_every_script.py`: 13 languages on each route |
+| An updated index equals an index that was built new | `tests/test_index_update.py`: random changes to a vault, then both are compared |
+| The fast privacy search finds what the plain patterns find | `tests/test_privacy_patterns.py` |
+| A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
+| A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |
 | A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |
 | A seeded defect of the mutation check names code that exists | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` |
 

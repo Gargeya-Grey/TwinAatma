@@ -248,7 +248,8 @@ def _cmd_ids(argv: list[str], root: Path) -> int:
 
 
 def _cmd_self(argv: list[str], root: Path) -> int:
-    if not argv:
+    asked = bool(argv) and argv[0] in {"-h", "--help", "help"}
+    if not argv or asked:
         print(
             "Usage:\n"
             "  twinaatma self summary [--path People/Self.md]\n"
@@ -258,9 +259,9 @@ def _cmd_self(argv: list[str], root: Path) -> int:
             "\n"
             "'approve' and 'review' are the only ways Self.md can change, and they refuse\n"
             "to run without an interactive terminal so an agent cannot complete the loop.",
-            file=sys.stderr,
+            file=sys.stdout if asked else sys.stderr,
         )
-        return 1
+        return 0 if asked else 1
 
     command = argv[0]
     if command == "summary":

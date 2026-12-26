@@ -13,7 +13,11 @@ from pathlib import Path
 import support  # noqa: F401  (adds the repo root to sys.path)
 from support import ROOT
 
-READMES = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md"]
+READMES = [ROOT / name for name in (
+    "README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "docs/try-it.md", "docs/reference.md",
+    "docs/guarantees.md")]
+# Folders that git ignores: a file there exists for one person only.
+ONE_PERSON_ONLY = ("outputs/", "work/")
 CLI_COMMANDS = {
     "init",
     "mcp",
@@ -25,6 +29,7 @@ CLI_COMMANDS = {
     "self",
     "memory",
     "breathe",
+    "hook",
     "version",
 }
 FORBIDDEN = [
@@ -37,19 +42,15 @@ FORBIDDEN = [
 
 
 def _doc_texts() -> list[tuple[Path, str]]:
-    out = []
-    for path in READMES:
-        if path.exists():
-            out.append((path, path.read_text(encoding="utf-8")))
-    return out
+    return [(path, path.read_text(encoding="utf-8")) for path in READMES]
 
 
 class DocsContractTests(unittest.TestCase):
     def test_every_test_named_in_the_guarantee_table_exists(self):
         """A guarantee table that cites a renamed test proves nothing.
 
-        The table is the README's whole claim to trustworthiness. It is a list of
-        names, and a name is free: renaming one test used to leave the README citing
+        The table is the project's whole claim to trustworthiness. It is a list of
+        names, and a name is free: renaming one test used to leave the table citing
         a test that no longer existed, with nothing failing.
         """
         defined = set()
@@ -59,19 +60,30 @@ class DocsContractTests(unittest.TestCase):
                 name
                 for name in re.findall(r"^\s*def (test_[A-Za-z0-9_]+)", source.read_text(encoding="utf-8"), re.M)
             )
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        cited = set(re.findall(r"\b(test_[A-Za-z0-9_]+)\b", readme))
+        table = (ROOT / "docs" / "guarantees.md").read_text(encoding="utf-8")
+        cited = set(re.findall(r"\b(test_[A-Za-z0-9_]+)\b", table))
+        self.assertGreater(len(cited), 90, "the table of guarantees is gone")
         cited -= {source.stem for source in sources}  # file names, not test names
         missing = sorted(cited - defined)
         self.assertEqual(
             missing,
             [],
-            "README cites tests that do not exist: " + ", ".join(missing),
+            "docs/guarantees.md cites tests that do not exist: " + ", ".join(missing),
         )
+
+    def test_every_file_a_document_points_to_is_there_for_everybody(self):
+        """AGENTS.md sent each new agent to a note that only the owner's disk holds."""
+        for path, text in _doc_texts() + [(ROOT / "CLAUDE.md", (ROOT / "CLAUDE.md").read_text(encoding="utf-8"))]:
+            links = [path.parent / link for link in re.findall(r"\]\((?!https?:|#|mailto:)([^)#\s]+)", text)]
+            links += [ROOT / name for name in re.findall(r"`((?:docs|tests|outputs|work|\.agents|\.github)/[\w./-]+)`", text)]
+            for target in links:
+                name = target.resolve().relative_to(ROOT.resolve()).as_posix()
+                self.assertTrue(target.exists() and not name.startswith(ONE_PERSON_ONLY),
+                                f"{path.name} points to {name}, which not everybody has")
 
     def test_no_documented_command_is_missing(self):
         for path, text in _doc_texts():
-            for token in re.findall(r"(?:twinaatma|python -m knowledgeos)\s+([a-z][a-z0-9-]*)", text):
+            for token in re.findall(r"(?:twinaatma|python -m knowledgeos)[ \t]+([a-z][a-z0-9-]*)", text):
                 if token in {"pip", "install", "m", "and"}:
                     continue
                 self.assertIn(
@@ -138,13 +150,12 @@ class DocsContractTests(unittest.TestCase):
 
     def test_identity_approval_is_documented_as_terminal_only(self):
         """The docs may not advertise a way for the agent to apply a Self change."""
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("twinaatma self approve", readme)
-        self.assertNotIn(
-            "twinaatma memory memory_accept_self_update",
-            readme,
-            "README still shows the tool as a way to apply a Self change",
-        )
+        texts = {path.name: text for path, text in _doc_texts()}
+        self.assertIn("twinaatma self review", texts["README.md"])
+        self.assertIn("twinaatma self approve", texts["reference.md"])
+        for name, text in texts.items():
+            self.assertNotIn("twinaatma memory memory_accept_self_update", text,
+                             f"{name} shows the tool as a way to apply a Self change")
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("always refuses", agents)
 

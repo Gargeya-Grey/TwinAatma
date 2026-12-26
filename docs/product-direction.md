@@ -110,16 +110,16 @@ after 0.5.
 ### State after the 0.5 work
 
 The column "13 Nov" above is the state before the work. This is the state after it.
-The work was merged into `main` on 13 November (`1ca581f`). Each line says how it was
-checked.
+The work was merged into `main` on 13 November (`1ca581f`), and the first day on any
+machine was finished on 25 December (version 0.5.0). Each line says how it was checked.
 
 | # | State | How it was checked |
 |---|---|---|
 | 0 | 0 | No outside tester yet. This row needs the owner. |
-| 1 | Not passed. Claude Code works in the builder's test chats; Codex was not rechecked. | See "What real Claude Code chats showed" below. The chats ran under the builder's account with the builder's own global rules loaded, so they are not acceptance evidence. |
+| 1 | Works in Claude Code and in Codex, and from one to the other | 25 December, on a Mac, installed with uv in an empty home: a fact told to one assistant came back in a new chat of the other, in another folder. Facts told in English, Japanese, Hindi and German were asked for in the same language. The builder's own login was used, so a tester's chat still counts for more. |
 | 2 | Pass in the source journey | `first_day.py`: after one import the next startup context holds the imported preference and one profile draft waits. No model call. |
 | 3 | The suite's plain-question cases pass | `tests/test_first_contact.py`. The older 7-case count was not run again. Known miss: a question that shares no word and no concept cluster with the note. |
-| 4 | Built, not run for real | The command lines for Claude Code and Codex are built and tested with a recorder in place of the host. A real registration is the person's own step. |
+| 4 | Pass | 25 December: the real `claude` and `codex` commands registered the vault in an empty home, a second time after the vault was moved, and `--remove` took it out again. |
 | 5 | Pass | `tests/test_first_contact.py` and `first_day.py`. |
 | 6 | Full suite green on the commit that holds the sixth-review repairs and the reminder repair | 1274 tests, 33 skipped, run alone on Windows with Python 3.13 (1273 at `19129c2`, 1269 at `ab3651b`, 1249 at `a0171e0`). `tests/score.py` reported 100.0 across 71 scenarios on the same code, and `first_day.py` 37 of 37. Commit `fd1bac1` between the two was red on 15 tests: its reader refused the JSON record of an outcome. It was committed after focused tests only; the next commit repaired it. On Python 3.11 only five changed test files were run here; CI runs the whole suite on 3.11 and on Linux. The mutation check was first run on 13 November, after that suite: 8 of its 51 seeded defects named code that this branch and the October work had rewritten, so they were not applied. They are written again for the present code, every seeded defect is caught, and `tests/test_mutation_targets.py` now fails in the ordinary suite when a seeded defect loses its place. |
 
@@ -359,6 +359,8 @@ rule. `tests/test_core.py` alone holds 201 tests.
 
 ## The path to a release, planned backwards
 
+*As it stood on 13 November. What changed since is in "Decisions of 25 December 2026".*
+
 Written on 13 November 2026, after six reviews. The owner asked for the goal first and
 the path back from it. Review findings are not the goal.
 
@@ -475,6 +477,24 @@ most Obsidian folders, had made the whole setup fail.
 realistic export 5 of 9 drafted lines were plain facts. The limit: "Meetings: never before
 ten" is saved as a note and not drafted as a rule.
 
+**10. uv is the way in.** `uv tool install` with the address of the zip needs no git and no
+Python, and uv itself is one line. The `pip3` of a stock Mac carries a build tool of 2021: it
+installed an empty package with the name `UNKNOWN` and reported success. `setup.py` now stops
+there and names the line that works. `pipx` works too.
+
+**11. Every change that a person should get raises the version.** `uv tool upgrade` does nothing
+while the number is the same. There is no release branch: `main` is what people install.
+
+**12. The README is for a stranger.** It holds the first day, how to update and how to undo. The
+details moved to [the reference](reference.md), and the list of promises with their tests to
+[the guarantees](guarantees.md).
+
+**13. A fact stays in the language it was told in.** Both hosts wrote a Hindi and a Japanese fact
+down in English, and Codex translated the question before it searched. Notes are found by their
+words, so the two could miss each other. The tools now ask for the person's own language in what
+is saved and in what is looked for. After the change, all captures (3 of 3) and all searches (3
+of 3) kept the language; with the old text for searches, 2 of 3 were translated. A small sample.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)
@@ -493,7 +513,7 @@ ten" is saved as a note and not drafted as a rule.
 
 7. Write memory out as `CLAUDE.md` and `AGENTS.md`.
 8. Quarantine for memories from untrusted sources; expiry and conflict review.
-9. One-line install from the package index.
+9. A shorter install line, from the package index.
 
 **Later, only on demand**: Open Knowledge Format export, a Claude Code plugin,
 optional semantic recall.

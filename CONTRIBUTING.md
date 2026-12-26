@@ -27,7 +27,7 @@ builds its own vault in a temp dir) but the repository itself is a live vault, a
 
 ## Testing contract
 
-Every guarantee in `README.md` must be backed by a test named after it. Three rules,
+Every guarantee in `docs/guarantees.md` must be backed by a test named after it. Three rules,
 learned the expensive way:
 
 - A test that writes a vault builds it in a temp directory. Never `MemoryAPI(ROOT)`.
@@ -56,6 +56,13 @@ All Self mutations go through `knowledgeos/gate.py`. Do not add a second writer.
 - Never trust a frontmatter field for provenance; frontmatter is display, the ledger is truth.
 - `gate.accept()` (the MCP path) always refuses. Do not add a bypass, and do not add a
   "confirmation code": a code returned in a tool result is read by the model.
+
+## Releases
+
+People install from `main`, and `uv tool upgrade` looks only at the version number. So every
+change to the package that they should get raises the version, in `pyproject.toml` and in
+`FALLBACK_VERSION` in `knowledgeos/__init__.py`. An index belongs to one version, so a new
+version builds it once again.
 
 ## Pull requests
 

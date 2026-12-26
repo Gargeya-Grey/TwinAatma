@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "twinaatma"
-version = "0.4.0"
+version = "0.5.0"
 description = "Portable cognitive memory with a Self-model any AI agent can load (technical package: knowledgeos)."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -24,7 +24,7 @@ dependencies = []
 twinaatma = "knowledgeos.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/"
+Homepage = "https://github.com/Gargeya-Grey/TwinAatma"
 
 [tool.setuptools]
 packages = ["knowledgeos"]

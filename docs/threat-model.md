@@ -38,7 +38,8 @@ the door.
 The approval record and the key live in the state folder, outside the vault. A backup
 or a move must take that folder whole. Without it the toolkit trusts no earlier draft:
 it reports each draft it cannot check, and a rule the person rejected can be drafted
-again. Nothing reaches the profile without a new decision in a terminal.
+again. A vault in which something was forgotten then releases no memory at all, because
+the list of what to leave out is gone. Nothing reaches the profile without a new decision in a terminal.
 
 ## What the product does not defend against
 
