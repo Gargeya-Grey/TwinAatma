@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from knowledgeos.database import connect_database
-from knowledgeos.words import other_words, pieces, spaced
+from knowledgeos.words import composed, other_words, pieces, spaced
 
 _QUESTION_STARTS = {"what", "which", "who", "where", "when", "why", "how", "help", "remind", "please", "can", "could", "would"}
 _QUESTION_STOP_WORDS = {
@@ -241,7 +241,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
         RememberingPolicy(db_path.parent).require_text(query)
     except PolicyError as error:
         return refusal(error)
-    query = (query or "").strip()
+    query = composed(query or "").strip()
     if not query:
         return {"error": "query required"}
     if not db_path.exists():

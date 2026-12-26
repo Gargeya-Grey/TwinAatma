@@ -6,6 +6,8 @@ import re
 import urllib.parse
 from pathlib import Path
 
+from knowledgeos.words import composed
+
 WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(((?:[^()]+|\([^()]*\))+)\)")
 
@@ -52,14 +54,19 @@ def extract_raw_links(text: str) -> list[str]:
     return links
 
 
+def name_key(name: str) -> str:
+    """Equal for two spellings of one name: in another case, or with its letters in parts."""
+    return composed(name).lower()
+
+
 def build_note_lookup(md_files: list[Path], vault_dir: Path) -> dict[str, str]:
     lookup = NoteLookup()
     for path in sorted(md_files):
         rel = path.relative_to(vault_dir).as_posix()
-        lookup[rel.lower()] = rel
-        lookup[rel[:-3].lower()] = rel
-        for name in (path.stem.lower(), path.name.lower()):
-            lookup.basenames.setdefault(name, []).append(rel)
+        lookup[name_key(rel)] = rel
+        lookup[name_key(rel[:-3])] = rel
+        for name in (path.stem, path.name):
+            lookup.basenames.setdefault(name_key(name), []).append(rel)
     return lookup
 
 
@@ -70,12 +77,12 @@ def link_candidates(raw: str, source_rel: str, lookup: dict[str, str]) -> list[s
     target = target.replace("\\", "/")
     markdown = getattr(raw, "markdown", False)
     if not markdown and "/" not in target and isinstance(lookup, NoteLookup):
-        return sorted(lookup.basenames.get(target.lower(), []))
+        return sorted(lookup.basenames.get(name_key(target), []))
     root_target = target.lstrip("/")
     relative = posixpath.join(posixpath.dirname(source_rel), target)
     candidates = [relative, root_target] if markdown and not target.startswith("/") else [root_target]
     for candidate in candidates:
-        norm = posixpath.normpath(candidate).lower()
+        norm = name_key(posixpath.normpath(candidate))
         hit = lookup.get(norm) or lookup.get(norm + ".md")
         if hit:
             return [hit]

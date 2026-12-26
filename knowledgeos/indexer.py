@@ -27,7 +27,7 @@ from knowledgeos.data_ops import personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
-from knowledgeos.words import spaced
+from knowledgeos.words import composed, spaced
 
 DB_NAME = "knowledge_index.db"
 MANIFEST_REL = ".knowledgeos/index-manifest.json"
@@ -871,13 +871,23 @@ def _title_from_note(path: Path, text: str, fm: dict) -> str:
             continue
         if not in_fence and line.startswith("# "):
             return line[2:].strip()
-    return path.stem
+    return composed(path.stem)
 
 
 def _as_text(value: Any) -> str:
     if isinstance(value, list):
         return ", ".join(str(x) for x in value)
     return "" if value is None else str(value)
+
+
+def searchable_text(title: str, body: str, fm: dict) -> tuple[str, str, str, str]:
+    """All that the text index holds of a note.
+
+    A found note is judged again by this same text (`MemoryAPI._refresh_rows`). When that
+    was the text of the file, a note whose title is only its file name was found by the
+    index and then dropped.
+    """
+    return title, body, _as_text(fm.get("tags") or ""), _as_text(fm.get("description") or "")
 
 
 def _process_file(args: tuple[Path, Path, dict[str, str]]):
@@ -900,7 +910,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
             raise PolicyError(EXCLUDED)
         if not isinstance(observed, _AdmittedSource):
             raise OSError("source unavailable or changed while reading")
-        text = observed.text
+        text = composed(observed.text)
         file_hash = observed.signature.sha256
 
         fm = parse_frontmatter(text)
@@ -948,8 +958,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str]]):
         ]
         # Index the whole body. Truncating at 1 MB made the tail of a long note silently
         # unsearchable while `get_note` happily returned it.
-        fts_row = (rel, *map(spaced, (title, body_only, _as_text(fm.get("tags") or ""),
-                                      _as_text(fm.get("description") or ""))))
+        fts_row = (rel, *map(spaced, searchable_text(title, body_only, fm)))
         return (rel, (note_data, resolved_links, fts_row, observed.signature))
     except Exception as e:
         try:

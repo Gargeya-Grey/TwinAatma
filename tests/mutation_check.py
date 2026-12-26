@@ -409,8 +409,8 @@ MUTATIONS = [
         # `---` tag is still served.
         "reads.an_undecidable_query_does_not_resurrect_a_row",
         "knowledgeos/memory.py",
-        """                        supported = matcher.verdict(text) is True""",
-        """                        supported = matcher.verdict(text) is not False""",
+        """                            searchable_text(derived_title, body, frontmatter))) is True""",
+        """                            searchable_text(derived_title, body, frontmatter))) is not False""",
     ),
 
     # --- round fourteen -----------------------------------------------------

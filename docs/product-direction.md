@@ -427,6 +427,11 @@ manifest, and another version builds the index again. An open chat keeps the ser
 the old version, so after an update the two build in turn until the assistant is
 started again: correct answers, but slow.
 
+**6. One letter has one form inside the toolkit.** A Mac app writes a file name with its
+letters in parts: `회` is two signs there and one sign from a keyboard, so a question never
+met the name. Every text, name and question is put into the one-sign form before it is
+compared, and a quote is given in that form. The file and its path stay as they are.
+
 ## Speed at 10,000 notes is deferred, on purpose
 
 Every request reads and hashes every note and recomputes a digest of the whole index.

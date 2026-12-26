@@ -23,7 +23,7 @@ from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.self_model import SECTION_ALIASES, load_self
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
                                      metadata_text, policy_boundary)
-from knowledgeos.words import spaced, unspaced
+from knowledgeos.words import composed, spaced, unspaced
 
 SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
 PROPOSAL_MODES = {"replace", "append"}
@@ -334,12 +334,12 @@ class MemoryAPI:
         way it was matched, and the row is dropped only when nothing in the note still
         supports it.
         """
-        from knowledgeos.parser import split_frontmatter
+        from knowledgeos.indexer import searchable_text
         from knowledgeos.search import is_undecided_draft
 
-        needle = (query or "").strip().lower()
         out: list[dict[str, Any]] = []
         matcher = _FtsMatcher(query, context=context)
+        needle = matcher.raw.lower()
         metadata_buckets = ("title", "tags", "project", "description")
         try:
             policy = RememberingPolicy(self.vault)
@@ -356,6 +356,7 @@ class MemoryAPI:
                 except (OSError, ValueError):
                     # Deleted, or made unreadable. Serving its text would be a lie.
                     continue
+                text = composed(text)
                 frontmatter, body = split_frontmatter(text)
                 updated = dict(row)
                 _refresh_display_fields(updated, frontmatter, path, text)
@@ -369,8 +370,9 @@ class MemoryAPI:
                     #     instead is a strictly stronger question and lost real hits —
                     #     `Depl` no longer found `Deploy`, `alph` no longer found the
                     #     `alpha` tag: 24 of 526 matching pairs on a realistic vault.
-                    #   * the body still matches, decided by the index's own tokenizer
-                    #     (porter/unicode61), so `reviews` still finds `reviewed`.
+                    #   * what the index holds of the note still matches, decided by the
+                    #     index's own tokenizer (porter/unicode61), so `reviews` still
+                    #     finds `reviewed`.
                     #
                     # Fields come from the frontmatter, never from the row: a `ranked`
                     # row is a blend of several buckets and carries no `tags` key at all,
@@ -396,7 +398,8 @@ class MemoryAPI:
                         # `!!!` tokenise to nothing). That is *not* support: counting it
                         # as a match meant removing a `---` tag still returned the note
                         # under `tags`, on the strength of a query that matched nothing.
-                        supported = matcher.verdict(text) is True
+                        supported = matcher.verdict("\n".join(
+                            searchable_text(derived_title, body, frontmatter))) is True
                     if not supported:
                         continue
 
@@ -565,7 +568,8 @@ class MemoryAPI:
         Resolution uses the same lookup the indexer builds, so a note that resolves here
         resolves identically there.
         """
-        from knowledgeos.links import build_note_lookup, extract_raw_links, link_candidates, normalize_link
+        from knowledgeos.links import (build_note_lookup, extract_raw_links, link_candidates, name_key,
+                                       normalize_link)
         from knowledgeos.indexer import iter_notes
 
         policy = RememberingPolicy(self.vault)
@@ -574,6 +578,9 @@ class MemoryAPI:
         files = [p for p in iter_notes(self.vault) if policy.read(p, historical=False) is not None]
         lookup = build_note_lookup(files, self.vault)
         by_rel: dict[str, Path] = {p.relative_to(self.vault).as_posix(): p for p in files}
+        if rel not in by_rel:
+            # The caller typed the name in another spelling that this disk accepts.
+            rel = lookup.get(name_key(rel), rel)
         warnings_by_source: dict[str, list[dict[str, Any]]] = {}
 
         def outgoing(source: str) -> set[str]:
@@ -626,12 +633,13 @@ class MemoryAPI:
             if path is None:
                 continue
             try:
-                front, _body = split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+                text = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
-                front = {}
+                text = ""
+            front, _body = split_frontmatter(text)
             out.append(
                 {
-                    "title": str(front.get("title") or path.stem),
+                    "title": _derived_title(path, text, front),
                     "path": target,
                     "type": str(front.get("type") or ""),
                     "status": str(front.get("status") or ""),
@@ -648,7 +656,7 @@ class MemoryAPI:
         text = policy.read(path, historical=not bool(task_hint))
         if text is None:
             raise PolicyError(EXCLUDED)
-        fm, body = split_frontmatter(text)
+        fm, body = split_frontmatter(composed(text))
         body_length = len(body)
         body_start = 0
         try:
@@ -1549,9 +1557,9 @@ class _FtsMatcher:
     def __init__(self, query: str, *, context: bool = False) -> None:
         from knowledgeos.search import _context_query, _fts_query, _has_symbol
 
-        self.query = _context_query(query or "") if context else _fts_query(query or "")
+        self.raw = composed(query or "").strip()
+        self.query = _context_query(self.raw) if context else _fts_query(self.raw)
         self.conn: sqlite3.Connection | None = None
-        self.raw = (query or "").strip()
         # `blended_search` looks for such a query as it was written when no word matches.
         self.as_written = _has_symbol(self.raw)
         if not self.raw or self.query == '""':

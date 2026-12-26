@@ -8,6 +8,11 @@ neither a question nor a copy repeats that word exactly.
 text in this form, so it holds each letter as a word of its own, and a phrase of letters
 finds any part of a sentence. Korean goes into the index the same way: it has spaces, but
 a particle or an ending is written onto the word. Text in other scripts is not changed.
+
+One letter can also be written in two ways: as one sign, or in parts. A keyboard gives one
+sign. A Mac app that names a file writes the parts, so "회" and "ガ" are two signs each there.
+`composed` gives the one sign. Every text, name and question goes through it before it is
+compared with another.
 """
 from __future__ import annotations
 
@@ -30,6 +35,10 @@ _RUNS = [*((re.compile(f"[{letters}]+"), width) for letters, width in
            ((_HAN, 2), (_KATAKANA, 3), (_SOUTHEAST_ASIAN, 4))),
          (re.compile(f"(?<![{_HANGUL}])[{_HANGUL}]{{1,2}}"), 2)]
 _HIRAGANA_RUN = re.compile(f"[{_HIRAGANA}]+")
+
+
+def composed(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
 
 
 def spaced(text: str) -> str:

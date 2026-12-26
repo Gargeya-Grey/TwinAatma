@@ -3,6 +3,9 @@
 Japanese, Chinese, Thai, Khmer and Burmese put no space between words, and Korean writes a
 particle onto the word. An index of words between spaces finds nothing there: a question
 never repeats a whole sentence.
+
+One letter can also be written in two ways. A keyboard gives it as one sign, and a Mac app
+that names a file writes it in parts: "회" and "ガ" become two signs each.
 """
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ import io
 import json
 import sqlite3
 import unittest
+from unicodedata import normalize
 
 from support import TempVaultCase
 
@@ -47,6 +51,10 @@ class ScriptCase(TempVaultCase):
         return self.write(f"Concepts/{name}.md", f"---\ntype: concept\ntitle: {name}\n---\n\n{body}\n") \
             .relative_to(self.vault).as_posix()
 
+    def page(self, name: str, text: str) -> str:
+        """A note of the usual Obsidian shape: only the name of the file says its title."""
+        return self.write(f"Concepts/{name}.md", f"{text}\n").relative_to(self.vault).as_posix()
+
     def hook(self, prompt: str) -> str:
         said = io.StringIO()
         event = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt})
@@ -56,20 +64,47 @@ class ScriptCase(TempVaultCase):
     def answer(self, query: str) -> list[str]:
         return [row["path"] for row in self.memory.search(query)["ranked"]]
 
+    def assert_every_route_finds(self, path: str, fact: str, question: str) -> None:
+        with self.subTest(question=question, route="search"):
+            found = self.memory.search(question)
+            self.assertIn(path, [row["path"] for row in found["ranked"] + found.get("possibly_related", [])])
+        with self.subTest(question=question, route="before a prompt"):
+            self.assertIn(fact, self.hook(question))
+        with self.subTest(question=question, route="start of a chat"):
+            started = self.memory.session_start(question)
+            self.assertIn(path, [row["path"] for row in started["context"]["relevant"]["ranked"]])
+
 
 class AQuestionInTheSameLanguage(ScriptCase):
     def test_every_route_finds_the_fact(self):
         paths = {language: self.save(fact) for language, (fact, _question) in FACTS.items()}
         for language, (fact, question) in FACTS.items():
-            with self.subTest(language=language, route="search"):
-                found = self.memory.search(question)
-                self.assertIn(paths[language], [row["path"] for row in
-                                                found["ranked"] + found.get("possibly_related", [])])
-            with self.subTest(language=language, route="before a prompt"):
-                self.assertIn(fact, self.hook(question))
-            with self.subTest(language=language, route="start of a chat"):
-                started = self.memory.session_start(question)
-                self.assertIn(paths[language], [row["path"] for row in started["context"]["relevant"]["ranked"]])
+            with self.subTest(language=language):
+                self.assert_every_route_finds(paths[language], fact, question)
+
+
+class ANoteWithoutATitle(ScriptCase):
+    def test_every_route_finds_it_by_its_file_name(self):
+        fact = "Run the previous release tag, then check the pods."
+        path = self.page("Kubernetes rollback", fact)
+        self.assert_every_route_finds(path, fact, "how do I do a kubernetes rollback")
+
+
+class EveryFieldOfTheIndex(ScriptCase):
+    def test_a_word_from_it_answers_together_with_a_word_of_the_text(self):
+        # The index finds the note, and the file is asked again. Both must hold the same.
+        text = "Run the previous release tag."
+        for number, (field, name, head) in enumerate((
+            ("the name of the file", "Kubernetes rollback", ""),
+            ("the heading", "page 1", "# Kubernetes rollback\n\n"),
+            ("the title", "page 2", "---\ntitle: Kubernetes rollback\n---\n\n"),
+            ("the tags", "page 3", "---\ntags: [kubernetes, rollback]\n---\n\n"),
+            ("the description", "page 4", "---\ndescription: Kubernetes rollback\n---\n\n"),
+        )):
+            with self.subTest(field=field):
+                path = self.page(name, f"{head}{text} Step {number}.")
+                self.assertEqual(self.answer(f"kubernetes release step {number}"), [path])
+                self.assertEqual(self.answer(f"kubernetes cluster step {number}"), [])
 
 
 class AWordInsideASentence(ScriptCase):
@@ -129,6 +164,45 @@ class AnEmoji(ScriptCase):
             with self.subTest(sign=sign):
                 self.assertIn(path, self.answer(sign))
         self.assertEqual(self.answer("🚀"), [])
+
+
+class ALetterInParts(ScriptCase):
+    def test_every_route_finds_a_file_that_a_mac_app_named(self):
+        for number, (name, question) in enumerate({
+            "서울 회의": "서울 회의는 언제 해요",
+            "ガイドブック": "ガイドブックはどこですか",
+            "Cuộc họp nhóm": "khi nào là cuộc họp nhóm",
+        }.items()):
+            fact = f"Page {number} of the binder"
+            path = self.page(normalize("NFD", name), fact)
+            self.assert_every_route_finds(path, fact, question)
+            with self.subTest(name=name):
+                self.assertEqual(self.answer(name), [path])
+                self.assertEqual(self.memory.search(name)["ranked"][0]["title"], name)
+
+    def test_every_route_finds_a_text_and_a_question(self):
+        fact, question = FACTS["Korean"]
+        in_parts = self.page("page 1", normalize("NFD", fact))
+        self.assert_every_route_finds(in_parts, fact, question)
+        whole = self.page("page 2", fact)
+        self.assert_every_route_finds(whole, fact, normalize("NFD", question))
+
+    def test_a_long_note_is_quoted_where_it_answers(self):
+        fact = "ガイドブックは書斎の青い箱にあります。"
+        path = self.page("page", normalize("NFD", "ベッドのメモ。" * 400 + "\n\n" + fact + "\n\n" + "ドアのメモ。" * 400))
+        note = self.memory.get_note(path, max_chars=200, task_hint="ガイドブックはどこですか")
+        self.assertEqual(note["body"].strip(), fact)
+        self.assertEqual(note["body"], self.memory.get_note(path)["body"][note["body_start"]:note["body_end"]])
+
+    def test_a_typed_link_leads_to_the_file(self):
+        named = {self.page(normalize("NFD", name), "plain"): name for name in ("서울 회의", "ガイドブック")}
+        source = self.page("page", "[[서울 회의]] and [the book](ガイドブック.md)")
+        self.assertEqual({row["path"]: row["title"] for row in self.memory.related(source)["related"]}, named)
+        for path in named:
+            self.assertEqual([row["path"] for row in self.memory.related(path)["related"]], [source])
+        if (self.vault / "Concepts/서울 회의.md").is_file():
+            # A Mac opens the file under the typed name too.
+            self.assertEqual([row["path"] for row in self.memory.related("Concepts/서울 회의.md")["related"]], [source])
 
 
 class AnIndexOfAnEarlierVersion(ScriptCase):
