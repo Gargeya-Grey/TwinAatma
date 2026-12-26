@@ -495,7 +495,7 @@ class IndexIntegrityTests(TempVaultCase):
         sibling.unlink()
         api.capture("second", "and this")
 
-        api._ensure_index(check_freshness=True)
+        api._ensure_index()
         self.assertEqual(
             [r for r in api.search("Sibling")["ranked"] if r.get("path") == "Inbox/sibling.md"],
             [],
@@ -667,7 +667,7 @@ class IndexIntegrityTests(TempVaultCase):
         api = self.api()
         big = self.vault / "Research" / "huge.md"
         big.parent.mkdir(parents=True, exist_ok=True)
-        filler = "x" * (indexer.MAX_HASH_BYTES + 4096)
+        filler = "x" * (8 * 1024 * 1024 + 4096)
         header = "---\ntype: research\ntitle: Huge\ndescription: d\ntags: [t]\n---\n# Huge\n\n"
         # The marker sits in the *middle* of the note on purpose. Sampling the head and
         # tail of a large file caught an edit at either end and reported `fresh` for one
@@ -689,7 +689,7 @@ class IndexIntegrityTests(TempVaultCase):
         after = big.stat()
         self.assertEqual((before.st_size, before.st_mtime_ns), (after.st_size, after.st_mtime_ns))
 
-        changed, reason = indexer.manifest_diff(self.vault, hash_contents=True)
+        changed, reason = indexer.manifest_diff(self.vault)
         self.assertTrue(changed, f"a same-size, same-mtime edit past 8 MB went unseen ({reason})")
         self.assertEqual(
             [r["path"] for r in api.search("NEWTOKEN")["ranked"]],
@@ -922,13 +922,13 @@ class IndexIntegrityTests(TempVaultCase):
         )
 
     def test_edit_in_research_folder_is_detected(self):
-        from knowledgeos.autopilot import _index_stale
+        from knowledgeos.indexer import manifest_diff
 
         self.write(
             "Research/deep-dive.md",
             "---\ntitle: Deep dive\n---\n# Deep dive\n\nZebraquux term.\n",
         )
-        stale, reason = _index_stale(self.vault, {})
+        stale, reason = manifest_diff(self.vault)
         self.assertTrue(stale, reason)
         self.assertIn("deep-dive", reason)
         self.api().session_start("freshen")
@@ -3199,7 +3199,7 @@ class RoundElevenRegressionTests(TempVaultCase):
         note.write_bytes(replacement)
         os.utime(note, ns=(info.st_atime_ns, info.st_mtime_ns))
 
-        changed, reason = indexer.manifest_diff(self.vault, hash_contents=True, hash_budget_bytes=1)
+        changed, reason = indexer.manifest_diff(self.vault)
         self.assertTrue(changed, f"an equal-size same-mtime edit was called fresh ({reason})")
 
     def test_locked_index_does_not_serve_removed_metadata(self):

@@ -232,7 +232,8 @@ def without_scaffold(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if not _is_scaffold(str(row.get("path") or ""), str(row.get("type") or ""))]
 
 
-def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool = False) -> dict[str, Any]:
+def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool = False,
+                   api: Any = None) -> dict[str, Any]:
     from knowledgeos.remembering import RememberingPolicy, PolicyError, refusal
     from knowledgeos.database import checked_database_path
 
@@ -306,6 +307,9 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
     if context:
         # A draft or a map page whose title matches the task is still not memory.
         fts_hits = without_scaffold(fts_hits)
+        for row in fts_hits:
+            # `bootstrap_context` quotes a longer passage of the notes it offers.
+            row.pop("snippet")
         for name in meta_sections:
             results[name] = without_scaffold(results[name])
     results["fts"] = fts_hits
@@ -327,7 +331,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
                     "type": row.get("type", ""),
                     "status": row.get("status", ""),
                     "entity_id": row.get("entity_id", ""),
-                    "snippet": (row.get("snippet") or row.get("description") or "")[:400],
+                    **({} if context else {"snippet": ""}),
                     "score": score,
                     "source": bucket,
                     "rank": row.get("rank", 0.0),
@@ -348,7 +352,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
     try:
         from knowledgeos.memory import MemoryAPI
 
-        api = MemoryAPI(db_path.parent)
+        api = api or MemoryAPI(db_path.parent)
         for key, rows in list(results.items()):
             if isinstance(rows, list) and rows and isinstance(rows[0], dict):
                 results[key] = api._refresh_rows(rows, query, context=context)

@@ -144,8 +144,8 @@ Open risks from the same chats, each seen once in a small sample:
 - In 1 of 2 "remember this" chats one model also saved the fact to the host's own
   memory, so the fact was saved twice.
 - The prompt hook starts a process for each prompt. It took 1.6 seconds on a small
-  vault. It is bound by the same freshness check as every memory call, so it is too
-  slow for a 10,000 note vault until the speed work is done.
+  vault. It is bound by the same freshness check as every memory call. The speed work
+  of 25 December made it two to three times faster (decision 7 of that day).
 
 Three chats with the words of the tester page (`docs/try-it.md`), from a fresh install
 on 13 November, showed one more fault. A profile draft waited, and the next chat was
@@ -432,24 +432,35 @@ letters in parts: `회` is two signs there and one sign from a keyboard, so a qu
 met the name. Every text, name and question is put into the one-sign form before it is
 compared, and a quote is given in that form. The file and its path stay as they are.
 
-## Speed at 10,000 notes is deferred, on purpose
+**7. The same checks cost less; no check is skipped.** Each request still reads, hashes and
+judges every note, and compares the whole index with its signed digest. Nothing from an
+earlier run is trusted. What changed:
 
-Every request reads and hashes every note and recomputes a digest of the whole index.
-That is why 10,000 notes take 27 seconds. It is also what makes these promises true:
-an edit is seen at once, even at the same size with the same modified time; a note
-that gains a credential or forgotten text is withheld at once; a rewritten index row
-is found and repaired.
+- One observation of the vault serves the whole request. The notes were read twice.
+- A changed vault writes only the notes that changed. One edit had cost a new index.
+- The privacy rule searches lower-case text by the start of a word, not each letter in two
+  cases. `tests/test_privacy_patterns.py` compares it with the plain patterns.
+- When a note comes, goes or gets another name, the links of all notes are resolved again. A
+  new note did not become the target of an older `[[link]]` until the next full build.
+  `tests/test_index_update.py` compares an updated index with a new one after random changes.
 
-A cheaper check (size and modified time against a signed record) would miss real
-cases: a sync or backup tool that keeps timestamps, a coarse filesystem clock, and a
-changed index file. An independent review on 13 November judged that trade unsafe as
-a default, and it is right.
+A signed digest of the privacy rule, so that a note judged once is not judged again, was
+considered and dropped: a text that is forgotten at the same moment can slip past it.
 
-New users have tens or hundreds of notes, where the product is already inside its
-limits. So 0.5 leaves freshness as it is. The speed work returns after people use
-the product, with one constraint: every returned row is still read from the note,
-and a weaker check is an explicit setting with its limits stated, never a silent
-default.
+Seconds a person waits, in a fresh process, old code and new in turn on the same Mac on
+25 December, with Python 3.13 (median of 5 runs; the first start of 2 to 3):
+
+| Notes | Before a prompt | First prompt after one edit | First start with all notes new |
+|---|---|---|---|
+| 1,000 | 0.53, now 0.26 | 1.8, now 0.28 | |
+| 3,000 | 1.5, now 0.68 | 5.3, now 0.74 | 5.3 to 8.8, now 1.4 to 1.8 |
+| 10,000 | 4.8, now 2.1 | 19.7, now 2.4 | 16 to 31, now 4.1 to 5.4 |
+
+What is left is the reading and judging of each note. A cheaper check (size and modified time
+against a signed record) would miss real cases: a sync or backup tool that keeps timestamps, a
+coarse filesystem clock, and a changed index file. An independent review on 13 November judged
+that trade unsafe as a default. If it ever comes, it is an explicit setting with its limits
+stated.
 
 ## Roadmap
 
@@ -470,7 +481,6 @@ default.
 7. Write memory out as `CLAUDE.md` and `AGENTS.md`.
 8. Quarantine for memories from untrusted sources; expiry and conflict review.
 9. One-line install from the package index.
-10. Speed at 10,000 notes, under the constraint above.
 
 **Later, only on demand**: Open Knowledge Format export, a Claude Code plugin,
 optional semantic recall.

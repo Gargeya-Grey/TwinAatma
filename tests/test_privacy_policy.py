@@ -144,7 +144,7 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(token not in json.dumps(observed), "derived intelligence trusted excluded cache fields")
 
     def test_sensitive_sources_remain_in_raw_inventory_and_validation(self):
-        from knowledgeos.indexer import iter_markdown, iter_memory_markdown
+        from knowledgeos.indexer import iter_markdown, observe_sources
         from knowledgeos.validator import validate_vault
 
         path = self.vault / "Projects/private-invalid.md"
@@ -152,7 +152,7 @@ class RememberingPolicyTests(unittest.TestCase):
         path.write_text("---\ntype: project\nprivacy: exclude\nstatus: invalid-state\n---\n\n# Private source\n", encoding="utf-8")
         original = path.read_bytes()
         self.assertTrue(path in iter_markdown(self.vault), "raw source inventory hid a private source")
-        self.assertTrue(path not in iter_memory_markdown(self.vault), "memory admission accepted an excluded source")
+        self.assertTrue(path not in observe_sources(self.vault), "memory admission accepted an excluded source")
         report = validate_vault(self.vault)
         self.assertTrue(report["summary"]["errors"] > 0, "validation silently treated an invalid private source as valid")
         self.assertTrue(path.read_bytes() == original, "validation changed a private source")

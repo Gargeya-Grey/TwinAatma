@@ -20,7 +20,7 @@ Share a useful fact in chat A. Ask about it indirectly in a fresh chat B. Correc
 Preconditions: a synthetic person and a task-owned vault. Run one suite with `python -B -m unittest discover -s tests -p <file>`.
 
 - Storage. `first_day.py` and class `McpEndToEndTests` in `tests/test_core.py`: a real capture file, recall after a server restart, and a recalled session summary.
-- External edit. `tests/test_request_freshness.py` and `tests/test_source_provenance.py`: an edit, an addition and a removal are seen on the next request, also at the same size with a restored modification time.
+- External edit. `tests/test_request_freshness.py` and `tests/test_source_provenance.py`: an edit, an addition and a removal are seen on the next request, also at the same size with a restored modification time. `tests/test_index_update.py`: after random edits, additions, removals and renames the updated index holds the same rows as a new one, and a new note becomes the target of an older link.
 - Startup work lists. `tests/test_ops_project_freshness.py`: pending decisions in the startup context, and project and decision types, statuses and outcomes read from the source while indexing is busy.
 - Supporting passages. `tests/test_task_excerpts.py`: the current source hash, exact excerpt offsets, an explicit truncation flag and at most 1,200 UTF-8 bytes per excerpt.
 - Plain questions. `tests/test_first_contact.py` (class `PlainQuestionSearch`), `tests/test_recall_repairs.py` and `tests/test_startup_relevance.py`: `ranked` holds notes with every word, `possibly_related` holds partial matches, and an unknown question finds nothing.

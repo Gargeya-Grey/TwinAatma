@@ -577,7 +577,7 @@ def reads_stealth_edit(case: Case) -> None:
     expect_equal(len(replacement), len(stored), "the probe needs an equal-length edit")
     note.write_bytes(replacement)
     os.utime(note, ns=(info.st_atime_ns, info.st_mtime_ns))
-    changed, reason = indexer.manifest_diff(case.vault, hash_contents=True, hash_budget_bytes=1)
+    changed, reason = indexer.manifest_diff(case.vault)
     expect(changed, f"a stealth edit was reported fresh ({reason})")
 
 
@@ -877,14 +877,14 @@ def autopilot_session_end(case: Case) -> None:
     weight=3,
 )
 def autopilot_blocked_index(case: Case) -> None:
-    from knowledgeos.autopilot import ensure_index_fresh, load_state
+    from knowledgeos.indexer import ensure_index_fresh
 
     case.write("Inbox/new.md", "---\ntitle: New\n---\n\nbrand new note\n")
     lock = case.vault / ".knowledgeos" / "index-rebuild.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     lock.mkdir(parents=True, exist_ok=True)
     try:
-        out = ensure_index_fresh(case.vault, load_state(case.vault))
+        out = ensure_index_fresh(case.vault)
         expect(out.get("blocked") or out.get("busy"), f"a blocked rebuild was not reported: {out!r:.300}")
         status = case.api().ops_status()
         expect(

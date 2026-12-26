@@ -140,13 +140,6 @@ class MemoryAPI:
         if observation is not None:
             observation.freshness_checked = False
 
-    def _remember_fresh_index_observation(self) -> None:
-        observation = getattr(self._request_local, "observation", None)
-        if observation is not None:
-            observation.freshness_checked = True
-            self.index_locked = False
-            self.index_blocked = None
-
     # --- sandbox ---
 
     def _resolve(self, rel_or_abs: str | Path) -> Path:
@@ -187,52 +180,31 @@ class MemoryAPI:
         resolved.relative_to(self.vault)
         return resolved
 
-    def _ensure_index(self, *, check_freshness: bool = False) -> None:
+    def _ensure_index(self) -> None:
         observation = getattr(self._request_local, "observation", None)
-        if check_freshness and observation is not None and observation.freshness_checked:
-            return
-        self._check_index(check_freshness=check_freshness)
+        if observation is None or not observation.freshness_checked:
+            self._check_index()
+
+    def _check_index(self) -> dict[str, Any]:
+        """Compare the whole vault with the index, repair the index, and say what happened.
+
+        A search must not serve text from a note that was deleted or edited seconds ago.
+        There is no throttle: a throttle is a window in which the product lies about the
+        person's own notes. The nested reads of one request share one check. The next
+        request checks again, also right after a busy answer.
+
+        A refresh that failed does not fail the question. The rows already indexed are still
+        used, and every row is read from its note before it is returned.
+        """
+        from knowledgeos.indexer import ensure_index_fresh
+
+        fresh = ensure_index_fresh(self.vault)
+        self.index_blocked = fresh["error"] if fresh.get("blocked") else None
+        self.index_locked = bool(fresh.get("busy") or fresh.get("blocked"))
+        observation = getattr(self._request_local, "observation", None)
         if observation is not None:
-            observation.freshness_checked = check_freshness
-
-    def _check_index(self, *, check_freshness: bool) -> None:
-        from knowledgeos.indexer import index_state, manifest_diff
-
-        # Only the full-vault observation is reused by nested reads in this request.
-        # Returned candidates still read current source bytes, and the next public
-        # request always probes again, including immediately after a busy response.
-        self.index_locked = False
-        state = index_state(self.db_path)
-        if state == "locked":
-            # Another process is writing the index; reads can proceed with a busy
-            # timeout. Never quarantine or delete a live database, and never try to
-            # write to it: a write would block on the lock for the whole timeout.
-            #
-            # Skipping the freshness check here was a real defect — while any other
-            # process held the database (another chat, a rebuild, `init` in a second
-            # window) a note deleted seconds ago was still served. Callers that can
-            # filter cheaply do so instead; every row-returning tool drops rows whose
-            # file is gone.
-            self.index_locked = True
-            self.index_blocked = None
-            return
-        if state != "ok":
-            self._try_rebuild()
-            return
-        self.index_blocked = None
-        if not check_freshness:
-            return
-
-        # A search must not serve text from a note that was deleted or edited seconds
-        # ago. There is no throttle: a throttle is a window in which the product lies
-        # about the user's own notes, and on a personal vault the check is cheap
-        # (`manifest_diff` caps how much content it hashes).
-        if not self._indexed_files_exist():
-            self._try_rebuild()
-        else:
-            changed, _reason = manifest_diff(self.vault, hash_contents=True)
-            if changed:
-                self._try_rebuild()
+            observation.freshness_checked = True
+        return fresh
 
     def _note_frozen(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Say so, in the payload, when the answer is drawn from a frozen index.
@@ -261,39 +233,6 @@ class MemoryAPI:
                 "they are current, but notes added since it was frozen may be missing."
             )
         return payload
-
-    def _try_rebuild(self) -> None:
-        """Rebuild the index, or degrade to filtered reads if the database is busy.
-
-        A failed rebuild is not something the user asked about. Letting
-        `OperationalError: database is locked` escape meant the first tool of a chat
-        answered a question nobody asked, after blocking for the full busy timeout. The
-        rows already indexed are still usable; `_live_rows` drops the ones whose file is
-        gone, which is the correct answer while another process holds the write lock.
-        """
-        from knowledgeos.indexer import rebuild_index
-
-        self._invalidate_index_observation()
-        try:
-            counts = rebuild_index(self.vault)
-            failed = counts.get("failed") or []
-            if failed:
-                self.index_locked = True
-                self.index_blocked = "Some notes could not be indexed: " + ", ".join(failed)
-                return
-            self.index_locked = False
-            self.index_blocked = None
-        except TimeoutError:
-            # `IndexBusyError`: whoever holds the lock is doing the work, so the answer is
-            # "read what is already there", not an error. Not remembered as a fault.
-            self.index_locked = True
-            self.index_blocked = None
-        except Exception as exc:
-            # A lock path that is a directory, a read-only disk, a full disk: nobody else
-            # is going to finish this, so reads are degraded *and* the fault is kept for
-            # `ops_status` to report once, in plain language.
-            self.index_locked = True
-            self.index_blocked = f"{type(exc).__name__}: {exc}"
 
     def _live_rows(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Drop results whose file is gone.
@@ -413,35 +352,8 @@ class MemoryAPI:
             matcher.close()
         return out
 
-
-    def _indexed_files_exist(self) -> bool:
-        """True when every path the index knows about is still on disk.
-
-        Cheap (one indexed column, no filesystem walk) and catches the case users hit
-        most: a note was deleted, and search kept returning it.
-        """
-        try:
-            conn = connect_database(self.db_path, timeout=10.0)
-        except sqlite3.Error:
-            return True
-        try:
-            rows = conn.execute("SELECT path FROM notes").fetchall()
-        except sqlite3.Error:
-            return True
-        finally:
-            conn.close()
-        for (rel,) in rows:
-            if not rel:
-                continue
-            try:
-                if not (self.vault / rel).exists():
-                    return False
-            except OSError:
-                return False
-        return True
-
     def _conn(self) -> sqlite3.Connection:
-        self._ensure_index(check_freshness=True)
+        self._ensure_index()
         if not self.db_path.exists():
             raise FileNotFoundError(f"Index missing and could not be built at {self.db_path}")
         # A read timeout, not a write timeout. Thirty seconds of silence before failing
@@ -486,45 +398,14 @@ class MemoryAPI:
         return self._search(query, limit)
 
     def _search(self, query: str, limit: int, *, context: bool = False) -> dict[str, Any]:
-        from knowledgeos.search import blended_search, without_scaffold
+        from knowledgeos.search import blended_search
 
-        self._ensure_index(check_freshness=True)
-        payload = blended_search(self.db_path, query, limit, context=context)
-        # A row can be stale when the index was busy or a rebuild failed. Serving the
-        # text of a deleted note is worse than returning fewer hits. Every bucket needs
-        # this, not just the ranked one: the metadata buckets (`title`, `tags`, …) are
-        # exactly what a caller reads when it wants a list rather than a ranking.
-        for key, value in list(payload.items()):
-            if isinstance(value, list) and value and isinstance(value[0], dict):
-                # Always, not only while the index is locked. `index_locked` answers
-                # "is another process writing?" — it says nothing about whether the rows
-                # are telling the truth. The index lives inside the vault, so an agent
-                # that can write notes can write `notes_fts.body`, and one UPDATE was
-                # enough to make `search` quote a policy no note contained, survive two
-                # full rebuilds, and hand the same forged sentence to the agent as
-                # "Self heuristics". The index is a cache; the file is the note. Every
-                # row is re-derived from the file before it is returned.
-                rows = self._live_rows(value)
-                # `possibly_related` was found the way task context finds notes, so it is
-                # re-tested against the files the same way.
-                as_context = context or key == "possibly_related"
-                rows = self._refresh_rows(rows, query, context=as_context)
-                payload[key] = without_scaffold(rows) if as_context else rows
-        if not payload.get("possibly_related"):
-            payload.pop("possibly_related", None)
-            payload.pop("possibly_related_note", None)
-        if self.index_locked and not self.index_blocked:
-            # The results above are re-derived from the files, so nothing here is stale —
-            # but they came from a *set* of rows the index froze earlier, so a note added
-            # since then cannot appear at all. That is a real, narrow failure to answer,
-            # and the caller has no way to guess it: the payload used to look exactly like
-            # a complete answer. One boolean is enough for an agent to say "still
-            # indexing" instead of "you never wrote that down".
-            payload["index_frozen"] = True
-            payload["index_frozen_note"] = (
-                "Another process is using the note index. Results are read from the files, "
-                "so quotes are current, but notes added since it was frozen may be missing."
-            )
+        self._ensure_index()
+        # Every row in every bucket was read from its note: `blended_search` passes them
+        # through `_refresh_rows`. The index lives inside the vault, where an agent that can
+        # write notes can write `notes_fts.body` too. One UPDATE was enough to make `search`
+        # quote a policy that no note contained. The index is a cache; the file is the note.
+        payload = blended_search(self.db_path, query, limit, context=context, api=self)
         return self._note_frozen(payload)
 
     @_memory_boundary
@@ -543,7 +424,7 @@ class MemoryAPI:
         # `_conn()`. Reading the flag before connecting asked a question nobody had
         # answered yet — it was False on the first call of a session, so the file-based
         # path below was never taken and the stale edge was served anyway.
-        self._ensure_index(check_freshness=True)
+        self._ensure_index()
         # The *edges* are the stale part, and the index is a writable cache besides.
         # Dropping a neighbour whose file is gone was not enough: the reviewer deleted the
         # `[Beta](Beta.md)` link from Alpha and `related(Alpha)` still returned Beta for as
@@ -1322,11 +1203,11 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
         # A rebuild that could not run is the one failure that quietly makes every later
         # answer wrong: the twin keeps quoting notes as they were. It used to be caught
-        # and dropped in `ensure_index_fresh`, so nothing anywhere mentioned it. Report it
+        # and dropped by the refresh, so nothing anywhere mentioned it. Report it
         # as an environment problem the human can actually fix, in one sentence.
         index_blocked = self.index_blocked
         try:
-            self._ensure_index(check_freshness=True)
+            self._ensure_index()
         except Exception:
             pass
         index_blocked = index_blocked or self.index_blocked
@@ -1419,6 +1300,8 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 result["error"] = "The session summary was not saved; this session remains unfinished."
                 result["retryable"] = True
                 return result
+        # The next chat has to find the summary, and the status below reads the same index.
+        result["freshness"] = self._check_index()
         # `soft_prompt_for_human` returns ``(prompt, key)``. `session_start` unpacks it;
         # this one stored the whole tuple, so `soft_prompt` was a two-element list and
         # `ask_human` was that list or a string depending on whether anything was
@@ -1446,10 +1329,6 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             soft
             or "If nothing pending, continue helping — do not invent chores or mention KnowledgeOS."
         )
-        # Freshen index after captures so next chat stays relevant
-        from knowledgeos.autopilot import ensure_index_fresh, load_state
-
-        result["freshness"] = ensure_index_fresh(self.vault, load_state(self.vault))
         mark_session_ended(self.vault, session_id=session_id, summary_digest=summary_digest, end_result=result)
         return result
 
@@ -1463,7 +1342,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         result = record_outcome(self.vault, OutcomeReview(
             path, expected_sha256, outcome_status, actual_outcome, lesson, belief_before, belief_after))
         try:
-            self._ensure_index(check_freshness=True)
+            self._ensure_index()
             status = "blocked" if self.index_blocked else "busy" if self.index_locked else "current"
         except Exception:
             status = "blocked"

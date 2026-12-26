@@ -115,6 +115,11 @@ def _binding_parents(path: Path) -> None:
 
 def _binding_file(path: Path) -> os.stat_result | None:
     _binding_parents(path)
+    return _plain_file(path)
+
+
+def _plain_file(path: Path) -> os.stat_result | None:
+    """The file itself, or ``None`` when there is none. The folders above it are the caller's to check."""
     try:
         info = path.lstat()
     except FileNotFoundError:

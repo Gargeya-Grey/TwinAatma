@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import re
 import time
 from pathlib import Path
@@ -23,7 +22,6 @@ from typing import Any
 STATE_DIR_NAME = ".knowledgeos"
 STATE_FILE = "autopilot.json"
 
-REBUILD_MAX_AGE_HOURS = 6
 DRIFT_PROPOSE_DAYS = 7
 # A drift row is a claim about a pattern over time. Two chats in one afternoon is not
 # a pattern, so require both a few sessions and real elapsed time before proposing.
@@ -88,69 +86,6 @@ def _session_flags(state: dict[str, Any]) -> None:
     state["session_open"] = any(row.get("status") == "open" for row in records)
     state["orphan_unsaved_session"] = any(row.get("status") == "orphaned" and not row.get("orphan_prompted") for row in records)
     state["session_ended"] = bool(records) and all(row.get("status") == "ended" for row in records)
-
-
-def _index_stale(vault: Path, state: dict[str, Any]) -> tuple[bool, str]:
-    """Manifest-based freshness: catches any folder, edits, additions and deletions."""
-    from knowledgeos.indexer import index_state, manifest_diff
-
-    state_name = index_state(vault / "knowledge_index.db")
-    if state_name == "corrupt":
-        return True, "index_corrupt"
-    if state_name == "locked":
-        return True, "index_locked"
-    if state_name == "missing":
-        return True, "index_missing"
-
-    # Content first: a manifest diff names the file and catches deletions, whereas
-    # an age threshold would mask it behind a generic "too old" reason.
-    changed, reason = manifest_diff(vault)
-    if changed:
-        return True, reason
-
-    last = float(state.get("last_rebuild_ts") or 0)
-    age_h = (time.time() - last) / 3600.0 if last else 0.0
-    if age_h >= REBUILD_MAX_AGE_HOURS:
-        return True, f"rebuild_age_hours={age_h:.1f}"
-
-    return False, "fresh"
-
-
-def ensure_index_fresh(vault: Path, state: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Rebuild SQLite index when missing, corrupt, or stale. Never asks the user."""
-    from knowledgeos.indexer import rebuild_index
-
-    state = state if state is not None else load_state(vault)
-    stale, reason = _index_stale(vault, state)
-    out: dict[str, Any] = {"rebuilt": False, "reason": reason}
-    if not stale:
-        return out
-    try:
-        out["counts"] = rebuild_index(vault)
-        if out["counts"].get("failed"):
-            out["blocked"] = True
-            out["error"] = "Some notes could not be indexed: " + ", ".join(out["counts"]["failed"])
-            return out
-        out["rebuilt"] = True
-        with state_lock(vault):
-            current = load_state(vault)
-            current["last_rebuild_ts"] = time.time()
-            save_state(vault, current)
-            state.update(current)
-    except TimeoutError as e:
-        # `IndexBusyError` is a subclass: another pass is already doing the same work, so
-        # this is a normal state, not a failure to report.
-        out["error"] = str(e)
-        out["busy"] = True
-    except Exception as e:
-        # Reported, not swallowed. An index that could not be rebuilt is why the twin
-        # starts answering from stale notes, and the human is the only one who can fix a
-        # lock that is a directory or a disk that is full. The agent sees this in
-        # ops_status and says one plain sentence.
-        out["error"] = str(e)
-        out["error_type"] = type(e).__name__
-        out["blocked"] = True
-    return out
 
 
 def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any]:
@@ -380,14 +315,11 @@ def _breathe(
     """
     vault = api.vault
     prewarm = source == "prewarm"
-    state = load_state(vault)
     actions: list[str] = []
 
-    fresh = ensure_index_fresh(vault, state)
-    if fresh.get("reason") == "fresh":
-        # Reuse this full signed-manifest check only within the public request.
-        # Drift writes below invalidate it, and every later request starts empty.
-        api._remember_fresh_index_observation()
+    # The nested reads of this request use this check. A drift draft below ends that, and
+    # every later request starts with a check of its own.
+    fresh = api._check_index()
     if fresh.get("rebuilt"):
         actions.append("rebuilt_index")
     state = load_state(vault)

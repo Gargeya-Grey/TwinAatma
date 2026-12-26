@@ -32,7 +32,7 @@ Preconditions: read how each source-only script finds its vault. Use a complete 
 - Generated writers. `tests/test_generated_writer_faults.py`: a failed commit keeps the original reports and a retry converges.
 - Validation. Classes `SchemaTests` and `VaultIntegrityTests` in `tests/test_core.py` and class `ValidatorRootGuideTests` in `tests/test_journey_gaps.py`.
 - Publishing. Class `NotionPublishingTests` in `tests/test_learning_repairs.py`: a dry run and an unselected note never call the transport. Real publishing needs the owner's explicit authorization and a reviewed selection.
-- Inventory control. `iter_markdown` is the raw source inventory for validation and maintenance; `iter_memory_markdown` applies the narrower personal-memory admission. An invalid excluded source must still give validation errors, with private values redacted.
+- Inventory control. `iter_markdown` is the raw source inventory for validation and maintenance; `observe_sources` applies the narrower personal-memory admission. An invalid excluded source must still give validation errors, with private values redacted.
 
 Not checked by any script: hook installation in a real Git repository with a custom `core.hooksPath`, data operations from an installed package, and a restore of a bundle to a new machine. The driver for each was removed on 13 November 2026; the last commit that holds it is `69bec1e`.
 

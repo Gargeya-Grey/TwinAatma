@@ -9,7 +9,6 @@ copies, but cannot recognize arbitrary paraphrases.
 from __future__ import annotations
 
 import contextlib
-import builtins
 import datetime
 import functools
 import hashlib
@@ -20,11 +19,7 @@ import os
 import re
 import secrets
 import stat
-import sys
-import threading
-import types
 import unicodedata
-from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
@@ -42,13 +37,33 @@ UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not rea
                 "saved or looked up. If the block marks the text private, leave it out of memory. "
                 "Otherwise send the words without the block.")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_CREDENTIALS = re.compile(
-    r"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----"
-    r"|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|AKIA[A-Z0-9]{16})\b"
-    r"|\bBearer\s+[A-Za-z0-9._~+/-]{12,}"
-    r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
-    r"|\b(?:api[ _-]?key|access[ _-]?token|client[ _-]?secret|password|passwd|credential)"
-    r"\s*[:=]\s*[\"']?[^\s\"',;]{4,}", re.I,
+
+
+class _InAnyCase:
+    """A search for phrases in any case, written in small letters.
+
+    The search puts the text in small letters once and looks only behind a character that
+    ends a word. `re.I` with `\\b` gives the same answer and takes three to four times as
+    long, and every request reads every note. `tests/test_privacy_patterns.py` compares the two.
+    """
+
+    def __init__(self, phrases: str):
+        self.pattern = re.compile(rf"\W(?:{phrases})")
+
+    def search(self, text: str):
+        if not text.isascii():
+            # `re.I` takes these for an ASCII letter too, and `lower` does not give that letter.
+            text = text.replace("İ", "i").replace("ı", "i").replace("ſ", "s")
+        return self.pattern.search(" " + text.lower())
+
+
+_CREDENTIALS = _InAnyCase(
+    r"(?<=-)----begin (?:[a-z ]+ )?private key-----"
+    r"|(?:sk-[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{16,}|akia[a-z0-9]{16})\b"
+    r"|bearer\s+[a-z0-9._~+/-]{12,}"
+    r"|eyj[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}"
+    r"|(?:api[ _-]?key|access[ _-]?token|client[ _-]?secret|password|passwd|credential)"
+    r"\s*[:=]\s*[\"']?[^\s\"',;]{4,}"
 )
 _THIRD_PARTY = re.compile(
     r"\b(?:third[ -]party|someone else's|their private)\b[^\n]{0,100}"
@@ -68,9 +83,9 @@ _NAMED_PERSON = re.compile(
     r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?(?:['’]s\b|\s+(?:has|is|was|takes|"
     r"underwent|receives|needs|attends|started|stopped|uses)\b)"
 )
-_SENSITIVE_DETAIL = re.compile(
-    r"\b(?:biops\w*|malignan\w*|tumou?rs?|patholog\w*|chemotherap\w*|"
-    r"radiotherap\w*|prenatal|psychiatr\w*|insulin|HIV|diabetes|cancer|"
+_SENSITIVE_DETAIL = _InAnyCase(
+    r"(?:biops\w*|malignan\w*|tumou?rs?|patholog\w*|chemotherap\w*|"
+    r"radiotherap\w*|prenatal|psychiatr\w*|insulin|hiv|diabetes|cancer|"
     r"depression|bipolar(?:\s+disorder)?|mental\s+health|hospitali[sz]ed|"
     r"(?:clinical|medical)\s+(?:findings?|histor(?:y|ies)|records?|results?|"
     r"conditions?|diagnos\w*|treatments?|tests?|samples?|reports?|specimens?|care|details?)|"
@@ -79,15 +94,18 @@ _SENSITIVE_DETAIL = re.compile(
     r"salary|debt|bank\s+account|net\s+worth|take[ -]home\s+pay|"
     r"(?:loan|account)\s+balance|routing\s+number|financial\s+(?:records?|details?)|"
     r"(?:private|personal)\s+(?:phone|email|address|contact|mobile)|"
-    r"home\s+address|mobile\s+number)\b", re.I,
+    r"home\s+address|mobile\s+number)\b"
 )
 
 
 def _sensitive_third_party(text):
     normalized = unicodedata.normalize("NFKC", text)
-    ignored = {ord(char): None for char in set(normalized) if unicodedata.category(char) == "Cf"}
-    if ignored:
+    if not normalized.isascii():
+        ignored = {ord(char): None for char in set(normalized) if unicodedata.category(char) == "Cf"}
         normalized = normalized.translate(ignored)
+    # A paragraph that holds a detail is part of a text that holds it, so most texts end here.
+    if not _SENSITIVE_DETAIL.search(normalized):
+        return False
     # Keep sentence/paragraph boundaries. A sensitive topic in another unrelated
     # paragraph must not make a normal collaboration statement private.
     for paragraph in re.split(r"(?<=[.!?])\s+|\n\s*\n", normalized):
@@ -97,295 +115,12 @@ def _sensitive_third_party(text):
     return False
 
 
-def _uncached_pattern_reason(text):
+def _pattern_reason(text):
     if _CREDENTIALS.search(text):
         return "credential_pattern"
     if _THIRD_PARTY.search(text) or _sensitive_third_party(text):
         return "third_party_pattern"
     return None
-
-
-_PATTERN_MISS = object()
-_SENTENCE_PATTERN = r"(?<=[.!?])\s+|\n\s*\n"
-
-
-def _function_builtins(function):
-    namespace = getattr(function, "__builtins__", function.__globals__.get("__builtins__"))
-    return vars(namespace) if type(namespace) is types.ModuleType else namespace
-
-
-def _function_snapshot(function):
-    return (function, function.__code__, function.__defaults__,
-            tuple((function.__kwdefaults__ or {}).items()), function.__globals__,
-            _function_builtins(function))
-
-
-def _function_unchanged(function, snapshot):
-    original, code, defaults, keywords, namespace, builtin_namespace = snapshot
-    if (function is not original or function.__code__ is not code
-            or function.__defaults__ is not defaults or function.__closure__ is not None
-            or function.__globals__ is not namespace
-            or _function_builtins(function) is not builtin_namespace):
-        return False
-    current = function.__kwdefaults__
-    return ((current is None and not keywords) or
-            (type(current) is dict and len(current) == len(keywords)
-             and all(current.get(key) is value for key, value in keywords)))
-
-
-def _fixed_pattern_bytes(roots, shared):
-    seen = set(map(id, shared))
-
-    def size(value):
-        if id(value) in seen:
-            return 0
-        seen.add(id(value))
-        total = sys.getsizeof(value)
-        if type(value) in (tuple, list):
-            total += sum(size(item) for item in value)
-        elif type(value) is dict:
-            total += sum(size(key) + size(item) for key, item in value.items())
-        elif type(value) is types.SimpleNamespace:
-            total += size(vars(value))
-        elif type(value) is types.FunctionType:
-            total += sum(size(item) for item in (value.__code__, value.__defaults__,
-                         value.__kwdefaults__, value.__globals__, value.__closure__))
-        elif type(value) is types.CodeType:
-            total += sum(size(item) for item in (value.co_code, value.co_consts,
-                         value.co_names, value.co_varnames, value.co_freevars,
-                         value.co_cellvars, value.co_filename, value.co_name))
-        elif type(value) is types.CellType:
-            total += size(value.cell_contents)
-        elif type(value) is types.BuiltinMethodType:
-            total += size(value.__self__)
-        return total
-
-    return size(roots)
-
-
-class _PatternResults:
-    __slots__ = ("entries", "lock", "eligible", "evaluate", "fixed_bytes",
-                 "key_bytes", "enabled", "sizeof", "hasher")
-    capacity = 65536
-    budget = 16 * 1024 * 1024
-
-    def __init__(self, eligible, evaluate, fixed_bytes):
-        self.entries = OrderedDict()
-        self.lock = threading.Lock()
-        self.eligible = eligible
-        self.evaluate = evaluate
-        self.fixed_bytes = fixed_bytes
-        self.key_bytes = sys.getsizeof(bytes(32))
-        self.sizeof = sys.getsizeof
-        self.hasher = hashlib.sha256
-        self.enabled = True
-
-    def retained_bound(self):
-        return self.sizeof(self.entries) + len(self.entries) * self.key_bytes + self.fixed_bytes
-
-    def lookup(self, digest):
-        with self.lock:
-            if not self.enabled:
-                return _PATTERN_MISS
-            result = self.entries.get(digest, _PATTERN_MISS)
-            if result is not _PATTERN_MISS:
-                self.entries.move_to_end(digest)
-            return result
-
-    def publish(self, digest, result):
-        with self.lock:
-            if not self.enabled:
-                return
-            try:
-                if digest in self.entries:
-                    self.entries.move_to_end(digest)
-                else:
-                    if len(self.entries) == self.capacity:
-                        self.entries.popitem(last=False)
-                    self.entries[digest] = result
-                # OrderedDict's actual size includes its dictionary high-water allocation.
-                if self.retained_bound() > self.budget:
-                    self.entries.clear()
-                    self.enabled = False
-            except (MemoryError, OverflowError):
-                self.entries.clear()
-                self.enabled = False
-                raise
-
-
-def _make_pattern_results():
-    if sys.implementation.name != "cpython":
-        return None
-    fingerprints = {
-        (3, 9): ("3ee0bb58a1a65d49c5e778e295c62fb02fa3e97dfb49e591bceebefff12caceb",
-                 "3bd8063ae7cd90aaf6e2a64043d61a6f8b40fc5e035ca93c67e213c5dd58e4b2", "_cache"),
-        (3, 13): ("6e60a0cda23f660746d96a7703a7085d70a567ccf9b21370b7164d7454fb2496",
-                  "1c0b8142dfcfb28f5eb9d395e6988eee845077e0edd369e440ce18cc2e159258", "_cache2"),
-    }
-    expected = fingerprints.get(sys.version_info[:2])
-    if expected is None:
-        return None
-    split, compiler = getattr(re, "split", None), getattr(re, "_compile", None)
-    for function, fingerprint in zip((split, compiler), expected[:2]):
-        if type(function) is not types.FunctionType or function.__closure__ is not None:
-            return None
-        code = function.__code__
-        shape = (code.co_code, code.co_names, code.co_consts, code.co_argcount,
-                 code.co_kwonlyargcount, code.co_flags)
-        if hashlib.sha256(repr(shape).encode()).hexdigest() != fingerprint:
-            return None
-    if (split.__globals__ is not vars(re) or compiler.__globals__ is not vars(re)
-            or _function_builtins(split) is not vars(builtins)
-            or _function_builtins(compiler) is not vars(builtins)):
-        return None
-    if expected[2] == "_cache2":
-        defaults = split.__kwdefaults__
-        if (split.__defaults__ is not None or type(defaults) is not dict
-                or set(defaults) != {"maxsplit", "flags"}
-                or any(value is not re._zero_sentinel for value in defaults.values())):
-            return None
-        zero_type = type(re._zero_sentinel)
-        if zero_type.__bases__ != (int,) or int(re._zero_sentinel) != 0:
-            return None
-        zero_attributes = tuple(vars(zero_type).items())
-        zero_mro = zero_type.__mro__
-    else:
-        if split.__defaults__ != (0, 0) or split.__kwdefaults__ is not None:
-            return None
-        zero_type, zero_attributes, zero_mro = None, (), None
-    regex_flag = re.RegexFlag
-    flag_meta = type(regex_flag)
-    instancecheck = flag_meta.__instancecheck__
-    if instancecheck is not type.__instancecheck__:
-        return None
-    splitter = compiler(_SENTENCE_PATTERN, 0)
-    pattern_type = type(_CREDENTIALS)
-    patterns = (_CREDENTIALS, _THIRD_PARTY, _SENSITIVE_DETAIL, _RELATED_PERSON, _NAMED_PERSON)
-    if (type(splitter) is not pattern_type or splitter.pattern != _SENTENCE_PATTERN
-            or splitter.flags != 32 or any(type(pattern) is not pattern_type for pattern in patterns)):
-        return None
-    unicode_module, regex_module = unicodedata, re
-    normalize, category = unicodedata.normalize, unicodedata.category
-    if (type(normalize) is not types.BuiltinFunctionType
-            or type(category) is not types.BuiltinFunctionType
-            or type(hashlib.sha256) is not types.BuiltinFunctionType):
-        return None
-    for function in (_uncached_pattern_reason, _sensitive_third_party):
-        if (type(function) is not types.FunctionType or function.__closure__ is not None
-                or function.__defaults__ is not None or function.__kwdefaults__ is not None):
-            return None
-    if not set(_uncached_pattern_reason.__code__.co_names) <= {
-            "_CREDENTIALS", "search", "_THIRD_PARTY", "_sensitive_third_party"}:
-        return None
-    pure_snapshot = _function_snapshot(_uncached_pattern_reason)
-    sensitive_snapshot = _function_snapshot(_sensitive_third_party)
-    split_snapshot, compiler_snapshot = _function_snapshot(split), _function_snapshot(compiler)
-    allowed = {"unicodedata", "normalize", "join", "re", "split", "search",
-               "_SENSITIVE_DETAIL", "_RELATED_PERSON", "_NAMED_PERSON", "category"}
-    allowed |= {"set", "ord", "translate"}
-    code_stack = [_sensitive_third_party.__code__]
-    while code_stack:
-        code = code_stack.pop()
-        if code.co_freevars or not set(code.co_names) <= allowed:
-            return None
-        code_stack.extend(item for item in code.co_consts if type(item) is types.CodeType)
-    frozen_globals = {
-        "__builtins__": {"set": set, "ord": ord},
-        "unicodedata": types.SimpleNamespace(normalize=normalize, category=category),
-        "re": types.SimpleNamespace(split=lambda pattern, value, operation=splitter.split: operation(value)),
-        "_SENSITIVE_DETAIL": _SENSITIVE_DETAIL, "_RELATED_PERSON": _RELATED_PERSON,
-        "_NAMED_PERSON": _NAMED_PERSON,
-    }
-    canonical_sensitive = types.FunctionType(_sensitive_third_party.__code__, frozen_globals)
-    canonical_globals = {"__builtins__": {}, "_CREDENTIALS": _CREDENTIALS,
-                         "_THIRD_PARTY": _THIRD_PARTY, "_sensitive_third_party": canonical_sensitive}
-    canonical = types.FunctionType(_uncached_pattern_reason.__code__, canonical_globals)
-    effective_cache_name = expected[2]
-    cache_key = (str, _SENTENCE_PATTERN, 0)
-    core_isinstance, core_type = builtins.isinstance, builtins.type
-    core_set, core_ord = set, ord
-
-    def eligible():
-        if (globals().get("re") is not regex_module or globals().get("unicodedata") is not unicode_module
-                or not _function_unchanged(globals().get("_uncached_pattern_reason"), pure_snapshot)
-                or not _function_unchanged(globals().get("_sensitive_third_party"), sensitive_snapshot)
-                or not _function_unchanged(getattr(regex_module, "split", None), split_snapshot)
-                or not _function_unchanged(getattr(regex_module, "_compile", None), compiler_snapshot)
-                or getattr(unicode_module, "normalize", None) is not normalize
-                or getattr(unicode_module, "category", None) is not category
-                or (globals().get("_CREDENTIALS") is not patterns[0]
-                    or globals().get("_THIRD_PARTY") is not patterns[1]
-                    or globals().get("_SENSITIVE_DETAIL") is not patterns[2]
-                    or globals().get("_RELATED_PERSON") is not patterns[3]
-                    or globals().get("_NAMED_PERSON") is not patterns[4])
-                or getattr(regex_module, "RegexFlag", None) is not regex_flag
-                or flag_meta.__instancecheck__ is not instancecheck):
-            return False
-        if (pure_snapshot[4].get("set", pure_snapshot[5].get("set")) is not core_set
-                or pure_snapshot[4].get("ord", pure_snapshot[5].get("ord")) is not core_ord):
-            return False
-        namespace = compiler_snapshot[4]
-        if (namespace.get("isinstance", compiler_snapshot[5].get("isinstance")) is not core_isinstance
-                or namespace.get("type", compiler_snapshot[5].get("type")) is not core_type):
-            return False
-        if zero_type is not None:
-            attributes = vars(zero_type)
-            if (zero_type.__mro__ is not zero_mro or len(attributes) != len(zero_attributes)
-                    or any(attributes.get(key) is not value for key, value in zero_attributes)):
-                return False
-        provider_cache = getattr(regex_module, effective_cache_name, None)
-        return type(provider_cache) is dict and provider_cache.get(cache_key) is splitter
-
-    if not eligible():
-        return None
-    fixed_roots = (canonical, eligible, pure_snapshot, sensitive_snapshot, split_snapshot,
-                   compiler_snapshot, patterns, zero_attributes, _PatternResults.__dict__)
-    measured_fixed = _fixed_pattern_bytes(fixed_roots, (globals(), vars(re), vars(builtins)))
-    fixed_reserve = 1024 * 1024
-    if (measured_fixed + sys.getsizeof(threading.Lock()) + sys.getsizeof(_PatternResults)
-            > fixed_reserve or sys.getsizeof(bytes(32)) < 32):
-        return None
-    return _PatternResults(eligible, canonical, fixed_reserve)
-
-
-try:
-    _PATTERN_RESULTS = _make_pattern_results()
-except (MemoryError, OverflowError):
-    _PATTERN_RESULTS = None
-
-
-def _pattern_reason(text):
-    cache = _PATTERN_RESULTS
-    try:
-        eligible = cache is not None and cache.enabled and cache.eligible()
-    except (MemoryError, OverflowError):
-        eligible = False
-    if not eligible:
-        return _uncached_pattern_reason(text)
-    try:
-        digest = cache.hasher(b"twinaatma-pure-pattern-v1\0")
-        for offset in range(0, len(text), 16384):
-            digest.update(text[offset:offset + 16384].encode("utf-8", "surrogatepass"))
-        key = digest.digest()
-        result = cache.lookup(key)
-    except (MemoryError, OverflowError):
-        return _uncached_pattern_reason(text)
-    if result is not _PATTERN_MISS:
-        try:
-            eligible = cache.eligible()
-        except (MemoryError, OverflowError):
-            eligible = False
-        return result if eligible else _uncached_pattern_reason(text)
-    # Classification exceptions propagate. Only bookkeeping may bypass reuse.
-    result = cache.evaluate(text)
-    try:
-        if cache.eligible():
-            cache.publish(key, result)
-            if cache.eligible():
-                return result
-    except (MemoryError, OverflowError):
-        pass
-    return _uncached_pattern_reason(text)
 
 
 # The privacy rule fails closed, twice.
@@ -1024,6 +759,21 @@ class RememberingPolicy:
         self.path = self.vault / ".knowledgeos/remembering-policy.json"
         self.state = self._load()
 
+    @property
+    def state(self):
+        return self._current
+
+    @state.setter
+    def state(self, state):
+        """The state, with the fingerprints of everything forgotten by the way they are cut."""
+        self._current, self._forgotten_prints = state, {}
+        for record in state["forgotten"].values():
+            self._remember_prints(record)
+
+    def _remember_prints(self, record):
+        for fp in record["fingerprints"]:
+            self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+
     def _checked(self):
         try:
             plain_vault_path(self.vault, self.path)
@@ -1243,13 +993,9 @@ class RememberingPolicy:
         pattern_reason = _pattern_reason(text)
         if pattern_reason:
             return pattern_reason
-        expected = {}
-        for record in self.state["forgotten"].values():
-            for fp in record["fingerprints"]:
-                expected.setdefault(_print_kind(fp), set()).add(fp["sha256"])
-        if expected:
+        if self._forgotten_prints:
             units = _units(text)
-            for (kind, width), digests in expected.items():
+            for (kind, width), digests in self._forgotten_prints.items():
                 if not digests.isdisjoint(_window_digests(units, kind, width)):
                     return "forgotten_literal"
         return None
@@ -1274,7 +1020,7 @@ class RememberingPolicy:
             if not historical and relative in self.state["superseded"]:
                 plain_vault_path(self.vault, path)
                 return _ExcludedSource()
-            expected = gate._binding_file(path)
+            expected = gate._plain_file(path)
             if expected is None:
                 return _UnavailableSource()
             descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -1289,6 +1035,8 @@ class RememberingPolicy:
                 if (revision(before) != revision(after)
                         or before.st_ctime_ns != after.st_ctime_ns or len(raw) != after.st_size):
                     return _UnavailableSource()
+                # The folders are checked after the read, when they can have been swapped for a
+                # link. That is enough: the file that was read is the one at this plain path.
                 current = gate._binding_file(path)
                 if (current is None or revision(current) != revision(after)
                         or current.st_ctime_ns != expected.st_ctime_ns):
@@ -1381,7 +1129,7 @@ class RememberingPolicy:
         try:
             conn.executescript(_SCHEMA_SQL)
             for path in files:
-                relative, parsed = _process_file((path, self.vault, lookup))
+                relative, parsed = _process_file((path, self.vault, lookup, self))
                 if isinstance(parsed, Exception):
                     raise PolicyError(UNAVAILABLE)
                 note, links, _fts, _signature = parsed
@@ -1424,10 +1172,12 @@ class RememberingPolicy:
                 if record["sha256"] != expected:
                     raise PolicyError("A different source version was already forgotten; no memory changed.")
                 return
-            self.state["forgotten"][relative] = {
+            record = {
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "fingerprints": _fingerprints(text),
             }
+            self.state["forgotten"][relative] = record
+            self._remember_prints(record)
             self._publish()
 
     def supersede(self, path, expected, replacement, replacement_expected):

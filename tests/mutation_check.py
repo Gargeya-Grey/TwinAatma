@@ -68,15 +68,11 @@ MUTATIONS = [
         '        accepted = {"y", "yes", "yes-wipe"}',
     ),
     (
-        # Round 11 HIGH: skip the hash once the budget is spent.
+        # Round 11 HIGH: compare size and time only.
         "reads.same_size_same_mtime_edit_is_seen",
         "knowledgeos/indexer.py",
-        """            hashed += info.st_size
-            signature = _file_signature(path)""",
-        """            if hashed + info.st_size > hash_budget_bytes:
-                continue
-            hashed += info.st_size
-            signature = _file_signature(path)""",
+        """if disk[path] != indexed.get(path)}""",
+        """if disk[path][:2] != (indexed.get(path) or [])[:2]}""",
     ),
     (
         # Round 11 HIGH: serve every row straight from the index again, so a removed tag
@@ -181,6 +177,11 @@ MUTATIONS = [
                 "knowledgeos/search.py",
                 """'' AS snippet""",
                 """substr(f.body, 1, 160) AS snippet""",
+            ),
+            (
+                "knowledgeos/search.py",
+                """{"snippet": ""}""",
+                """{"snippet": row.get("snippet") or ""}""",
             ),
             (
                 "knowledgeos/indexer.py",
@@ -312,14 +313,9 @@ MUTATIONS = [
     (
         # Revert the frozen-index notice.
         "reads.a_frozen_index_says_so",
-        [
-            ("knowledgeos/memory.py",
-             '''        if self.index_locked and not self.index_blocked:''',
-             '''        if False:'''),
-            ("knowledgeos/memory.py",
-             '''        elif self.index_locked:''',
-             '''        elif False:'''),
-        ],
+        "knowledgeos/memory.py",
+        '''        elif self.index_locked:''',
+        '''        elif False:''',
     ),
 
     # --- round thirteen -----------------------------------------------------
@@ -337,8 +333,8 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/indexer.py",
-                """            if current_digest and current_digest == expected_digest:""",
-                """            if current_digest:""",
+                """                trusted = index_digest(conn) == stored["index"]""",
+                """                trusted = True""",
             ),
             (
                 "knowledgeos/memory.py",
@@ -366,13 +362,13 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/indexer.py",
-                """            if current_digest and current_digest == expected_digest:""",
-                """            if current_digest:""",
+                """                trusted = index_digest(conn) == stored["index"]""",
+                """                trusted = True""",
             ),
             (
                 "knowledgeos/indexer.py",
-                """            for path in _indexed_paths(cur):""",
-                """            for path in {r[0] for r in cur.execute("SELECT path FROM notes")}:""",
+                """            indexed = _indexed_paths(cur)""",
+                """            indexed = {r[0] for r in cur.execute("SELECT path FROM notes")}""",
             ),
         ],
     ),
@@ -550,9 +546,9 @@ MUTATIONS = [
     ),
     (
         "autopilot.a_partial_rebuild_is_not_success",
-        "knowledgeos/memory.py",
-        '''            failed = counts.get("failed") or []''',
-        '''            failed = []''',
+        "knowledgeos/indexer.py",
+        '''        if out["counts"].get("failed"):''',
+        '''        if False:''',
     ),
     (
         "reads.drift_uses_the_files_during_a_blocked_rebuild",
