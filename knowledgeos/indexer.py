@@ -738,10 +738,6 @@ def index_state(db_path: Path | str) -> str:
     return "ok" if index_schema_problem(db_path) is None else "corrupt"
 
 
-def index_is_healthy(db_path: Path | str) -> bool:
-    return index_state(db_path) == "ok"
-
-
 # --------------------------------------------------------------------------- #
 # quarantine + locking
 # --------------------------------------------------------------------------- #

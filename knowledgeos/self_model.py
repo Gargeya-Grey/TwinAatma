@@ -42,14 +42,6 @@ class SelfModel:
         }
 
 
-def _normalize_heading(text: str) -> str:
-    # Strip markdown heading markers and leading emoji/symbols
-    t = text.strip()
-    t = re.sub(r"^#+\s*", "", t)
-    t = re.sub(r"^[^\w]+", "", t, flags=re.UNICODE)
-    return t.strip().lower()
-
-
 def _split_sections(body: str) -> dict[str, str]:
     """Use the writer's canonical markers, aliases, and ambiguity checks."""
     from knowledgeos.gate import section_body
@@ -78,25 +70,3 @@ def load_self(path: Path) -> SelfModel:
     return SelfModel(path=path, frontmatter=fm, body=body, sections=_split_sections(body))
 
 
-CANONICAL_SELF_SECTIONS = """
-## Operating Heuristics & Rules of Thumb
-<!-- kos:section=heuristics -->
-
-## Values Hierarchy
-<!-- kos:section=values -->
-
-## Mental Models
-<!-- kos:section=mental_models -->
-
-## Anti-Goals
-<!-- kos:section=anti_goals -->
-
-## Active Bets
-<!-- kos:section=active_bets -->
-*Current strategic bets / commitments the agent should treat as live context.*
-
-## Drift Log
-<!-- kos:section=drift_log -->
-| Topic | Shift Observed | Date Flagged | Evidence |
-|---|---|---|---|
-""".strip()

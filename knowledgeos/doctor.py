@@ -95,7 +95,7 @@ def _check_hook_interpreter(vault: Path, hooks_dir: Path) -> bool:
     # A hook that runs `twinaatma hook <name>` has no script directory at all, so the
     # rule only applies to commands that name a `.py` file.
     scripted = [command for command in commands if ".py" in command or "knowledgeos hook" in command]
-    if scripted and not all("-P" in command.split() for command in scripted):
+    if scripted and not all({"-P", "-I"} & set(command.split()) for command in scripted):
         print("  [WARNING] A hook is launched without -P, so its own folder is on sys.path.")
         print("            A file there named json.py would run on every chat.")
         print("            Re-run `twinaatma init` to fix the command.")

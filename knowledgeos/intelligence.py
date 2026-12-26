@@ -11,7 +11,6 @@ from typing import Any
 from knowledgeos.evolution import list_open_proposals, pending_outcome_reviews
 from knowledgeos.memory import MemoryAPI
 from knowledgeos.parser import parse_frontmatter
-from knowledgeos.self_model import load_self
 from knowledgeos.data_ops import write_generated
 from knowledgeos.indexer import iter_notes
 from knowledgeos.remembering import RememberingPolicy

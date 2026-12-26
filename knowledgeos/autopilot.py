@@ -135,7 +135,6 @@ def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any
 
 
 _IDENTITY_SECTIONS = ("heuristics", "values", "mental_models", "anti_goals", "active_bets")
-_UNSET_SECTION = "Unknown. No owner-confirmed"
 _SECTION_MARKER = re.compile(r"<!--.*?-->", re.DOTALL)
 ONBOARDING_KEY = "onboarding"
 _ONBOARDING_PROMPT = (
@@ -171,14 +170,16 @@ def confirmed_sections(identity: Any) -> dict[str, str]:
     """The identity sections the person has filled, by key, without the section markers.
 
     The line `init` wrote ("Unknown. No owner-confirmed ...") is left out, not the whole
-    section: an approved addition is appended below that line, and it is the person's.
+    section: before 0.5 an approved addition was appended below that line.
     """
+    from knowledgeos.gate import UNSET_SECTION
+
     sections = identity.get("sections") if isinstance(identity, dict) else None
     confirmed: dict[str, str] = {}
     for key in _IDENTITY_SECTIONS if isinstance(sections, dict) else ():
         text = _SECTION_MARKER.sub("", str(sections.get(key) or ""))
         body = "\n".join(line for line in text.splitlines()
-                         if not line.strip().startswith(_UNSET_SECTION)).strip()
+                         if not line.strip().startswith(UNSET_SECTION)).strip()
         if body:
             confirmed[key] = body
     return confirmed
@@ -485,6 +486,18 @@ def _breathe(
     return payload
 
 
+# The ended chats that are kept: enough for a retry of a wrap-up. The notes hold the rest.
+ENDED_SESSIONS_KEPT = 50
+
+
+def _forget_old_ended(sessions: dict[str, Any]) -> None:
+    """A chat that did not end stays, because the person can still be asked about it."""
+    ended = [key for key, row in sessions.items() if row.get("status") == "ended"]
+    ended.sort(key=lambda key: float(sessions[key].get("ended_at") or 0))
+    for key in ended[:-ENDED_SESSIONS_KEPT]:
+        del sessions[key]
+
+
 def mark_session_ended(vault: Path, session_id: str | None = None,
                        summary_digest: str = "", end_result: dict | None = None) -> None:
     with state_lock(vault):
@@ -496,6 +509,7 @@ def mark_session_ended(vault: Path, session_id: str | None = None,
             state["sessions_completed"] = int(state.get("sessions_completed") or 0) + 1
         record.update(status="ended", ended_at=time.time(), summary_digest=summary_digest,
                       end_result=end_result or {})
+        _forget_old_ended(sessions)
         state["last_session_end_ts"] = time.time()
         _session_flags(state)
         save_state(vault, state)

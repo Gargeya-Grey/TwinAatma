@@ -36,6 +36,10 @@ def resolve_executable(name: str, *, forbid_under: Path | str | None = None) -> 
     the whole bug. Only absolute ``PATH`` entries are considered, and a candidate that
     resolves inside ``forbid_under`` is rejected even if ``PATH`` lists that directory —
     a vault directory on ``PATH`` must not be able to shadow a system tool.
+
+    The path is the one on ``PATH``, not where a link leads. A version manager (mise,
+    Volta) puts links to one program there, and that program looks at the name it was
+    called by.
     """
     if not name or os.path.isabs(name):
         return name if name and Path(name).is_file() else None
@@ -66,12 +70,12 @@ def resolve_executable(name: str, *, forbid_under: Path | str | None = None) -> 
             try:
                 if not _runnable_file(path):
                     continue
-                resolved = path.resolve()
+                places = (path.parent.resolve(), path.resolve())
             except OSError:
                 continue
-            if banned is not None and _is_within(resolved, banned):
+            if banned is not None and any(_is_within(place, banned) for place in places):
                 continue
-            return str(resolved)
+            return str(path)
     return None
 
 

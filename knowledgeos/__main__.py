@@ -523,7 +523,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
     if described.get("allow_destructive"):
         print()
         print("  DESTRUCTIVE: the agent waived the section-retention floor for this change.")
-        print("  Read the '-' lines above carefully: most of this section may be deleted.")
+        print("  Read the '-' lines below carefully: most of this section may be deleted.")
     print()
     print("What this replaces in People/Self.md:")
     print("=" * 60)
@@ -584,8 +584,13 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
         return 1, {}
 
     result = gate.approve_interactive(vault, api.self_path, api.proposals_dir, str(candidate))
-    print(json.dumps(result, indent=2))
-    return (0 if result.get("ok") else 1), result
+    if not result.get("ok"):
+        print(result.get("error") or "The change was not applied.", file=sys.stderr)
+        if result.get("hint"):
+            print(result["hint"], file=sys.stderr)
+        return 1, result
+    print("Applied. Your profile (People/Self.md) holds this change now.")
+    return 0, result
 
 
 def _preview_diff(

@@ -15,19 +15,17 @@ import json
 import re
 import secrets
 import sqlite3
+import unicodedata
 from pathlib import Path
 from typing import Any
 
 from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
-from knowledgeos.self_model import SECTION_ALIASES, load_self
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
                                      metadata_text, policy_boundary)
 from knowledgeos.words import composed, spaced, unspaced
 
 SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
-PROPOSAL_MODES = {"replace", "append"}
-_TABLE_HEADER = ["| Topic | Shift Observed | Date Flagged | Evidence |", "|---|---|---|---|"]
 FENCE_RE = re.compile(r"(`{3,})")
 STARTUP_CONTEXT_BYTES = 16 * 1024
 SNIPPET_CHARS = 180
@@ -56,12 +54,15 @@ def _one_line(text: Any) -> str:
 
 
 def _slug_filename(text: Any, max_len: int = 60) -> str:
-    """Filesystem-safe name that keeps non-ASCII words (CJK titles used to collapse)."""
-    words = str(text or "").split()
+    """Filesystem-safe name that keeps non-ASCII words (CJK titles used to collapse).
+
+    A combining mark is part of its letter: without them Hindi and Thai lose their vowels.
+    """
+    words = composed(str(text or "")).split()
     cleaned: list[str] = []
     for word in words:
         kept = "".join(
-            ch for ch in word if ch.isalnum() or ch in {"-", "_", "."}
+            ch for ch in word if ch.isalnum() or ch in "-_." or unicodedata.category(ch)[0] == "M"
         )
         if kept:
             cleaned.append(kept)
@@ -1599,49 +1600,6 @@ def _task_excerpt(body: str, task_hint: str, max_chars: int) -> tuple[str, int]:
         matcher.close()
 
 
-def _extract_proposed(text: str) -> str | None:
-    """Content of the single ```markdown block (see knowledgeos.gate)."""
-    from knowledgeos import gate
-
-    return gate.extract_proposed(text)
-
-
-def _section_body(self_text: str, section_key: str) -> str | None:
-    from knowledgeos import gate
-
-    return gate.section_body(self_text, section_key)
-
-
-def _section_digest(self_text: str, section_key: str) -> str:
-    from knowledgeos import gate
-
-    try:
-        return gate.section_digest(self_text, section_key)
-    except ValueError:
-        return ""
-
-
-def _append_unique(old_body: str, new_body: str) -> str:
-    from knowledgeos import gate
-
-    merged, _changed = gate.append_unique(old_body, new_body)
-    return merged
-
-
-def _replace_self_section(
-    self_text: str,
-    section_key: str,
-    new_body: str,
-    mode: str = "replace",
-) -> tuple[str, bool]:
-    from knowledgeos import gate
-
-    try:
-        return gate.replace_section(self_text, section_key, new_body, mode=mode)
-    except ValueError:
-        return self_text, False
-
-
 TOOL_SPECS = [
     {
         "name": "memory_self_get",
@@ -1991,10 +1949,11 @@ def _missing_args(name: str, args: dict[str, Any]) -> list[str]:
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
     words = " ".join(str(text or "").split())
-    first = re.split(r"(?<=[.!?])\s", words, maxsplit=1)[0]
+    # Japanese and Chinese put no space after a sentence.
+    first = re.split(r"(?<=[.!?\u0964])\s|(?<=[\u3002\uff01\uff1f])", words, maxsplit=1)[0]
     if len(first) > max_len:
         first = first[:max_len].rsplit(" ", 1)[0]
-    return first.rstrip(" .:;,-")
+    return first.rstrip(" .:;,-\u3002\u0964")
 
 
 def _capture_call(api: MemoryAPI, args: dict[str, Any]) -> dict[str, Any]:
