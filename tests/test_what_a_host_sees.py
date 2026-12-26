@@ -74,8 +74,8 @@ class WhatAHostSees(TempVaultCase):
         for needed in ("The person's own", "When they state a fact", "memory_capture", "unasked.",
                        "Before you answer about them", "memory_session_start."):
             self.assertIn(needed, text[:240])
-        for needed in ("search files", "memory_search"):
-            self.assertIn(needed, text[:512])
+        for needed in ("search files", "memory_search", "translate"):
+            self.assertIn(needed, text.splitlines()[0])
 
     def test_a_fact_is_saved_in_the_language_it_was_told_in(self):
         """Both hosts wrote a Hindi and a Japanese fact down in English. The next question comes

@@ -537,7 +537,7 @@ def mark_orphan_if_open(vault: Path, session_id: str | None = None) -> bool:
 
 # Codex shows its model the first 247 characters and hides the tools behind a search, so both
 # orders stand in front: save what they state, and look before you answer.
-AGENT_INSTRUCTIONS_COMPACT = """The person's own long-term memory. When they state a fact about their life, people, work or plans, save it with memory_capture before you reply, unasked. Before you answer about them or their work, call memory_session_start. It holds the preferences, decisions, projects and facts they chose to keep, shared by every assistant they use. Call memory_session_start with task_hint = their goal, before you search files for the answer. memory_search looks up one more fact.
+AGENT_INSTRUCTIONS_COMPACT = """The person's own long-term memory. When they state a fact about their life, people, work or plans, save it with memory_capture before you reply, unasked. Before you answer about them or their work, call memory_session_start. A text they give you to translate, correct or sum up is not a fact about them: do not save it. This memory holds the preferences, decisions, projects and facts they chose to keep, shared by every assistant they use. Call memory_session_start with task_hint = their goal, before you search files for the answer. memory_search looks up one more fact.
 
 In every meaningful chat:
 1) Call memory_session_start first. Keep the returned session_id and pass it on retries and to memory_session_end, so that two chats at the same time stay separate. If soft_prompt is set, say it once in plain words.
