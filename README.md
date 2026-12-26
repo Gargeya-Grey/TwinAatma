@@ -115,6 +115,9 @@ uv tool uninstall twinaatma
 ```
 
 Your notes stay in your vault folder. They are plain files, with or without TwinAatma.
+One small folder outside the vault stays too, with the record of your decisions:
+`~/.local/share/TwinAatma` ([Windows](docs/reference.md#where-things-are)). Keep it if you may
+come back; delete it if you will not.
 
 ## If something does not work
 
