@@ -1,6 +1,7 @@
 """Validate a vault's notes against the portable metadata schema (stdlib only)."""
 from __future__ import annotations
 
+import functools
 import re
 from datetime import date
 from pathlib import Path
@@ -182,8 +183,11 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
     from knowledgeos.remembering import RememberingPolicy
     policy = RememberingPolicy(vault)
 
+    # One look at each note, not one for each of its links.
+    readable = functools.lru_cache(maxsize=None)(lambda rel: policy.read(vault / rel) is not None)
+
     def shown(rel: str) -> str:
-        return rel if policy.read(vault / rel) is not None else "[Excluded source]"
+        return rel if readable(rel) else "[Excluded source]"
 
     for diagnostics in (errors, warnings):
         for index, diagnostic in enumerate(diagnostics):
@@ -192,7 +196,7 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
                 diagnostic["other"] = shown(diagnostic["other"])
             if "candidates" in diagnostic:
                 diagnostic["candidates"] = [shown(rel) for rel in diagnostic["candidates"]]
-            if path and policy.read(vault / path) is None:
+            if path and not readable(path):
                 diagnostics[index] = {key: value for key, value in diagnostic.items()
                                       if key in {"issue", "field", "fields"}}
                 diagnostics[index].update(path="[Excluded source]", redacted=True)

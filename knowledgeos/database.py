@@ -24,5 +24,12 @@ def checked_database_path(database: Path | str) -> Path:
 
 
 def connect_database(database: Path | str, *, timeout: float = 5.0) -> sqlite3.Connection:
-    """Open the checked disk index with the caller's existing busy timeout."""
-    return sqlite3.connect(checked_database_path(database), timeout=timeout)
+    """Open the checked disk index with the caller's existing busy timeout.
+
+    A reader of this kind of index writes beside it. On a disk or in a folder that takes no
+    writes, the file is opened as one that nobody changes.
+    """
+    path = checked_database_path(database)
+    if path.exists() and not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
+        return sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True, timeout=timeout)
+    return sqlite3.connect(path, timeout=timeout)

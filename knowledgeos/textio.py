@@ -140,6 +140,9 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+            # Read here, not before the write: on exFAT and FAT32 a file gets another number
+            # with its first bytes.
+            info = os.fstat(handle.fileno())
         if mode is not None:
             os.chmod(tmp, mode)
         for attempt in range(6):
@@ -149,9 +152,7 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
                 raise OSError("refusing to replace a target from an unexpected temp file")
             try:
                 if exclusive:
-                    # link is an atomic create-if-absent on the same filesystem. Unlike
-                    # replace, it cannot overwrite a hook another writer just installed.
-                    os.link(tmp, path)
+                    _create_from(tmp, path)
                 else:
                     os.replace(tmp, path)
                 break
@@ -168,6 +169,28 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
         with contextlib.suppress(OSError):
             if tmp.exists():
                 tmp.unlink()
+
+
+def _create_from(tmp: Path, path: Path) -> None:
+    """Give a finished file its name, unless the name is taken.
+
+    A link is an atomic create-if-absent on one disk, and it cannot replace a file that
+    another writer just made. exFAT, FAT32 and some network disks have no links. There the
+    name is claimed with an empty file first, and the finished file takes its place.
+    """
+    try:
+        os.link(tmp, path)
+        return
+    except FileExistsError:
+        raise
+    except OSError:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            path.unlink()
+        raise
 
 
 def dominant_newline(original: bytes) -> str:

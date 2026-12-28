@@ -58,7 +58,29 @@ def load_state(vault: Path) -> dict[str, Any]:
             raise OSError("Session state changed while preserving its recovery copy")
         path.unlink()
         return {}
-    return RememberingPolicy(vault).scrub(data) if isinstance(data, dict) else {}
+    return _in_shape(RememberingPolicy(vault).scrub(data)) if isinstance(data, dict) else {}
+
+
+_NUMBERS = {"real_sessions", "sessions_completed", "first_session_ts", "last_drift_propose_ts", "last_breathe_ts",
+            "last_real_session_ts", "last_session_end_ts"}
+_TEXTS = {"last_session_id", "last_task_hint", "updated_at"}
+
+
+def _in_shape(state: dict[str, Any]) -> dict[str, Any]:
+    """The state without the entries of another type. The file lies in the vault, where anybody writes."""
+    def fits(key: str, value: Any) -> bool:
+        if key in _NUMBERS:
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if key in _TEXTS:
+            return isinstance(value, str)
+        if key == "soft_prompts_asked":
+            return isinstance(value, list) and all(isinstance(item, str) for item in value)
+        return key != "sessions" or isinstance(value, dict)
+
+    kept = {key: value for key, value in state.items() if fits(key, value)}
+    if "sessions" in kept:
+        kept["sessions"] = {key: row for key, row in kept["sessions"].items() if isinstance(row, dict)}
+    return kept
 
 
 def save_state(vault: Path, state: dict[str, Any]) -> None:
@@ -78,7 +100,9 @@ def state_lock(vault: Path):
 
 def validate_session_id(value: str) -> None:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value):
-        raise ValueError("session_id must be 1-128 letters, numbers, dots, colons, underscores or hyphens")
+        from knowledgeos.arguments import BadArgument
+
+        raise BadArgument("session_id must be 1-128 letters, numbers, dots, colons, underscores or hyphens")
 
 
 def _session_flags(state: dict[str, Any]) -> None:

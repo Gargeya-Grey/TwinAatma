@@ -528,6 +528,9 @@ def holds_marked_block(text: str = "") -> bool:
     return False
 
 
+_NOT_TEXT = re.compile(r"true|false|yes|no|on|off|y|n|null|~|[-+]?\.?(?:inf|nan)|[-+.]?\d[\w.:+-]*", re.I)
+
+
 def metadata_text(value) -> str:
     """One line of text as a metadata value that this reader and a full parser read as text.
 
@@ -544,9 +547,9 @@ def metadata_text(value) -> str:
         understood = _BlockReader([]).value(text, 0)
     except _NotUnderstood:
         understood = None
-    # `<<` and `=` are words of their own to a full parser.
+    # `<<` and `=` are words of their own to a full parser, `Yes` and `1984` are no text.
     if (understood == text and text[0] not in _KEY_STARTS and not _KEY_END.search(text)
-            and text not in ("<<", "=")):
+            and text not in ("<<", "=") and not _NOT_TEXT.fullmatch(text)):
         return text
     if '"' not in text and "\\" not in text:
         return '"' + text + '"'

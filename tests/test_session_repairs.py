@@ -88,8 +88,9 @@ class SessionRepairTests(TempVaultCase):
         self.assertTrue(state['session_open'])
         self.assertEqual(state['sessions']['chat-b']['status'],'open')
         self.assertEqual(state['sessions']['chat-a']['status'],'ended')
-        conflict=dispatch(api,'memory_session_end',{'session_id':'chat-a','summary':'Different summary'})
-        self.assertIn('error',conflict)
+        more=dispatch(api,'memory_session_end',{'session_id':'chat-a','summary':'Different summary'})
+        self.assertNotEqual(more['captured']['path'],first['captured']['path'])
+        self.assertIn('Unique alpha summary',(self.vault/first['captured']['path']).read_text(encoding='utf-8'))
 
     def test_concurrent_same_title_captures_preserve_every_body(self):
         import concurrent.futures, threading

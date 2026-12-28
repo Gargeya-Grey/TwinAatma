@@ -143,7 +143,8 @@ def main(argv: list[str], stdin: Any = None, stdout: Any = None) -> int:
     """`twinaatma hook claude-code --vault <path>`: event JSON on stdin, context on stdout."""
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
     try:
-        vault = Path(argv[argv.index("--vault") + 1]).expanduser()
+        joined = [part[len("--vault="):] for part in argv if part.startswith("--vault=")]
+        vault = Path(joined[0] if joined else argv[argv.index("--vault") + 1]).expanduser()
         text = context_for(json.loads(stdin.read() or "{}"), vault)
         if text:
             stdout.write(text + "\n")

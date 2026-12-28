@@ -138,14 +138,15 @@ class OutcomeRecordingTests(TempVaultCase):
         self.assertFalse(self.proposal_files())
 
     def test_serialization_is_lossless_or_refuses_without_any_changed_bytes(self):
-        values = ("A person's lesson", 'A "quoted" lesson', "C:\\Trips\\notes", "Keep [literal] brackets", " leading and trailing ")
+        values = ("A person's lesson", 'A "quoted" lesson', "C:\\Trips\\notes", "Keep [literal] brackets", " leading and trailing ",
+                  "true", "no", "[a, b]", "A person's \"quoted\" lesson")
         for index, value in enumerate(values):
             name = "valid" + str(index)
             self.decision(name)
             result = self.record(self.reviewed(name, lesson=value))
             self.assertTrue(result.get("recorded"), result)
             self.assertEqual(self.api().get_note("Decisions/" + name + ".md")["frontmatter"]["lesson"], value)
-        rejected = ("true", "no", "[a, b]", "A person's \"quoted\" lesson", "line\nsecond", "nul\x00value", "", "   ")
+        rejected = ("line\nsecond", "nul\x00value", "", "   ")
         for index, value in enumerate(rejected):
             name = "refused" + str(index)
             source = self.decision(name)

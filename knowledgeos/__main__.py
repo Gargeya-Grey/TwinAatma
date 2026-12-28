@@ -839,7 +839,7 @@ def _cmd_breathe(argv: list[str], root: Path) -> int:
         source="prewarm" if args.prewarm else "agent",
     )
     print(json.dumps(result, indent=2, default=str))
-    return 0
+    return 1 if result.get("error") else 0
 
 
 def _cmd_mcp(argv: list[str], root: Path) -> int:

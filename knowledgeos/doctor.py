@@ -332,6 +332,40 @@ def _check_policy(vault: Path) -> bool:
     return True
 
 
+def _check_folders(vault: Path) -> bool:
+    """Whether a save, a draft and the state of the memory have a place to go."""
+    from knowledgeos.gate import _state_home
+
+    fine = True
+    for name in ("Inbox", "People", "People/Self-Proposals"):
+        folder = vault / name
+        if os.path.lexists(folder) and (folder.is_symlink() or not folder.is_dir()):
+            print(f"  [ERROR] {name} is a file or a link, not a folder of this vault, so nothing can be saved in it.")
+            print(f"          Move it away: {folder}")
+            fine = False
+    state = _state_home()
+    while not state.exists():
+        state = state.parent
+    for folder in (vault, vault / "Inbox", vault / ".knowledgeos", vault / "People", vault / "People" / "Self-Proposals",
+                   state):
+        if folder.is_dir() and not os.access(folder, os.W_OK):
+            print(f"  [ERROR] This folder cannot be written, so nothing new can be remembered: {folder}")
+            fine = False
+    return fine
+
+
+def _check_profile_is_given(vault: Path) -> bool:
+    """Ask for the profile as an assistant does."""
+    from knowledgeos.memory import MemoryAPI, dispatch
+
+    answer = dispatch(MemoryAPI(vault), "memory_self_get")
+    if "error" in answer:
+        print(f"  [ERROR] No assistant can read the profile: {answer['error']}")
+        print("          People/Self.md must be an ordinary file without a privacy key in its metadata.")
+        return False
+    return True
+
+
 def _check_approved_profile(vault: Path) -> None:
     from knowledgeos.approved_profile import NOTICE, change
 
@@ -428,6 +462,7 @@ def run_doctor(vault: Path) -> int:
         print(f"  [WARNING] Missing directories: {', '.join(missing)} (created on demand).")
     else:
         print("  [OK] All core vault directories are present.")
+    passed &= _check_folders(vault)
 
     # A missing required section used to be a `[WARNING]` and the run still ended
     # `PASSED` with exit 0, even though `memory_propose_self_update` for that section
@@ -442,6 +477,7 @@ def run_doctor(vault: Path) -> int:
     else:
         try:
             from knowledgeos.gate import SECTION_ALIASES, section_body
+            from knowledgeos.host_setup import _shell_line
 
             identity = self_file.read_text(encoding="utf-8", errors="replace")
         except (OSError, UnicodeError) as exc:
@@ -463,12 +499,12 @@ def run_doctor(vault: Path) -> int:
                     "  [ERROR] Self.md is missing section(s) the gate writes: "
                     f"{', '.join(absent)}."
                 )
-                print(
-                    "  [ERROR] Proposals for those sections will be rejected. Restore them "
-                    "from the template, or re-run init."
-                )
+                print("  [ERROR] A change to those sections cannot be drafted. This command writes a complete")
+                print("          profile beside yours, as People/Self.new.md, to copy the headings from:")
+                print(f"            {_shell_line(['twinaatma', 'init', str(vault), '--force'])}")
             elif absent is not None:
                 print("  [OK] All writable identity sections are present.")
+            passed &= _check_profile_is_given(vault)
 
     print("\n[*] Checking Git (optional)...")
     if not (vault / ".git").exists():

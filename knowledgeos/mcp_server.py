@@ -32,11 +32,12 @@ class MCPServer:
         msg_id = msg.get("id")
         params = msg.get("params") or {}
 
-        # Notifications have no id
-        if method == "notifications/initialized":
+        # A message without an id is a notification, and nobody waits for an answer to it.
+        if msg_id is None:
             return None
-        if method == "notifications/cancelled":
-            return None
+        if not isinstance(params, dict):
+            return {"jsonrpc": "2.0", "id": msg_id,
+                    "error": {"code": -32602, "message": "`params` must be an object"}}
 
         if method == "initialize":
             from knowledgeos import __version__
@@ -68,7 +69,7 @@ class MCPServer:
 
         if method == "tools/call":
             name = params.get("name")
-            arguments = params.get("arguments") or {}
+            arguments = params.get("arguments")
             try:
                 if not is_vault_root(self.vault):
                     # The folder was moved or deleted. A call would start a second, empty
@@ -104,9 +105,6 @@ class MCPServer:
                     },
                 }
 
-        # Unknown method
-        if msg_id is None:
-            return None
         return {
             "jsonrpc": "2.0",
             "id": msg_id,

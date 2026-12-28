@@ -287,25 +287,39 @@ def _signing_key() -> bytes | None:
     if override:
         return override.encode("utf-8")
     path = _key_path()
+
+    def stored() -> bytes | None:
+        if not path.exists():
+            return None
+        data = path.read_text(encoding="ascii", errors="replace").strip()
+        if len(data) < 32:
+            return None
+        try:
+            return bytes.fromhex(data)
+        except ValueError:
+            return data.encode("utf-8")
+
     try:
-        if path.exists():
-            data = path.read_text(encoding="ascii", errors="replace").strip()
-            if len(data) >= 32:
-                try:
-                    return bytes.fromhex(data)
-                except ValueError:
-                    return data.encode("utf-8")
+        key = stored()
+        if key:
+            return key
         path.parent.mkdir(parents=True, exist_ok=True)
         raw = secrets.token_bytes(32)
         # Through the shared writer: a predictable `.tmp` beside the signing key was one
         # more name an agent could pre-plant a hardlink at.
-        from knowledgeos.textio import atomic_write
+        from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes
 
-        atomic_write(path, raw.hex(), "\n")
+        payload = raw.hex().encode("ascii")
         try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+            atomic_create_bytes(path, payload, mode=0o600)
+        except FileExistsError:
+            # Another program made the key a moment ago, and what it signs must stay valid.
+            key = stored()
+            if key:
+                return key
+            atomic_write_bytes(path, payload)  # the file holds no key
+            with contextlib.suppress(OSError):
+                os.chmod(path, 0o600)
         return raw
     except OSError:
         return None

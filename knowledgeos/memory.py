@@ -6,6 +6,7 @@ unless explicitly accepted.
 from __future__ import annotations
 
 from collections import Counter
+import contextlib
 import datetime
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -689,12 +690,13 @@ class MemoryAPI:
                     "-c", "protocol.ext.allow=never",
                     "--no-pager",
                     "log", f"--since={days}.days.ago", "--name-only", "--pretty=format:",
+                    "-z",  # names as they are; without it git writes "B\\303\\274ro" for "Büro"
                 ],
                 cwd=self.vault,
             )
             if proc is not None and proc.returncode == 0:
                 counts: dict[str, int] = {}
-                for line in proc.stdout.splitlines():
+                for line in proc.stdout.replace("\0", "\n").split("\n"):
                     line = line.strip().replace("\\", "/")
                     if line.endswith(".md"):
                         folder = line.split("/", 1)[0] if "/" in line else "(root)"
@@ -992,6 +994,12 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         # "the last 7 days" because the stored date disagreed with the note. The date that
         # counts is the one in the file, and the window is re-applied to it.
         rows = self._refresh_rows(rows, "")
+        for row in rows:
+            if not row.get("created") and not row.get("updated"):
+                # A note that the person typed without dates. The day of the file is what is known.
+                with contextlib.suppress(OSError):
+                    changed = self._resolve(str(row["path"])).stat().st_mtime
+                    row["updated"] = datetime.date.fromtimestamp(changed).isoformat()
         rows = [row for row in rows if max(str(row.get("created") or ""), str(row.get("updated") or "")) >= since]
         rows.sort(key=lambda row: str(row.get("updated") or ""), reverse=True)
         rows = rows[:limit]
@@ -1279,25 +1287,32 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             validate_session_id(chosen)
             fingerprint = hashlib.sha256(json.dumps([summary.strip(), capture_title.strip()]).encode()).hexdigest()
             record = sessions.get(chosen, {})
-            if record.get("status") == "ended":
-                if record.get("summary_digest") != fingerprint:
-                    return {"error": "This session already ended with different summary content."}
+            if record.get("status") == "ended" and fingerprint in (
+                    record.get("summary_digest"), *(record.get("earlier_summaries") or ())):
                 return record["end_result"]
-            if record.get("pending_summary_digest") and record["pending_summary_digest"] != fingerprint:
-                return {"error": "This session has an unfinished save with different summary content."}
+            if not summary.strip() and record.get("status") != "ended" and record.get("pending_summary_digest"):
+                return {"error": "The summary of this chat was not saved yet. Send the same summary again."}
             if summary.strip():
                 # Persist the effective title before capture. A crash after the
                 # note write must remain retryable even after midnight.
                 sessions = state.setdefault("sessions", {})
                 record = sessions.setdefault(chosen, {"status": "open"})
+                title = capture_title.strip() or f"Session {datetime.date.today().isoformat()}"
+                if record.get("pending_summary_digest", fingerprint) != fingerprint:
+                    # The chat went on, and its second summary is a note of its own.
+                    record.update(capture_title=title, capture_id=f"session:{chosen}:{fingerprint}")
+                    if record.get("summary_digest"):
+                        record["earlier_summaries"] = [*(record.get("earlier_summaries") or ()),
+                                                       record["summary_digest"]]
                 record["pending_summary_digest"] = fingerprint
-                record.setdefault("capture_title", capture_title.strip() or f"Session {datetime.date.today().isoformat()}")
+                record.setdefault("capture_title", title)
                 save_state(self.vault, state)
                 capture_title = record["capture_title"]
-            return self._session_end(summary, capture_title, chosen, fingerprint)
+            return self._session_end(summary, capture_title, chosen, fingerprint,
+                                     record.get("capture_id") or f"session:{chosen}")
 
     def _session_end(self, summary: str, capture_title: str, session_id: str,
-                     summary_digest: str) -> dict[str, Any]:
+                     summary_digest: str, capture_id: str) -> dict[str, Any]:
         """End-of-session: optional Inbox capture + remaining twin work."""
         from knowledgeos.autopilot import mark_session_ended, soft_prompt_for_human
 
@@ -1309,7 +1324,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 title,
                 f"## Session summary\n\n{text}\n",
                 tags=["session", "episodic"],
-                request_id="session:" + session_id,
+                request_id=capture_id,
             )
             if not result["captured"].get("ok"):
                 result["error"] = "The session summary was not saved; this session remains unfinished."
@@ -1969,13 +1984,6 @@ for _tool in TOOL_SPECS:
                             "destructiveHint": _tool["name"] not in _READS | _ADDS, "openWorldHint": False}
 
 
-def _as_int(value: Any, default: int) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
 _SPEC_BY_NAME: dict[str, dict[str, Any]] = {}
 
 
@@ -2004,10 +2012,16 @@ def _missing_args(name: str, args: dict[str, Any]) -> list[str]:
     return missing
 
 
+# A full stop after one of these ends the word, not the sentence.
+_ABBREVIATION = re.compile(
+    r"(?:^|[\s(])(?:[^\W\d_]|(?:[^\W\d_]\.)+[^\W\d_]|dr|mr|mrs|ms|prof|st|sr|jr|vs|etc|approx|resp|bzw|ca|nr|no|inc|ltd)"
+    r"\.\s*$", re.I)
+
+
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
     words = " ".join(str(text or "").split())
-    end = SENTENCE_END.search(words)
+    end = next((end for end in SENTENCE_END.finditer(words) if not _ABBREVIATION.search(words[:end.end()])), None)
     first = words[:end.end()].rstrip() if end else words
     if len(first) > max_len:
         first = first[:max_len].rsplit(" ", 1)[0]
@@ -2015,8 +2029,7 @@ def title_from_text(text: Any, max_len: int = 70) -> str:
 
 
 def _capture_call(api: MemoryAPI, args: dict[str, Any]) -> dict[str, Any]:
-    title = args.get("title") if isinstance(args.get("title"), str) else ""
-    content = args.get("content") if isinstance(args.get("content"), str) else ""
+    title, content = args.get("title", ""), args.get("content", "")
     if not title.strip() and not content.strip():
         return {"error": "memory_capture requires content or title", "missing": ["content"]}
     return api.capture(
@@ -2027,8 +2040,15 @@ def _capture_call(api: MemoryAPI, args: dict[str, Any]) -> dict[str, Any]:
 
 def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None) -> Any:
     from knowledgeos import evolution
+    from knowledgeos.arguments import BadArgument, read as read_arguments
 
-    args = arguments if isinstance(arguments, dict) else {}
+    spec = _spec(name)
+    if spec is None:
+        return {"error": f"unknown tool: {name}"}
+    try:
+        args = read_arguments(spec["inputSchema"], arguments, strict=name.replace("memory_", "", 1) in SAVES)
+    except BadArgument as exc:
+        return {"error": str(exc), "tool": name}
     missing = _missing_args(name, args)
     if missing:
         return {
@@ -2041,22 +2061,22 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
 
     mapping = {
         "memory_self_get": lambda: api.self_get(),
-        "memory_search": lambda: api.search(args.get("query", ""), _as_int(args.get("limit", 20), 20)),
+        "memory_search": lambda: api.search(args.get("query", ""), args.get("limit", 20)),
         "memory_related": lambda: api.related(
             args.get("path_or_id", ""),
-            _as_int(args.get("hops", 1), 1),
-            _as_int(args.get("limit", 30), 30),
+            args.get("hops", 1),
+            args.get("limit", 30),
         ),
         "memory_get_note": lambda: api.get_note(
-            args.get("path_or_id", ""), _as_int(args.get("max_chars", 12000), 12000)
+            args.get("path_or_id", ""), args.get("max_chars", 12000)
         ),
         "memory_decisions": lambda: api.decisions(
             args.get("status"),
             args.get("outcome_status"),
             args.get("project"),
-            _as_int(args.get("limit", 50), 50),
+            args.get("limit", 50),
         ),
-        "memory_drift": lambda: api.drift(_as_int(args.get("days", 30), 30)),
+        "memory_drift": lambda: api.drift(args.get("days", 30)),
         "memory_capture": lambda: _capture_call(api, args),
         "memory_record_outcome": lambda: api.record_outcome(
             args.get("path", ""), args.get("expected_sha256", ""), args.get("outcome_status", ""),
@@ -2072,7 +2092,7 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
             args.get("proposed_markdown", ""),
             args.get("rationale", ""),
             args.get("mode", "replace"),
-            allow_destructive=bool(args.get("allow_destructive", False)),
+            allow_destructive=args.get("allow_destructive", False),
         ),
         "memory_accept_self_update": lambda: api.accept_self_update(
             args.get("proposal_path", "")
@@ -2083,17 +2103,17 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
             args.get("patch_markdown", ""),
         ),
         "memory_timeline": lambda: api.timeline(
-            _as_int(args.get("days", 7), 7), _as_int(args.get("limit", 40), 40)
+            args.get("days", 7), args.get("limit", 40)
         ),
         "memory_bootstrap_context": lambda: api.bootstrap_context(
-            args.get("task_hint", ""), _as_int(args.get("limit", 8), 8)
+            args.get("task_hint", ""), args.get("limit", 8)
         ),
         "memory_pending_outcomes": pending_outcomes,
         "memory_reject_self_update": lambda: evolution.reject_proposal(
             api, args.get("proposal_path", ""), args.get("reason", "")
         ),
         "memory_propose_from_drift": lambda: evolution.propose_from_drift(
-            api, _as_int(args.get("days", 30), 30)
+            api, args.get("days", 30)
         ),
         "memory_propose_from_lesson": lambda: evolution.propose_from_decision_lesson(
             api, args.get("path_or_id", "")
@@ -2101,7 +2121,7 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
         "memory_list_self_proposals": lambda: evolution.list_all_proposals(api),
         "memory_session_start": lambda: api.session_start(
             args.get("task_hint", ""),
-            _as_int(args.get("limit", 8), 8),
+            args.get("limit", 8),
             source=str(args.get("source") or "agent"),
             session_id=args.get("session_id"),
         ),
@@ -2111,13 +2131,11 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
         "memory_ops_status": lambda: api.ops_status(),
         "memory_breathe": lambda: api.session_start(
             args.get("task_hint", ""),
-            _as_int(args.get("limit", 8), 8),
+            args.get("limit", 8),
             source=str(args.get("source") or "agent"),
             session_id=args.get("session_id"),
         ),
     }
-    if name not in mapping:
-        return {"error": f"unknown tool: {name}"}
     try:
         with api._request_scope():
             if name.replace("memory_", "", 1) in SAVES:
@@ -2130,5 +2148,7 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
         return refusal(exc)
     except PermissionError as exc:
         return {"error": str(exc), "policy": "sandbox"}
+    except BadArgument as exc:
+        return {"error": str(exc), "tool": name}
     except Exception as exc:  # a tool error must never kill the host connection
         return {"error": f"{type(exc).__name__}: {exc}", "tool": name}

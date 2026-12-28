@@ -39,7 +39,7 @@ def _inject_id_into_frontmatter(text: str, entity_id: str) -> str:
         raise ValueError("could not locate frontmatter block")
 
     yaml_block = m.group(1)
-    lines = yaml_block.splitlines()
+    lines = yaml_block.split("\n")
     out_lines: list[str] = []
     saw_id = False
     saw_schema = False
