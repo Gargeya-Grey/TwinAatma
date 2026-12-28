@@ -761,25 +761,25 @@ def _note_names(line):
 
 
 # A line that the toolkit writes into a note by itself says nothing about the person.
-_OWN_LINE = re.compile(r"\s*(?:_Captured via Memory API\._|Manual apply: review and edit `[^\n]*` \(auto-apply not enabled[^\n]*"
+_OWN_LINE = re.compile(r"\A\s*(?:_Captured via Memory API\._|Manual apply: review and edit `[^\n]*` \(auto-apply not enabled[^\n]*"
                        r"|This is a scratch draft you review; it is not a Self proposal and grants no access\.)\s*\Z")
 _ORIGIN = re.compile(r"\s*Imported from [^\n]{1,300}\.\s*\Z")
 _COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.S)
 # Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
 _OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture — )?(?:Session \d{4}-\d\d-\d\d\Z)?|(?:Note proposal — |Proposed update for ).*)")
 
-_FIRST_LINK = re.compile(r"[^\w\[]*(?:" + _LINK.pattern + ")")
+_FIRST_LINK = re.compile(r"\A[^\w\[]*(?:" + _LINK.pattern + ")")
 _HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
-_TAG_LINE = re.compile(r"\s*(?:#[^\s#]+\s*)+\Z")
+_TAG_LINE = re.compile(r"\A\s*(?:#[^\s#]+\s*)+\Z")
 # When a note was written: `**Date:** 2026-12-28 10:30`.
 _WRITTEN = re.compile(r"\W*(?:(?:date|day|time|week(?: of)?|(?:last )?(?:updated|modified|edited)|created|written)(?: on| at)?\W+)?"
                       r"\d{4}-\d\d-\d\d(?:[T ,]*\d\d:\d\d(?::\d\d)?Z?)?\W*\Z", re.I)
-_TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*\Z")
+_TABLE_RULE = re.compile(r"\A\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?\Z")
 # Metadata keys whose value says where a note belongs. The next note of the same project has it too.
 _GROUPS = frozenset("""project projects area source sources author authors owner category categories tags topic topics related aliases
     company organisation organization client customer team course class series location place venue channel attendees participants
     people type status schema priority stage phase proposal_target""".split())
-_KEY_BEFORE = re.compile(r"\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
+_KEY_BEFORE = re.compile(r"\A\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
 _METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
 
 

@@ -148,6 +148,9 @@ class EveryReader(unittest.TestCase):
                 "outside_code_spans": gate._outside_code_spans,
                 "rendered_text": gate.rendered_text,
                 "document_shape": gate.document_shape,
+                "fingerprints": remembering._fingerprints,
+                "fingerprints of metadata": lambda text: remembering._fingerprints(f"---\nsummary: {text}\n---\n"),
+                "below an empty block": lambda text: remembering.metadata_reason(f"---\n---\n\n{{x\n{text}\n---\n"),
             }
             slow = []
             texts = [(block * SIZE)[:SIZE] for block in BLOCKS + ALWAYS]
