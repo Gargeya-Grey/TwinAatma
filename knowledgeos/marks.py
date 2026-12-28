@@ -59,11 +59,23 @@ CLOSED = CLOSED_FLAGS - _set("personal nda secret_santa") | _set("""restricted p
 KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medium moderate critical strict very_high max team
     family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
     高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च true yes on 1""")
-_NO = _set("false no off 0 null none ~ n f nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
+_NO = _set("false no off 0 null none ~ nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
 
 
 def _is_no(value) -> bool:
     return value is None or value is False or isinstance(value, str) and (not value.strip() or plain(value) in _NO)
+
+
+def _opens(label, *, level: bool) -> bool:
+    """Whether this value opens the note. `-public` and `public'` are words that nobody knows."""
+    if label is None or isinstance(label, bool):
+        return not label
+    word = label.strip()
+    if len(word) > 1 and word[0] == word[-1] and word[0] in "\"'":
+        word = word[1:-1].strip()
+    if any(edge in "-_\"'#" for edge in word[:1] + word[-1:]):
+        return False
+    return _is_no(word) or level and plain(word) in OPEN
 
 
 def _holds_closed_word(value) -> bool:
@@ -95,9 +107,9 @@ def closes(key, labels: list) -> bool:
     name = plain(key)
     odd = any(label is not None and not isinstance(label, (str, bool)) for label in labels)
     if name in LEVELS:
-        return odd or any(not (_is_no(label) or label is not True and plain(label) in OPEN) for label in labels)
+        return odd or any(not _opens(label, level=True) for label in labels)
     if name in CLOSED_FLAGS:
-        return odd or any(not _is_no(label) for label in labels)
+        return odd or any(not _opens(label, level=False) for label in labels)
     if name in OPEN_FLAGS:
         return any(isinstance(label, (str, bool)) and (label is False or bool(str(label).strip()) and _is_no(label)
                                                      or _holds_closed_word(label)) for label in labels)

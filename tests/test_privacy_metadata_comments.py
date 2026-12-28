@@ -330,7 +330,7 @@ class ANoteAboutPrivacy(TempVaultCase):
         from knowledgeos.remembering import EXCLUDED, UNREAD_BLOCK
 
         unread = dispatch(MemoryAPI(self.vault), "memory_capture",
-                          {"title": "A list", "content": "---\n- one\n- two\n---\nThe jasper words.\n"})
+                          {"title": "A list", "content": "---\n- one\n- two: [a\n---\nThe jasper words.\n"})
         self.assertEqual((unread.get("ok"), unread.get("error")), (False, UNREAD_BLOCK), unread)
         marked = dispatch(MemoryAPI(self.vault), "memory_capture",
                           {"title": "A marked note", "content": "---\nprivacy: private\n---\nThe jasper words.\n"})

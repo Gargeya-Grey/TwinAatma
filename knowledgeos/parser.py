@@ -56,9 +56,14 @@ def parse_frontmatter_block(yaml_text: str) -> dict[str, Any]:
 
 
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
-    """Return (frontmatter_dict, body). Empty dict if no frontmatter."""
+    """Return (frontmatter_dict, body). Empty dict if no frontmatter.
+
+    Words between two rule lines are part of the body.
+    """
+    from knowledgeos.remembering import opens_as_prose
+
     m = FRONTMATTER_RE.match(text)
-    if not m:
+    if not m or opens_as_prose(m.group(1).splitlines()):
         return {}, text
     fm = parse_frontmatter_block(m.group(1))
     body = text[m.end() :]

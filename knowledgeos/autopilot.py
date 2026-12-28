@@ -217,9 +217,14 @@ def soft_prompt_for_human(
     not repeated every chat: an open proposal stays open until the human acts, and
     re-asking it each session is a chore, not a prompt.
     """
+    asked = asked or set()
+    changed = ops.get("profile_change")
+    if changed and changed not in asked:
+        from knowledgeos.approved_profile import ASK
+
+        return ASK, changed
     if orphan_unsaved:
         return "Last time we wrapped mid-thought — anything from that chat you want me to keep?", "orphan"
-    asked = asked or set()
     props = ops.get("open_proposals") or []
     fresh = [p for p in props if str(p.get("path") or p.get("proposal_path") or "") not in asked]
     if fresh:
@@ -372,7 +377,7 @@ def _breathe(
                 for record in (state.get("sessions") or {}).values():
                     if record.get("status") == "orphaned":
                         record["orphan_prompted"] = True
-        deferred = False
+        deferred = orphan and soft_key != "orphan"
 
     if deferred:
         # Keep the flag so the next tick can still ask, rather than dropping it.

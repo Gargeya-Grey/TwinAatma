@@ -60,7 +60,7 @@ class PreviewIntegrityTests(unittest.TestCase):
 
     def test_stale_target_base_is_refused_before_restore(self):
         fixture = self.fixture
-        path, original = fixture.propose()
+        path, original = fixture.propose(mode="replace")
         changed = BASE.replace(b"* Keep careful notes", b"* Keep manually revised notes")
         fixture.self_path.write_bytes(changed)
         try:

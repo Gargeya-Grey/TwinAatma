@@ -1045,13 +1045,10 @@ class SelfEvolutionTests(TempVaultCase):
         self.assertIn("Activity window", drift)
 
     def test_repeated_appends_do_not_duplicate_rows(self):
-        """The second identical append changes nothing, and now says so.
+        """The second identical append changes nothing, and says so.
 
-        `append_unique` already dropped the duplicate line, but the gate still marked the
-        proposal applied and returned `ok`, so the human was told their row had been
-        recorded when the section was byte-identical. It also moved the ledger row to
-        `applied`, so a proposal that did nothing was indistinguishable afterwards from
-        one that did.
+        The person must never read "applied" about a section that stayed as it was. The
+        yes is still recorded: it is the one that a stopped approval left behind.
         """
         row = "| Pace | Shipping faster than planned | 2026-10-17 | test |"
         self._propose_and_accept(section="drift_log", proposed_markdown=row, mode="append")
@@ -1064,8 +1061,8 @@ class SelfEvolutionTests(TempVaultCase):
         )
         self.assertNotIn("error", prop, prop)
         result = self.approve(prop["proposal_path"], api)
-        self.assertFalse(result.get("ok"), "a no-op append was reported as applied")
-        self.assertIn("would not change the section", str(result.get("error") or ""))
+        self.assertTrue(result.get("stands"), "a no-op append was reported as applied")
+        self.assertEqual(api.ops_status()["open_proposals_count"], 0)
         self.assertEqual(self.self_text(), before, "Self.md changed for a no-op append")
 
     def test_append_stores_the_trailing_spaces_it_shows(self):
@@ -1422,7 +1419,7 @@ class SelfGateTests(TempVaultCase):
         from knowledgeos.gate import append_unique
 
         merged, changed = append_unique(
-            "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|",
+            "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|\n",
             "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|\n| A | B | 2026-10-17 | c |",
         )
         self.assertTrue(changed)

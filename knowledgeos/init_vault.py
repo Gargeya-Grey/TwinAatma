@@ -601,6 +601,10 @@ Agents call `memory_ops_status` / session rituals. You answer a short question w
     )
 
     plan.write(target / "People" / "Self.md", _self_note(owner_name, today))
+    if not dry_run:
+        from knowledgeos.approved_profile import change
+
+        change(target, target / "People" / "Self.md")  # the first look records what was approved
 
     # Frontmatter, because this file is now a note. `PRODUCT_FILES` used to hide every
     # root `README.md` from the index, which also hid the user's own — and `validate`

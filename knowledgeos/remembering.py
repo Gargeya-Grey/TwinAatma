@@ -405,7 +405,9 @@ def _plain_scalar(value):
     """A value as one label: no trailing comment, no quotes."""
     if not isinstance(value, str):
         return value
-    return _YAML_COMMENT.sub("", value).strip().strip("\"'").strip()
+    value = _YAML_COMMENT.sub("", value).strip()
+    quoted = len(value) > 1 and value[0] == value[-1] and value[0] in "\"'"
+    return value[1:-1].strip() if quoted else value
 
 
 def _pairs_exclude(pairs) -> bool:
@@ -424,6 +426,16 @@ def _pairs_exclude(pairs) -> bool:
         if _pair_excludes(raw_key, value):
             return True
     return False
+
+
+def opens_as_prose(lines) -> bool:
+    """True when what stands between two rule lines is writing: words, or a list of words."""
+    content = [line.strip() for line in lines if not _no_content(line)]
+    if not content:
+        return False
+    if _DASH.match(content[0]):
+        return all(_DASH.match(line) and line[1:].strip() and _starts_as_prose(line[1:].strip()) for line in content)
+    return _starts_as_prose(content[0])
 
 
 def _flat_reading_excludes(lines: list[str]) -> bool:
@@ -468,7 +480,7 @@ def metadata_reason(text: str = ""):
         return None
     if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
         return "not_understood"
-    if _starts_as_prose(content[0].strip()):
+    if opens_as_prose(lines):
         return None
     reader = _BlockReader(lines)
     try:
@@ -1019,7 +1031,7 @@ class RememberingPolicy:
         reason = metadata_reason(found.text) or self.content_reason(found.text) or self.content_reason(relative)
         return _ExcludedSource(reason) if reason else found
 
-    def _read_source(self, path, *, historical=True) -> _SourceObservation:
+    def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
         """The text of one note as it is on disk. Its words are not judged yet."""
         path = Path(os.path.abspath(Path(path)))
         try:
@@ -1042,7 +1054,7 @@ class RememberingPolicy:
         if any(signature.sha256 == record["sha256"] for record in self.state["forgotten"].values()):
             return _ExcludedSource("forgotten")
         try:
-            return _AdmittedSource(raw.decode("utf-8", errors="strict"), signature)
+            return _AdmittedSource(raw.decode("utf-8", errors=errors), signature)
         except UnicodeError:
             return _UnavailableSource("not_utf8")
 
@@ -1086,9 +1098,9 @@ class RememberingPolicy:
         """``(text, lines left out)`` of the profile, or ``(None, 0)`` when nothing of it may be given.
 
         One line that was forgotten, or that looks like a key, does not take the other
-        rules of the person away.
+        rules of the person away. Neither does an old sign that is no UTF-8.
         """
-        found = self._read_source(path)
+        found = self._read_source(path, errors="replace")
         if not isinstance(found, _AdmittedSource) or metadata_reason(found.text):
             return None, 0
         text = self._without_lines(found.text)

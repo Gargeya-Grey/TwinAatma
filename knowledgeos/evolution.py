@@ -151,8 +151,9 @@ def _evidence(note: dict[str, Any], path: str) -> _DecisionEvidence:
 
 def _already_in_self(api: MemoryAPI, statement: str) -> bool:
     from knowledgeos.gate import section_body
+    from knowledgeos.textio import read_keeping_bytes
 
-    text = api.self_path.read_text(encoding="utf-8")
+    text = read_keeping_bytes(api.self_path)
     body = section_body(text, "heuristics") or ""
     wanted = _statement(statement)
     return bool(wanted and any(_statement(line) == wanted for line in body.splitlines()))

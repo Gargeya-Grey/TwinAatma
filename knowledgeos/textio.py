@@ -33,7 +33,17 @@ def _split_keeping_endings(raw: bytes) -> list[bytes]:
     return [m.group() for m in re.finditer(rb"[^\r\n]*(?:\r\n|\r|\n|$)", raw) if m.group()]
 
 
-def write_preserving_endings(path: Path, text: str) -> None:
+def read_keeping_bytes(path: Path) -> str:
+    """The text of a file that is edited in place, with ``\\n`` line ends.
+
+    A byte that is no UTF-8 becomes a lone surrogate, so `write_preserving_endings` with
+    ``errors="surrogateescape"`` puts the same byte back.
+    """
+    text = path.read_bytes().decode("utf-8", errors="surrogateescape")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def write_preserving_endings(path: Path, text: str, errors: str = "strict") -> None:
     """Atomically write logical text, preserving all matched lines' original endings.
 
     New lines adopt the file's dominant ending. Whether the final line is terminated
@@ -46,7 +56,7 @@ def write_preserving_endings(path: Path, text: str) -> None:
         original = b""
     ending = dominant_newline(original).encode()
     old_lines = _split_keeping_endings(original)
-    new_lines = _split_keeping_endings(text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
+    new_lines = _split_keeping_endings(text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8", errors))
 
     def logical(line: bytes) -> bytes:
         return line.rstrip(b"\r\n") + (b"\n" if line.endswith((b"\r", b"\n")) else b"")

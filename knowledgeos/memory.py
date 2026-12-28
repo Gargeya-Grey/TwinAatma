@@ -389,18 +389,21 @@ class MemoryAPI:
             text, left_out = RememberingPolicy(self.vault).read_by_line(self.self_path)
             if text is None:
                 raise PolicyError(EXCLUDED)
+            from knowledgeos import approved_profile
             from knowledgeos.self_model import SelfModel, _split_sections
             frontmatter, body = split_frontmatter(text)
             model = SelfModel(self.self_path, frontmatter, body, _split_sections(body))
         except (OSError, UnicodeError) as exc:
             return {"error": f"People/Self.md could not be read: {exc}"}
+        changed = approved_profile.change(self.vault, self.self_path)
         return {
             "path": self._rel(self.self_path),
-            "sha256": hashlib.sha256(self.self_path.read_bytes() if left_out else text.encode("utf-8")).hexdigest(),
+            "sha256": hashlib.sha256(self.self_path.read_bytes()).hexdigest(),
             "frontmatter": model.frontmatter,
             "summary": model.summary(),
             "sections": model.sections,
             **({"withheld_lines": left_out} if left_out else {}),
+            **({"changed_outside_approval": changed.for_assistant(text)} if changed else {}),
         }
 
     @_memory_boundary
@@ -1183,14 +1186,15 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
     @_memory_boundary
     def ops_status(self, *, skip_review_paths: set[str] | None = None) -> dict[str, Any]:
         """Plain-language hygiene report for agents (not a user chore list)."""
-        from knowledgeos import evolution
+        from knowledgeos import approved_profile, evolution
 
         pending = evolution.pending_outcome_reviews(self)
         due_reviews = [row for row in pending if evolution.outcome_review_due(row)]
         visible_reviews = [row for row in due_reviews
                            if str(row.get("path") or "") not in (skip_review_paths or set())]
         open_props = evolution.list_open_proposals(self)
-        needs: list[str] = []
+        changed = approved_profile.change(self.vault, self.self_path)
+        needs: list[str] = [approved_profile.ASK] if changed else []
         if due_reviews:
             needs.append(
                 f"{len(due_reviews)} past decision(s) are ready for an outcome check "
@@ -1233,6 +1237,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             "index_blocked": index_blocked,
             "plain_language": needs
             or ["Twin looks current enough — just help the human; capture important things."],
+            "profile_change": changed.key if changed else None,
             "pending_outcomes_count": len(pending),
             "due_outcomes_count": len(due_reviews),
             "open_proposals_count": len(open_props),

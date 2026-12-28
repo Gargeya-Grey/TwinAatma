@@ -332,6 +332,21 @@ def _check_policy(vault: Path) -> bool:
     return True
 
 
+def _check_approved_profile(vault: Path) -> None:
+    from knowledgeos.approved_profile import NOTICE, change
+
+    try:
+        changed = change(vault, vault / "People" / "Self.md")
+    except Exception as exc:  # noqa: BLE001 - a diagnostic must not stop the doctor
+        print(f"  [WARNING] Could not compare the profile with what you approved: {exc}")
+        return
+    if changed:
+        print(f"  [WARNING] {NOTICE}")
+        print("            See what changed and decide:  twinaatma self review")
+    else:
+        print("  [OK] The profile is the one that you approved.")
+
+
 def _name(rows: list[tuple[str, str]]) -> None:
     for rel, detail in rows[:_NAMED]:
         print(f"            {rel}" + (f"  ({detail})" if detail else ""))
@@ -568,6 +583,8 @@ def run_doctor(vault: Path) -> int:
         else:
             print(f"  [WARNING] Sections found: {', '.join(found) or '(none)'}")
             print(f"            Expected: {', '.join(expected)}")
+
+        _check_approved_profile(vault)
 
     print("\n[*] Checking identity gate...")
     try:
