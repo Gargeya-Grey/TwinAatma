@@ -59,7 +59,8 @@ CLOSED = CLOSED_FLAGS - _set("personal nda secret_santa") | _set("""restricted p
 KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medium moderate critical strict very_high max team
     family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
     高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च true yes on 1""")
-_KEYS = LEVELS | CLOSED_FLAGS | OPEN_FLAGS | GENERAL
+_CLOSING_LEVELS = KNOWN_LEVELS - OPEN
+_LONGEST_WORD = 100  # signs; no word above is as long, so a longer text is compared with none of them
 _NO = _set("false no off 0 null none ~ nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
 
 
@@ -106,17 +107,15 @@ def unknown_level(entries: dict) -> str | None:
     return None
 
 
-def is_a_key(key) -> bool:
-    """Whether an entry of this name can say something about privacy."""
-    return plain(key) in _KEYS
-
-
-def clearly_closes(key, labels: list) -> bool:
-    """Whether `key: labels` keeps a note private with a known word, for a text that can be ordinary writing."""
+def closing_words(key) -> frozenset:
+    """The known words that keep a note private under `key`, for a text that can be ordinary writing."""
     name = plain(key)
-    known = KNOWN_LEVELS - OPEN if name in LEVELS else _YES if name in CLOSED_FLAGS else _NO if name in OPEN_FLAGS else (
+    return _CLOSING_LEVELS if name in LEVELS else _YES if name in CLOSED_FLAGS else _NO if name in OPEN_FLAGS else (
         CLOSED if name in GENERAL else frozenset())
-    return any(plain(label) in known for label in labels)
+
+
+def is_one_of(label: str, words: frozenset) -> bool:
+    return len(label) <= _LONGEST_WORD and plain(label) in words
 
 
 def closes(key, labels: list) -> bool:

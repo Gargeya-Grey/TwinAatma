@@ -18,11 +18,11 @@ from unittest import mock
 
 import knowledgeos
 
-SIZE = 20_000
+SIZE = 40_000  # large enough that the square of it is far over the limit on a fast machine too
 LIMIT = 0.5  # processor seconds; a pattern that reads the text once needs a few milliseconds
 ALWAYS = ["a", "0", " ", "\n", "é"]
 BLOCKS = ["<!--", "<div ", "<a\n", "%%", "```\n", "`` ", "[[", "](", "[a](", "[a](b(", "---\n", "a: ", "- a\n",
-          "https://", "-----BEGIN ", "password: ", "a.b@", "\\`", "'\"", "|a", "{[", "<b>`", "1. "]
+          "https://", "-----BEGIN ", "password: ", "tags: [", "tags:\n - ", "a.b@", "\\`", "'\"", "|a", "{[", "<b>`", "1. "]
 
 
 def written_in(path: Path):

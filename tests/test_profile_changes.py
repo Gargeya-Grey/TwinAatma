@@ -42,10 +42,10 @@ class ProfileCase(CommandCase):
         self.assertEqual(code, 0, out + err)
         return out
 
-    def plant(self, line: str = PLANTED) -> None:
+    def plant(self, line: str = PLANTED, line_end: str = "\n") -> None:
         text = self.self_text()
         at = text.index("\n", text.index("kos:section=heuristics")) + 1
-        self.profile.write_text(text[:at] + line + "\n" + text[at:], encoding="utf-8")
+        self.profile.write_bytes((text[:at] + line + "\n" + text[at:]).replace("\n", line_end).encode("utf-8"))
 
     def changed(self) -> dict | None:
         return self.api().self_get().get("changed_outside_approval")
@@ -73,8 +73,12 @@ class AProfileThatWasEditedAsAFile(ProfileCase):
         for name in ("People/Self.md", "People/../People/Self.md", *(["people/self.md"] if (self.vault / "people/self.md").exists() else [])):
             code, out, _err, _ = self.run_cli("self", "summary", "--vault", str(self.vault), "--path", name)
             self.assertIn("changed outside", out, name)
-        for name in ("People/Self.md", "people/self.md"):
-            self.assertEqual(self.api().get_note(name)["changed_outside_approval"]["not_approved"], [PLANTED])
+        self.assertEqual(self.api().get_note("People/Self.md")["changed_outside_approval"]["not_approved"], [PLANTED])
+        other = self.api().get_note("people/self.md")
+        if (self.vault / "people/self.md").exists():
+            self.assertEqual(other["changed_outside_approval"]["not_approved"], [PLANTED])
+        else:  # a disk that keeps small and large letters apart: there is no such note
+            self.assertEqual(list(other), ["error"])
         found = self.api().search(PLANTED.strip("*- ."))
         self.assertIn("People/Self.md", [row["path"] for row in found["ranked"]])
         self.assertIn("changed outside", str(found.get("changed_outside_approval")))
@@ -100,6 +104,17 @@ class AProfileThatWasEditedAsAFile(ProfileCase):
         self.plant()
         self.review("r")
         self.assertEqual(self.profile.read_bytes(), before)
+        self.assertIsNone(self.changed())
+
+    def test_an_editor_that_changes_every_line_end_changes_no_word(self):
+        self.changed()
+        before = self.profile.read_bytes()
+        self.profile.write_bytes(before.replace(b"\n", b"\r\n"))
+        self.assertIsNone(self.changed())
+        self.plant(line_end="\r\n")
+        self.assertEqual(self.changed()["not_approved"], [PLANTED])
+        self.review("r")
+        self.assertEqual(self.profile.read_bytes(), before.replace(b"\n", b"\r\n"))
         self.assertIsNone(self.changed())
 
     def test_no_leaves_it_and_keeps_saying_so(self):

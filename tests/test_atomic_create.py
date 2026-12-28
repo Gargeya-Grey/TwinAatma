@@ -40,6 +40,28 @@ class AtomicCreateTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b"another writer's hook\n")
         self.assertEqual(list(self.directory.iterdir()), [self.target])
 
+    def test_a_refused_name_stays_refused_and_a_disk_without_links_works(self):
+        denied = OSError(13, "Access is denied")
+        denied.winerror = 5  # as Windows says it when the name itself is refused
+        with patch("knowledgeos.textio.os.link", side_effect=denied) as linked:
+            with self.assertRaises(OSError) as caught:
+                atomic_create_bytes(self.target, b"complete hook\n")
+        self.assertIs(caught.exception, denied)
+        self.assertEqual(linked.call_count, 1)
+        self.assertEqual(list(self.directory.iterdir()), [])
+        for number, winerror in ((45, None), (95, None), (1, None), (22, 1), (22, 50)):
+            with self.subTest(number=number, winerror=winerror):
+                unknown = OSError(number, "no links here")
+                if winerror:
+                    unknown.winerror = winerror
+                with patch("knowledgeos.textio.os.link", side_effect=unknown):
+                    atomic_create_bytes(self.target, b"complete hook\n")
+                    with self.assertRaises(FileExistsError):
+                        atomic_create_bytes(self.target, b"another\n")
+                self.assertEqual(self.target.read_bytes(), b"complete hook\n")
+                self.assertEqual(list(self.directory.iterdir()), [self.target])
+                self.target.unlink()
+
     def test_permission_failure_does_not_publish_a_hook(self):
         with patch("knowledgeos.textio.os.chmod", side_effect=OSError("injected chmod failure")):
             with self.assertRaisesRegex(OSError, "injected chmod failure"):

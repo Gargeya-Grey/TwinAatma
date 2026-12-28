@@ -469,6 +469,7 @@ _NODE_SIGN = re.compile(r"(?<![^\s\[{,])[&!*][^\s,\]}]*")  # a tag, an anchor or
 
 
 _ENTRY_SIGN = re.compile(r"[\n{}\[\],:]")
+_LABEL = re.compile(r"[^,\n]*")
 # `[a, b]`, one text, a list below, or a text on the next line. The sizes are limited, because every request asks this.
 _ENTRY_VALUE = re.compile(r"[ \t]*\[([^\]]{0,2000})|[ \t]*([^\s,}\]#][^\n,}\]]{0,300})|[ \t]*((?:\n[ \t]*-[^\n]{0,300}){1,50})|[ \t]*\n[ \t]+([^\n]{1,300})")
 
@@ -487,15 +488,24 @@ def _says_private(lines) -> bool:
     named = dict(re.findall(r"&([^\s,\[\]{}&]{1,100})[ \t]+([^\n,{}\[\]]{1,200})", said))
     said = re.sub(r"\*([^\s,\[\]{}:]{1,100})", lambda alias: named.get(alias[1], alias[0]), said)
     said = re.sub(r"\n[ \t]*:(?=\s)", ":", _NODE_SIGN.sub("", said))  # `? key`, and its value on the next line
-    start = 0
+    start, judged = 0, {}
     for end in _ENTRY_SIGN.finditer(said):
         key, start = said[start:end.start()].strip().lstrip("?- "), end.end()
-        if end[0] != ":" or len(key) > 100 or not marks.is_a_key(key):
+        closing = marks.closing_words(key) if end[0] == ":" and len(key) <= 100 else None
+        value = _ENTRY_VALUE.match(said, start) if closing else None
+        if not value or not value.lastindex:
             continue
-        value = _ENTRY_VALUE.match(said, start)
-        words = next(filter(None, value.groups()), "") if value else ""
-        if marks.clearly_closes(key, [_YAML_COMMENT.sub("", label).strip(" \t-\"'[]") for label in re.split(r"[,\n]", words)]):
-            return True
+        at, last = value.span(value.lastindex)
+        # A value can hold more entries, so the values overlap. Each word is judged once for each kind of key,
+        # but the first and the last word of a value always: there it can begin or end inside a longer one.
+        first = _LABEL.match(said, at, last).end()
+        before = judged.get(closing, 0)
+        until = min(before, last)
+        behind = first if until <= first else max(first, said.rfind("\n", first, until), said.rfind(",", first, until))
+        judged[closing] = max(before, last)
+        for label in (said[at:first], *re.split(r"[,\n]", said[behind:last])):
+            if marks.is_one_of(_YAML_COMMENT.sub("", label[:300]).strip(" \t-\"'[]"), closing):
+                return True
     return False
 
 
@@ -763,7 +773,7 @@ def _note_names(line):
 # A line that the toolkit writes into a note by itself says nothing about the person.
 _OWN_LINE = re.compile(r"\A\s*(?:_Captured via Memory API\._|Manual apply: review and edit `[^\n]*` \(auto-apply not enabled[^\n]*"
                        r"|This is a scratch draft you review; it is not a Self proposal and grants no access\.)\s*\Z")
-_ORIGIN = re.compile(r"\s*Imported from [^\n]{1,300}\.\s*\Z")
+_ORIGIN = re.compile(r"\A\s*Imported from [^\n]{1,300}\.\s*\Z")
 _COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.S)
 # Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
 _OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture — )?(?:Session \d{4}-\d\d-\d\d\Z)?|(?:Note proposal — |Proposed update for ).*)")

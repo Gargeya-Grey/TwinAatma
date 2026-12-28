@@ -183,7 +183,9 @@ def _create_from(tmp: Path, path: Path) -> None:
         return
     except FileExistsError:
         raise
-    except OSError:
+    except OSError as error:
+        if getattr(error, "winerror", None) in {5, 32, 33}:
+            raise  # Windows refuses this name, or somebody holds it. That says nothing about links.
         os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     try:
         os.replace(tmp, path)

@@ -67,7 +67,8 @@ jobs:
 
   seeded-faults:
     name: repaired faults really fail their checks
-    runs-on: ubuntu-latest
+    # One fault needs a disk on which `people/self.md` is `People/Self.md`.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

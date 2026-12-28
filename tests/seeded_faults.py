@@ -307,6 +307,10 @@ FAULTS = [
         (K + "__main__.py", 'path.samefile(vault / "People/Self.md")', 'path == vault / "People/Self.md"'),)),
     Fault("no settings file is made on a disk without links", "test_claude_hook", "- a life changes no settings of a host", (
         (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
+    Fault("a mark whose last word ends at a bracket is overlooked", "test_privacy_marks", "- the test compares two readers on random texts", (
+        (K + "remembering.py", "        until = min(before, last)", "        until = before"),)),
+    Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
+        (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
 ]
 
 

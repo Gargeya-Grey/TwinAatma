@@ -57,11 +57,40 @@ class BelowAnEmptyBlock(unittest.TestCase):
         import time
         from knowledgeos.remembering import metadata_reason
 
-        for part in ("\n", "key: value here\n", ":", "word ", "&a ", "*a ", "\n  - x", "tags: [", "tags: ", " ", "- ", "privacy: open, "):
+        for part in ("\n", "key: value here\n", ":", "word ", "&a ", "*a ", "\n  - x", "tags: [", "privacy: [", "&a tags: [", "tags:\n - ", "no\ntags: [", "tags: ", " ", "- ", "privacy: open, "):
             with self.subTest(part=part):
-                started = time.monotonic()
+                started = time.process_time()
                 metadata_reason("---\n---\n\n{x\n" + part * 20_000 + "\n---\nWords.\n")
-                self.assertLess(time.monotonic() - started, 4)
+                self.assertLess(time.process_time() - started, 1)
+
+    def test_each_word_is_judged_although_no_word_is_read_twice(self):
+        """The reader skips what it has judged. A plain one that reads every value whole says the same."""
+        import random
+        import re
+        from knowledgeos import marks, remembering
+
+        def plainly(text: str) -> bool:
+            start = 0
+            for end in remembering._ENTRY_SIGN.finditer(text):
+                key, start = text[start:end.start()].strip().lstrip("?- "), end.end()
+                value = remembering._ENTRY_VALUE.match(text, start) if end[0] == ":" and len(key) <= 100 else None
+                words = next(filter(None, value.groups()), "") if value else ""
+                if any(marks.plain(remembering._YAML_COMMENT.sub("", word).strip(" \t-\"'[]")) in marks.closing_words(key)
+                       for word in re.split(r"[,\n]", words)):
+                    return True
+            return False
+
+        cut = "tags:\n- tags: [\n- owner]s,"  # the bracket ends the last word for the second key only
+        self.assertTrue(plainly(cut) and remembering._says_private(cut.split("\n")))
+        parts = ["tags: [", "privacy: [", "share: ", "tags:\n - ", "private: ", "tags", "privacy", "private", "public", "no", "yes", "restricted",
+                 "confidential", "day", ": ", ",", ", ", "\n", "\n- ", "\n  - ", " [", "]", "{", "}", " # c", "'", "? ", "open", "a b", "x" * 120]
+        rnd, private = random.Random(7), 0
+        for _ in range(20_000):
+            lines = [line for line in "".join(rnd.choices(parts, k=rnd.randint(2, 40))).split("\n") if line.strip()]
+            text = re.sub(r"\n[ \t]*:(?=\s)", ":", "\n".join(lines))
+            private += plainly(text)
+            self.assertEqual(remembering._says_private(lines), plainly(text), text)
+        self.assertGreater(private, 500)
 
     def test_an_ordinary_text_below_an_empty_block_or_a_framed_title_is_shared(self):
         from knowledgeos.remembering import marked_excluded

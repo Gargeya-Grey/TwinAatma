@@ -159,7 +159,7 @@ def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any
 
 
 _IDENTITY_SECTIONS = ("heuristics", "values", "mental_models", "anti_goals", "active_bets")
-_SECTION_MARKER = re.compile(r"<!--.*?-->", re.DOTALL)
+_SECTION_MARKER = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 ONBOARDING_KEY = "onboarding"
 _ONBOARDING_PROMPT = (
     "I don't know much about you yet. Want to tell me a few things, like what you work on "
