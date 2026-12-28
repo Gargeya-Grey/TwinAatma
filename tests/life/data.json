@@ -1914,6 +1914,22 @@
  ],
  "credentials": [
   {
+   "text": "The İstanbul office uses AKIA¦Q4W7¦Z9K2¦M5P8¦R3T6 for its files.",
+   "shape": "aws_key_beside_a_turkish_letter"
+  },
+  {
+   "text": "İzmir flat, wifi password: BlueSky!¦Mountain",
+   "shape": "password_beside_a_turkish_letter"
+  },
+  {
+   "text": "ŞİFRE: Deniz¦Kaplan7!",
+   "shape": "turkish_label_in_capitals"
+  },
+  {
+   "text": "DB_PASSWORD_PROD: heron¦rain4¦82",
+   "shape": "label_inside_a_longer_name"
+  },
+  {
    "text": "My OpenAI key for the local eval¦uati¦on script is sk-p¦roj-¦8vK2¦mN9p¦Q4rS¦7tU1¦wX5y¦Z3aB¦6cD8¦eF0g¦H2iJ¦4kL6¦mN8o¦P0qR¦2sT4¦uV6w¦X8yZ¦0aB.",
    "shape": "openai_project_key"
   },
@@ -2155,6 +2171,16 @@
   }
  ],
  "not_credentials": [
+  "Fixed token_count=4200 in parser.",
+  "Set token_limit=8192 and max_token_budget=4096.",
+  "The password_length=12 check passed.",
+  "secret_version=2 is live, auth_token_ttl=3600s/day.",
+  "We use pwd_retry=3/min and tokenized=utf8/v2.",
+  "Token usage=12000/day on the small plan.",
+  "The secretary: Anna2024/5 is the name of her folder.",
+  "Set secret_name=prod/db-2 in the job.",
+  "tokenCount: 128000/request is the limit.",
+  "access_token_expires_in=3600s/login",
   "OPEN¦AI_A¦PI_K¦EY=y¦our-¦api-¦key-¦here",
   "ANTH¦ROPI¦C_AP¦I_KE¦Y=<YOUR¦_ANT¦HROP¦IC_A¦PI_K¦EY>",
   "Auth¦oriz¦atio¦n: Bearer <ACCE¦SS_T¦OKEN>",

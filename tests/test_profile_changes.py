@@ -67,9 +67,15 @@ class AProfileThatWasEditedAsAFile(ProfileCase):
         self.assertTrue(any("changed outside" in line for line in start["ops"]["plain_language"]))
         self.assertIn("changed outside", self.hook())
         self.assertGreater(self.hook().count(PLANTED), 1, "the hook does not name the line")
-        for command in ("doctor", "self pending"):
+        for command in ("doctor", "self pending", "self summary"):
             code, out, _err, _ = self.run_cli(*command.split(), "--vault", str(self.vault))
             self.assertIn("changed outside", out, command)
+        for name in ("People/Self.md", "people/self.md"):
+            self.assertEqual(self.api().get_note(name)["changed_outside_approval"]["not_approved"], [PLANTED])
+        found = self.api().search(PLANTED.strip("*- ."))
+        self.assertIn("People/Self.md", [row["path"] for row in found["ranked"]])
+        self.assertIn("changed outside", str(found.get("changed_outside_approval")))
+        self.assertNotIn("changed_outside_approval", self.api().search("Inbox Index"))
 
     def test_the_question_is_asked_once(self):
         self.plant()

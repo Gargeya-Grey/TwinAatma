@@ -570,7 +570,14 @@ thing and wrong for the rest.
 - The title and the long headings of a forgotten note count, unless a template or another note
   has them. So do eight words in a row of a forgotten sentence. Titles that share eight words
   with a forgotten one stay withheld. The words that the toolkit writes by itself never count,
-  and neither does a line that holds only links.
+  and neither does a line that holds only links to notes. No place in a note is left out of what
+  is forgotten: the text below `## Links`, metadata values, comments and the names of web pages
+  count. A project, an area or a tag does not, because the next note has it too.
+- Below an empty metadata block the next block is the one that was meant. Where an ordinary text
+  can begin (below an empty line), it counts when it is closed and names a privacy key.
+- The last word of a name says what its value is. `password_prod=` holds a secret, `token_count=`
+  does not.
+- A chat in a folder that takes no writes starts with memory and says that nothing is kept.
 - Forgetting has no undo. The fact comes back in other words.
 - Whether a text holds forgotten words is kept for the time of one process, under the digests of
   the whole text and the whole list. Every request still reads every file. Marks and

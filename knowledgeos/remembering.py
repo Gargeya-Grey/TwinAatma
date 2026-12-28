@@ -68,6 +68,7 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
 _RULE_LINE = re.compile(r"[ \t]*---[ \t]*(?:#.*)?\Z")
+_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")
 _BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
 _YAML_COMMENT = re.compile(r"(?:\A|\s)#.*\Z", re.S)
@@ -101,13 +102,14 @@ def _no_content(line: str) -> bool:
 
 
 def _metadata_lines(text: str):
-    """``(lines, plain)`` of the first metadata block, or ``None`` when the text has none.
+    """``(lines, plain, below)`` of the first metadata block, or ``None`` when the text has none.
 
     The block opens with `---` on the first line that holds anything. A full parser
     ends a line at more characters than a line feed, so the opening line is cut at any
     of them. Inside the block such a character is odd, and the block is not understood.
     ``plain`` is false when the opening line holds more than a comment: a full parser
-    reads that as the start of the content (`--- {privacy: private}`).
+    reads that as the start of the content (`--- {privacy: private}`). ``below`` begins with
+    the line that closes the block, and is empty when none does.
     """
     opening = _BLOCK_START.match(text)
     if not opening:
@@ -115,12 +117,13 @@ def _metadata_lines(text: str):
     rest = text[opening.end():]
     cut = re.search("\r\n|[" + _WIDE_BREAKS + "]", rest)
     first, rest = (rest[:cut.start()], rest[cut.end():]) if cut else (rest, "")
-    lines = re.split(r"\r\n|\r|\n", rest)
-    for number, line in enumerate(lines):
-        if _BLOCK_CLOSING.match(line):
-            lines = lines[:number]
-            break
-    return lines, not first.strip() or first.strip().startswith("#")
+    lines, below = _to_the_closing(re.split(r"\r\n|\r|\n", rest))
+    return lines, not first.strip() or first.strip().startswith("#"), below
+
+
+def _to_the_closing(lines: list[str]) -> tuple[list[str], list[str]]:
+    end = next((number for number, line in enumerate(lines) if _BLOCK_CLOSING.match(line)), len(lines))
+    return lines[:end], lines[end:]
 
 
 def _starts_as_prose(first: str) -> bool:
@@ -461,6 +464,36 @@ def _flat_reading_excludes(lines: list[str]) -> bool:
     return _pairs_exclude(parse_frontmatter_block("\n".join(lines)).items())
 
 
+def _names_a_mark(line: str) -> bool:
+    """Whether a key of privacy stands on the line, in any place and also when it is written with codes."""
+    line = re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))", lambda code: chr(int(code[1] or code[2], 16)), line)
+    line = re.sub(r"(?<!\S)[&*!]\S*", ",", line)  # an anchor or a tag before the key
+    return any(marks.is_a_key(part) for part in re.split(r"[^\w\s-]+", line))
+
+
+def _reason_below_an_empty_block(below: list[str]):
+    """The question for a text whose first block holds nothing: the next block is the one that was meant.
+
+    ``below`` begins with the line that closes the empty block. More rule lines, comments and
+    empty lines can follow it.
+    """
+    at = next((number for number, line in enumerate(below) if not _no_content(line) and not _BARE_RULE.match(line)), None)
+    if at is None:
+        return None
+    above, rest = below[:at], below[at:]
+    if _ODD_CONTROL.search("\n".join(above)):
+        return "not_understood"
+    opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
+    reason = metadata_reason("\n".join(rest if opened else ["---", *rest]))
+    if opened or above[-1].strip():
+        return reason
+    # Below an empty line an ordinary text can begin. There a block has an end, and only a mark counts.
+    inside, closing = _to_the_closing(rest)
+    if reason is None or not closing or opens_as_prose(inside):
+        return None
+    return reason if reason == "marked" or any(map(_names_a_mark, inside)) else None
+
+
 def metadata_reason(text: str = ""):
     """Why the text's own metadata keeps it private, or ``None`` when it does not.
 
@@ -470,18 +503,9 @@ def metadata_reason(text: str = ""):
     block = _metadata_lines(str(text or ""))
     if block is None:
         return None
-    lines, plain = block
-    if plain and not any(line.strip() for line in lines):
-        # Two rule lines with nothing between them: the block starts at the second one.
-        rest = str(text)[_BLOCK_START.match(str(text)).end():]
-        rules = re.match(r"(?:(?:---[ \t]*(?:#[^\n]*)?|[ \t]*)\r?\n)*", rest)[0]
-        below = rest[len(rules):]
-        reason = metadata_reason("---\n" + below) if "---" in rules else None
-        if re.search(r"---[^\n]*\n\Z", rules):
-            return reason
-        # Empty lines below the last rule: an ordinary text can begin here, so only a clear mark counts.
-        inside = re.split(r"\n(?:---|\.\.\.)[ \t]*\r?(?:\n|\Z)", below, maxsplit=1)
-        return "marked" if reason == "marked" and len(inside) > 1 and not opens_as_prose(inside[0].splitlines()) else None
+    lines, plain, below = block
+    if plain and all(map(_no_content, lines)) and not _ODD_CONTROL.search("\n".join(lines)):
+        return _reason_below_an_empty_block(below) if below else None
     if _flat_reading_excludes(lines):
         return "marked"
     if not plain:
@@ -491,9 +515,6 @@ def metadata_reason(text: str = ""):
     if _ODD_CONTROL.search("\n".join(lines)):
         return "not_understood"
     lines = [_ODD_SPACE.sub("_", line) for line in lines]
-    content = [line for line in lines if not _no_content(line)]
-    if not content:
-        return None
     if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
         return "not_understood"
     if opens_as_prose(lines):
@@ -682,8 +703,19 @@ def _sentence_prints(sentence):
                 yield kind, width, digest
 
 
+# `[words](https://...)`: the name of a page, and no name of a note.
+_PAGE = re.compile(r"\]\([a-z][a-z0-9+.-]*:", re.I)
+
+
+def _note_names(line):
+    """The words of the links on a line that lead to other notes."""
+    return ["".join(filter(None, link.groups())) for link in _LINK.finditer(line) if not _PAGE.search(link[0])]
+
+
 # A line that the toolkit writes into a note by itself says nothing about the person.
-_OWN_LINE = re.compile(r"\s*(?:<!--|_Captured via|Imported from [^\n]{1,300}\.\s*\Z)")
+_OWN_LINE = re.compile(r"\s*_Captured via Memory API\._\s*\Z")
+_ORIGIN = re.compile(r"\s*Imported from [^\n]{1,300}\.\s*\Z")
+_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)")
 
 
 # Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
@@ -693,16 +725,33 @@ _OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture|Note proposal) — |Proposed upd
 _HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
 
 
+# Metadata keys whose value says where a note belongs. The next note of the same project has it too.
+_GROUPS = frozenset("project area source author owner category categories tags topic related".split())
+_TAG_LINE = re.compile(r"\s*(?:#[^\s#]+\s*)+\Z")
+
+
 def _heads(text):
-    """``(words, level)`` of the title, the description and each heading of a note."""
+    """``(words, level)`` of the title, of each other metadata text, each heading and each comment of a note.
+
+    These are the words that several notes can have in common: a project, a heading, the
+    comment of a template.
+    """
     frontmatter, body = split_frontmatter(text)
-    for key in ("title", "description"):
-        if isinstance(frontmatter.get(key), str):
-            yield _OWN_WORDS.sub("", frontmatter[key]), 1
+    for key, value in frontmatter.items():
+        if key in ("title", "description"):
+            if isinstance(value, str):
+                yield _OWN_WORDS.sub("", value), 1
+        elif key not in _GROUPS:
+            for words in value if isinstance(value, list) else [value]:
+                # A date, an id and an address are no sentence, and the next note can have the same.
+                if isinstance(words, str) and (len(words.split()) > 4 or BY_LETTER.search(words)):
+                    yield words, 2
     for line in body.splitlines():
         heading = _HEADING.match(line)
         if heading:
             yield _OWN_WORDS.sub("", heading[2]), len(heading[1])
+        for comment in _COMMENT.finditer(line):
+            yield comment[1], 2
 
 
 def _length(sentence):
@@ -732,18 +781,24 @@ def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
     """
     frontmatter, body = split_frontmatter(text)
     heads, telling, short = set(), set(), set()
+    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]
     for words, level in _heads(text):
         if (_length(words) >= (3 if level == 1 else 5) and words.strip() not in common
                 and f"{'#' * level} {words.strip()}" not in common and tuple(_plain_words(words)) not in heads_elsewhere):
             heads.update(_sentence_prints(words))
-    for line in body.split("\n## Links", 1)[0].splitlines():
-        if not line.strip() or line.lstrip().startswith("#") or _OWN_LINE.match(line) or line.strip() in common:
+    for line in body.splitlines():
+        if line.strip() in common:
             continue
-        if _LINK.search(line) and not re.search(r"\w", _LINK.sub("", line)):
+        line = _COMMENT.sub("", line)
+        if not line.strip() or _HEADING.match(line) or _TAG_LINE.match(line) or any(form.match(line) for form in own):
+            continue
+        names = _note_names(line)
+        if names and not re.search(r"\w", _LINK.sub("", line)):
             continue  # an entry of an index: the name of another note, and nothing about this one
+        named = {found for name in names for found in _sentence_prints(name)}
         for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
             long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
-            (telling if long else short).update(_sentence_prints(sentence))
+            (telling if long else short).update(set(_sentence_prints(sentence)) - named)
     found = heads | (telling or short)
     if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")

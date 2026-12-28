@@ -326,8 +326,26 @@ def breathe(api: Any, task_hint: str = "", limit: int = 8, *,
         session_id = session_id or uuid.uuid4().hex
     if session_id is not None:
         validate_session_id(session_id)
-    with state_lock(api.vault):
-        return _breathe(api, task_hint, limit, source=source, session_id=session_id)
+    try:
+        with state_lock(api.vault):
+            return _breathe(api, task_hint, limit, source=source, session_id=session_id)
+    except TimeoutError:
+        raise
+    except OSError as error:
+        # A read-only folder or a full disk. The person's memory can still be read.
+        why = error.strerror or type(error).__name__
+    return _breathe(api, task_hint, limit, source=source, session_id=session_id,
+                    not_saved=f"The memory folder cannot be written ({why}), so nothing from this chat is kept. "
+                              "What it holds can be read. `twinaatma doctor` names the cure.")
+
+
+def _state_to_read(vault: Path) -> dict[str, Any]:
+    """The state when nothing can be written. A state file that cannot be read is no reason to give no memory."""
+    state_dir(vault)  # refuses a folder that leads out of the vault
+    try:
+        return load_state(vault)
+    except OSError:
+        return {}
 
 
 def _hint_to_keep(vault: Path, hint: str) -> str:
@@ -347,12 +365,18 @@ def _breathe(
     *,
     source: str = "agent",
     session_id: str | None = None,
+    not_saved: str = "",
 ) -> dict[str, Any]:
     """Full autopilot tick: freshen index, load context, light evolution, soft prompt.
 
     ``source="prewarm"`` runs everything except session accounting, so a host hook
-    cannot fake a first session and trigger an early drift proposal.
+    cannot fake a first session and trigger an early drift proposal. With ``not_saved``,
+    the reason why nothing can be written, it only reads.
     """
+    def keep(changed: dict[str, Any]) -> None:
+        if not not_saved:
+            save_state(vault, changed)
+
     vault = api.vault
     prewarm = source == "prewarm"
     actions: list[str] = []
@@ -362,15 +386,15 @@ def _breathe(
     fresh = api._check_index()
     if fresh.get("rebuilt"):
         actions.append("rebuilt_index")
-    state = load_state(vault)
+    state = _state_to_read(vault) if not_saved else load_state(vault)
     kept_hint = _hint_to_keep(vault, task_hint)
 
     orphan = bool(state.get("orphan_unsaved_session"))
     if orphan and not prewarm:
         state["orphan_unsaved_session"] = False
-        save_state(vault, state)
+        keep(state)
 
-    drift = maybe_propose_weekly_drift(api, state)
+    drift = {"proposed": False, "skipped": "not_writable"} if not_saved else maybe_propose_weekly_drift(api, state)
     if drift.get("proposed"):
         api._invalidate_index_observation()
         actions.append("proposed_weekly_drift")
@@ -406,7 +430,7 @@ def _breathe(
     if deferred:
         # Keep the flag so the next tick can still ask, rather than dropping it.
         state["orphan_unsaved_session"] = True
-        save_state(vault, state)
+        keep(state)
 
     if not prewarm:
         state["last_breathe_ts"] = time.time()
@@ -419,10 +443,11 @@ def _breathe(
         state["last_task_hint"] = kept_hint
         state["last_session_id"] = session_id
         _session_flags(state)
-        save_state(vault, state)
+        keep(state)
 
     payload = {
         "ritual": "breathe",
+        **({"not_saved": not_saved} if not_saved else {}),
         "session_id": session_id,
         "unfinished_sessions": [
             {"session_id": key, "status": row.get("status"), "task_hint": row.get("task_hint", "")}

@@ -87,12 +87,12 @@ FAULTS = [
         RELEASE_WHOLE, (K + "data_ops.py", "info.st_nlink > 1", "info.st_nlink != 1"))),
     # ---------------------------------------------------------------- memory is hidden or refused
     Fault("forgetting one imported fact hides the whole import", "test_left_out", "import_own_words import_an_export forget", (
-        (K + "remembering.py", r'''|Imported from [^\n]{1,300}\.\s*\Z)''', ")"),)),
+        (K + "remembering.py", '''    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]''', "    own = [_OWN_LINE]"),)),
     Fault("words such as client and salary switch memory off", "test_privacy_sensitive_relations", "save save_a_piece_of_a_page save_with_title", (WORD_RULE,)),
     Fault("two harmless rules hide the whole profile", "test_left_out", "learn_rules_about_people learn_a_rule", (WORD_RULE, RELEASE_WHOLE)),
     Fault("one excerpt refuses a whole search", "test_left_out", "write_a_list_of_things save forget", (WORD_RULE, RELEASE_WHOLE)),
     Fault("a placeholder counts as a key, and nobody is told", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", '''    if value[0] in "@#" or _PLACEHOLDER.search(value) or not re''', '''    if value[0] in "@#" or not re'''),
+        (K + "credentials.py", '''    if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re''', '''    if value[0] in "@#" or not re'''),
         (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''', '''    if any(_ISSUED.finditer(text)):'''),
         (K + "credentials.py", '''any(not _PLACEHOLDER.search(found[1]) and any(c.isdigit() for c in found[1])
 ''', '''any(True
@@ -161,10 +161,9 @@ FAULTS = [
     Fault("the name of a note that just became private is given once", "test_left_out", "write_a_private_note write_a_note", (
         (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"),)),
     Fault("a private block behind two rule lines is given", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
-        (K + "remembering.py", '''    if plain and not any(line.strip() for line in lines):
-''', '''    if plain and not any(line.strip() for line in lines):
+        (K + "remembering.py", '''    if plain and all(map(_no_content, lines)) and not _ODD''', '''    if plain and not any(line.strip() for line in lines):
         return None
-'''),)),
+    if plain and all(map(_no_content, lines)) and not _ODD'''),)),
     Fault("the title of a forgotten note stays readable elsewhere", "test_left_out", "forget_a_title_and_its_copies", (
         (K + "remembering.py", "            heads.update(_sentence_prints(words))\n", "            pass\n"),)),
     Fault("validate names a private note", "test_left_out", "check_and_give_ids", (
@@ -199,9 +198,10 @@ FAULTS = [
     Fault("the words of the toolkit before a title hide other notes", "test_left_out", "forget end_the_chat save_with_title", (
         (K + "remembering.py", r'''r"\A(?:(?:Inbox capture|Note proposal) — |Proposed update for )?(?:Session \d{4}-\d\d-\d\d\Z)?"''', '''r"\\A"'''),)),
     Fault("forgetting a list of links hides the linked notes", "test_left_out", "forget_a_list_of_links save", (
-        (K + "remembering.py", '''        if _LINK.search(line) and not re.search(r"\\w", _LINK.sub("", line)):
+        (K + "remembering.py", '''        if names and not re.search(r"\\w", _LINK.sub("", line)):
             continue''', '''        if False:
-            continue'''),)),
+            continue'''),
+        (K + "remembering.py", "(set(_sentence_prints(sentence)) - named)", "(_sentence_prints(sentence))"))),
     Fault("one unreadable note ends validate with a Python error", "test_left_out", "drop_an_ugly_file check_and_give_ids set_up_again", (
         (K + "validator.py", '''        except OSError:
             errors.append({"path": rel, "issue": "unreadable"})
@@ -258,6 +258,31 @@ FAULTS = [
         (K + "memory.py", "while len(ranked) > 1 and _context_bytes", "while False and _context_bytes"),)),
     Fault("the report of the week takes the room of the memory", "test_everyday_faults", "- since the notes are cut to the room that is left, it costs notes and breaks no promise", (
         (K + "autopilot.py", 'if k not in {"result", "activity"}}', 'if k != "result"}'),)),
+    # ---------------------------------------------------------------- found by the review of 0.5.2
+    Fault("a Turkish letter in the text hides a password", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", '''    small = text.replace("İ", "i").lower()''', '''    small = text.lower()
+    text = text if len(small) == len(text) else small'''),)),
+    Fault("the name of a number is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "return bool(parts) and parts[-1].lower() in _ABOUT", "return False"),)),
+    Fault("words below the links of a forgotten note come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", '''    for line in body.splitlines():
+        if line.strip() in common:''', '''    for line in body.split("\\n## Links", 1)[0].splitlines():
+        if line.strip() in common:'''),)),
+    Fault("a private mark below an end line of dots does not count", "test_privacy_marks", "write_a_private_note", (
+        (K + "remembering.py", r'''_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")''', r'''_BARE_RULE = re.compile(r"---\Z")'''),)),
+    Fault("a chat in a read-only vault starts without memory", "test_everyday_faults", "save read_without_a_right_to_write", (
+        (K + "autopilot.py", '''    except TimeoutError:
+        raise
+    except OSError as error:''', '''    except OSError as error:
+        raise'''),)),
+    Fault("the profile is given by its name without a word about the planted line", "test_profile_changes", "learn_a_rule assistant_edits_the_profile", (
+        (K + "memory.py", "**(self._told_change(text) if self._is_profile(path) else {}),", ""),)),
+    Fault("a chat starts without memory when each sign has four bytes", "test_everyday_faults", "start_among_long_notes", (
+        (K + "memory.py", "        while ranked and _context_bytes(ctx) > max_bytes:", "        while False:"),
+        (K + "approved_profile.py", '''    return line.encode("utf-8", "replace")[:NAMED_BYTES].decode("utf-8", "ignore")''', "    return line[:NAMED_BYTES]"),
+        (K + "memory.py", '''    chars = len(body)
+    while True:''', '''    return _task_excerpt(body, task_hint, max_bytes)
+    while True:'''))),
     Fault("on a USB stick the files of macOS are told as notes", "test_everyday_faults", "carry_it_on_a_stick", (
         (K + "data_ops.py", '    if not path.name.startswith("._"):', "    if True:"),)),
 ]

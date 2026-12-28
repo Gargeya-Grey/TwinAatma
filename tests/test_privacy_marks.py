@@ -35,5 +35,20 @@ class PrivacyMarks(unittest.TestCase):
                 self.assertTrue(metadata_reason(note({"meta": f"title: x\nprivacy: {value}"})))
 
 
+class BelowAnEmptyBlock(unittest.TestCase):
+    def test_a_mark_below_an_empty_block_counts(self):
+        """With PyYAML, `test_privacy_yaml_oracle.py` asks the same of thousands of texts."""
+        from knowledgeos.remembering import marked_excluded
+
+        for above in ("---\n---\n", "---\n\n---\n\n", "---\n# header\n---\n", "---\n...\n", "---\n...\n---\n", "---\n--- # two\n\n\n",
+                      "---\r\n# header\r\n---\r\n"):
+            for mark in ("privacy: private", "title: x\nmetadata: {privacy: private}", 'title: x\n"priv\\u0061cy": private'):
+                for end in ("---", "--- # end", "..."):
+                    with self.subTest(above=above, mark=mark, end=end):
+                        self.assertTrue(marked_excluded(f"{above}{mark}\n{end}\nThe body.\n"))
+            with self.subTest(above=above):
+                self.assertFalse(marked_excluded(f"{above}title: A day\n---\nWe spoke about privacy: private rooms cost more.\n"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -57,8 +57,9 @@ source.
 
 Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any
 more: not by its name, not by a question, and not when a sentence, the title or a long heading
-of it stands in another note. A line that comes from a template, or a heading that another of
-your notes has too, hides nothing.
+of it stands in another note. Each sentence counts, wherever it stood in the note: under any
+heading, in the metadata, in a comment. A line that comes from a template, a heading that another
+of your notes has too, the name of a project and the name of a linked note hide nothing.
 
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
@@ -96,6 +97,8 @@ assistant. Recognised are:
 - a mixed value behind a word such as "password", "token" or "PIN", in about 15 languages
 - a card number, a door code, recovery codes and the words of a wallet
 
+A number about such a thing (`token_count=4200`, `password_length=12`) is ordinary text.
+
 Not recognised are a password of ordinary words ("my password is sunshine"), a short one
 ("hunter2"), a password with no such word beside it, a bank account number and the number of a
 passport. Mark a note with such a text `privacy: private`, or keep it in a password manager.
@@ -105,7 +108,8 @@ passport. Mark a note with such a text `privacy: private`, or keep it in a passw
 One file that cannot be read takes nothing else away. `twinaatma doctor` names each file that is
 not in memory although you did not ask for that, with the reason and what brings it back: an old
 encoding, a missing right, a link, a file with two names. An answer to an assistant says how many
-there are. In a vault that cannot be written, questions are answered and nothing is saved.
+there are. In a vault that cannot be written, or on a full disk, a chat starts with your profile
+and your notes, questions are answered, and the assistant hears that nothing is kept.
 
 ## How a change to your profile is decided
 

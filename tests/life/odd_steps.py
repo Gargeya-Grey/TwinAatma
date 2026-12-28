@@ -306,6 +306,22 @@ def forget_a_list_of_links(w, rnd, data):
         raise Broken(1, f"forgetting a list of links hides a note that it names: {why}")
 
 
+@step(2)
+def forget_a_note_with_words_in_every_corner(w, rnd, data):
+    """The person forgets the whole note, so a sentence is gone from wherever it stood in it."""
+    number = rnd.randrange(10**6)
+    said = f"The quiet illness of number {number} is called zeta fever"
+    corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
+                         f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}."))
+    head = rnd.choice(("", f"---\ntitle: Visit {number}\nsummary: {said}\n---\n\n"))
+    path = w.write(f"Inbox/visit {number}.md", f"{head}# Visit {number}\n\nMet on day {number}.\n\n{corner}\n")
+    if not forget_path(w, path).get("ok"):
+        raise Broken(6, "forgetting is refused")
+    w.gone.append(said)
+    if w.tool("memory_capture", _scan=False, content=f"{said}.").get("ok"):
+        raise Broken(5, "a sentence of a forgotten note is saved again")
+
+
 @step(1)
 def correct_and_forget_the_new_one(w, rnd, data):
     """The older note was replaced, not forgotten. It can still be read by its name."""
@@ -411,6 +427,9 @@ def read_without_a_right_to_write(w, rnd, data):
         why = w.finds(path)
         if why:
             raise Broken(1, f"a folder that nobody may write is not read: {why}")
+        start = w.tool("memory_session_start", task_hint=w.facts[path]["ask"])
+        if "error" in start or not start.get("not_saved"):
+            raise Broken(1, f"a chat in a folder that nobody may write starts without memory: {short(start.get('error', ''), 80)}")
         if w.tool("memory_capture", content="A line that cannot be written.").get("ok"):
             raise Broken(3, "a save into a folder that nobody may write says ok")
     undone(w, look)

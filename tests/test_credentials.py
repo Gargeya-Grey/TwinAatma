@@ -42,6 +42,16 @@ class WhatIsACredential(unittest.TestCase):
             with self.subTest(text=ascii(text)):
                 self.assertTrue(holds_credential(text))
 
+    def test_no_word_beside_it_hides_it_and_none_makes_one(self):
+        """`İ` is the one letter whose small form is longer, so places in the two texts could differ."""
+        for word in ("İstanbul", "Straße", "ﬁne", "ΑΣ", "नमस्ते"):
+            for text in map(text_of, DATA["credentials"]):
+                with self.subTest(word=word, text=text):
+                    self.assertTrue(holds_credential(f"{word}. {text}"))
+            for text in ORDINARY:
+                with self.subTest(word=word, text=text):
+                    self.assertFalse(holds_credential(f"{word}. {text}"))
+
     def test_no_ordinary_text_is_taken_for_one(self):
         for text in ORDINARY:
             with self.subTest(text=text):

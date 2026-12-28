@@ -95,6 +95,10 @@ def first_document(text: str):
     return next(iter(yaml.safe_load_all(text)), None)
 
 
+def first_document_with_content(text: str):
+    return next((document for document in yaml.safe_load_all(text) if document is not None), None)
+
+
 def verdict(text: str) -> str:
     """``"leak"``, ``"agree"``, ``"withheld"``, ``"no_parse"`` or ``"skip"`` for one whole text."""
     if not opens_metadata(text):
@@ -429,6 +433,37 @@ class WrittenByTheLibrary(unittest.TestCase):
             for style in BLOCK_STYLES:
                 block = written(document, style)
                 self.assertFalse(marked_excluded(note(block)), f"case {number}, style {style}:\n{block}")
+
+
+@unittest.skipIf(yaml is None, "the YAML library is not installed")
+class BelowAnEmptyBlock(unittest.TestCase):
+    """A person who wrote a block below an empty one meant it as the mark of the note."""
+    LINES = ["", "", "  ", "---", "---", "--- ", "--- # c", "...", "... # c", "# header", "  # privacy: public"]
+
+    def test_the_first_block_that_holds_something_decides(self):
+        rng, judged = random.Random(28122026), 0
+        for _ in range(12000):
+            block = rng.choice(MARKED)
+            if rng.random() < 0.3:
+                block = changed(rng, block)
+            above = ["---", *rng.choices(self.LINES, k=rng.randint(0, 4)), rng.choice(["---", "--- # c", "..."]), *[""] * rng.randint(0, 2)]
+            text = "\n".join([*above, block, rng.choice(["---", "--- # end", "...", "... "]), "The body.", ""])
+            try:
+                document = first_document_with_content(text)
+            except Exception:  # noqa: BLE001 - it cannot be judged
+                continue
+            if must_be_private(document) and not isinstance(document, str):
+                judged += 1
+                self.assertTrue(marked_excluded(text), f"{text!r}\nparsed: {document!r}")
+        self.assertGreater(judged, 5000)
+
+    def test_an_ordinary_text_below_it_is_shared(self):
+        for above in ("---\n---\n", "---\n\n---\n\n", "---\n# My day\n---\n\n", "---\n...\n---\n\n", "---\n---\n# My day\n"):
+            for below in ("The heron stands in the pond.\n", "# Heron\n\nIt stands: [here](x.md).\n\n---\n\nMore words.\n",
+                          "Agenda: {one} and [two\n\nWe spoke about privacy.\n\n---\n\nMore.\n", "- one\n- two\n\n---\n", ""):
+                with self.subTest(above=above, below=below):
+                    if above.endswith("\n\n") or not below.startswith("Agenda"):
+                        self.assertFalse(marked_excluded(above + below))
 
 
 if __name__ == "__main__":

@@ -42,6 +42,15 @@ _STEMS = ("pass", "pwd", "token", "secret", "key", "credential", "contrase", "cl
 _NAME = re.compile(r"_*[a-z]*(?:[A-Z][a-z]{2,}|[A-Z]{2,4}(?![a-z]))*[A-Z]?")  # userPasswordHash
 _LINK_WORD = r"(?:is|was|are|ist|lautet|war|est|es|era|è|é|jest|это|هي|هو|是|为|為|は|が|는|은|है|คือ)"
 _BESIDE = re.compile(rf"[\"'`*_]{{0,9}}\s{{0,40}}(?::=|[:=→]|(?<=\s)-{{1,2}}>?|->|\s{_LINK_WORD}(?!\w)|{_LINK_WORD}(?=\s))?[:=]?\s{{0,40}}[\"'`*]{{0,9}}([^\s\"'`]{{4,300}})", re.I)
+# What follows a label inside one name: `_PROD` in `PASSWORD_PROD=`, `Count` in `tokenCount:`.
+_WORD_GOES_ON = re.compile(r"(?:(?<=[a-z])(?=[a-z])|(?<=[A-Z])(?=[A-Z]))([a-z]+|[A-Z]+)")
+_REST_OF_NAME = re.compile(r"([\w-]{1,60})[\"'`*]{0,3}\s{0,3}(?::=|[:=])[:=]?\s{0,40}[\"'`*]{0,9}([^\s\"'`]{1,300})", re.ASCII)
+_OTHER_NAME = re.compile(r"([A-Za-z][\w-]*)[:=]")
+_NAME_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+# The last word of a name says what the value is. These are about a secret, and are none.
+_ABOUT = frozenset("""count counts counter limit limits length len size budget version ttl retry retries expiry expires expiration
+    in at by age policy type kind name field url uri endpoint path file folder dir id ids min max format algo algorithm usage used
+    cost price window rate per threshold quota status enabled required strength rotation""".split())
 _BEARER = re.compile(r"\bbearer\s+([\w.~+/=-]{12,})", re.I)
 _PIN = re.compile(
     r"(?<!\w)(?:(pin)|pin(?:[ -]?code)?|cvv2?|cvc|security code|geheimzahl|code secret|código secreto|暗証番号|पिन"
@@ -59,6 +68,7 @@ _BACK_WORD = re.compile(r"recovery|backup|2fa|two-factor|rescue|wiederherst|réc
 
 
 _DIGIT = re.compile(r"\d")
+_RATE = re.compile(r"\d[\d.,_]*[a-zA-Z]{0,2}/[a-z]{1,10}")  # 128000/day
 
 
 def _classes(value: str) -> tuple[bool, bool, bool, bool]:
@@ -78,7 +88,7 @@ def _is_secret(value: str, sure: bool) -> bool:
     value = value.strip(".,;:!)]}(。、\"'`*").rstrip("です입니다है")
     if len(value) < 6 or not _DIGIT.search(value) and (value.islower() or value.isupper()):
         return False  # the cheap question first: no rule below takes a word in one case for a secret
-    if value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
+    if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
         return False
     if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|\d{4}-\d\d-\d\d\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
         return False  # a call, a field of an object, an address, a date
@@ -103,18 +113,33 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _about(name: str) -> bool:
+    parts = _NAME_PART.findall(name)
+    return bool(parts) and parts[-1].lower() in _ABOUT
+
+
 def _labelled(text: str, small: str) -> bool:
     for label in _LABEL.finditer(small):
-        beside = _BESIDE.match(text, label.end())
-        if beside:
-            between = text[label.end():beside.start(1)]
-            # A script without a word for "is" writes the value straight after the label.
-            joined = not between and beside[1][0] == "-"  # a file name: `wifi-password-reset-on-Monday.md`
-            sure = bool(between.strip(" \"'`*_")) or max(label[0]) >= "\u0370"
-            if not joined and _is_secret(beside[1], sure):
+        end = label.end()
+        word_goes_on = _WORD_GOES_ON.match(text, end)
+        if word_goes_on and word_goes_on[1] not in ("s", "S"):
+            continue  # `tokenized`, `secretary`: another word
+        longer = _REST_OF_NAME.match(text, end)
+        if longer:
+            if not _about(longer[1]) and _is_secret(longer[2], sure=not word_goes_on):
                 return True
+        else:
+            beside = _BESIDE.match(text, end)
+            if beside:
+                between = text[end:beside.start(1)]
+                # A script without a word for "is" writes the value straight after the label.
+                joined = between == "_" or not between and beside[1][0] == "-"  # a file name: `wifi-password-reset-on-Monday.md`
+                sure = bool(between.strip(" \"'`*_")) or max(label[0]) >= "\u0370"
+                other = _OTHER_NAME.match(beside[1])  # `token usage=12000/day`
+                if not joined and not (other and _about(other[1])) and _is_secret(beside[1], sure):
+                    return True
         # The value can stand further on in the sentence: "the password for the router is ...".
-        further = text[label.end():label.end() + 90].split("\n", 1)[0]
+        further = text[end:end + 90].split("\n", 1)[0]
         if not _DIGIT.search(further):
             continue
         for word in further.split()[:14]:
@@ -148,9 +173,7 @@ def holds_credential(text: str) -> bool:
         text = unicodedata.normalize("NFKC", text)
         if any(unicodedata.category(sign) == "Cf" for sign in set(text)):
             text = "".join(sign for sign in text if unicodedata.category(sign) != "Cf")
-    small = text.lower()
-    if len(small) != len(text):  # a letter such as `İ`: the places in both texts must agree
-        text = small
+    small = text.replace("İ", "i").lower()  # the one letter that gets longer: the places in both texts must agree
     # Each question starts with a cheap one, because every request reads every note.
     if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):
         return True

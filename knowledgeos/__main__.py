@@ -285,6 +285,7 @@ def _self_summary(argv: list[str]) -> int:
     if not path.exists():
         print(f"Self note not found: {path}", file=sys.stderr)
         return 1
+    from knowledgeos import approved_profile
     from knowledgeos.self_model import SelfModel, _split_sections
     from knowledgeos.parser import split_frontmatter
     from knowledgeos.remembering import RememberingPolicy, PolicyError, EXCLUDED
@@ -296,7 +297,9 @@ def _self_summary(argv: list[str]) -> int:
             raise PolicyError(EXCLUDED)
         frontmatter, body = split_frontmatter(text)
         model = SelfModel(path, frontmatter, body, _split_sections(body))
-        summary = policy.release(model.summary())
+        changed = approved_profile.change(vault, path) if path == vault / "People" / "Self.md" else None
+        told = {"changed_outside_approval": changed.for_assistant(text)} if changed else {}
+        summary = policy.release({**model.summary(), **told})
     except PolicyError as error:
         print(str(error), file=sys.stderr)
         return 1

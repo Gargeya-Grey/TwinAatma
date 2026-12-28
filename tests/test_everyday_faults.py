@@ -253,6 +253,56 @@ class EverydayFaults(TempVaultCase):
                     self.assertLessEqual(_context_bytes(start), 16 * 1024)
                     self.assertLess(len(json.dumps(start["drift_tick"])), 1000)
 
+    def test_a_chat_starts_with_memory_when_nothing_fits_in_a_few_bytes(self):
+        """Signs of four bytes, a long profile that was changed by hand, one long note, a long question."""
+        from knowledgeos.memory import _context_bytes
+
+        profile = self.vault / "People/Self.md"
+        text = profile.read_text(encoding="utf-8")
+        for section in ("heuristics", "values", "mental_models", "anti_goals", "active_bets", "drift_log"):
+            mark = f"<!-- kos:section={section} -->"
+            text = text.replace(mark, mark + "\n" + "\n".join(f"- {n} {section} " + "🚀" * 195 for n in range(12)))
+        profile.write_text(text, encoding="utf-8")
+        (self.vault / "Inbox/JP.md").write_text("---\ntitle: " + "東" * 80 + "\n---\n東京サーバー " + "🚀" * 1300 + "\n", encoding="utf-8")
+        start = self.call("memory_session_start", task_hint="東京サーバー " + "あ" * 200)
+        self.assertNotIn("error", start["context"])
+        self.assertIn("東京サーバー", start["context"]["relevant"]["ranked"][0]["excerpt"])
+        self.assertTrue(start["context"]["self"]["changed_outside_approval"]["not_approved"])
+        self.assertLessEqual(_context_bytes(start), 16 * 1024)
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a folder without the right to write")
+    def test_a_chat_starts_with_memory_in_a_vault_that_is_read_only(self):
+        saved = self.call("memory_capture", content="The heron stands in the pond.")["path"]
+        everything = [self.vault, *self.vault.rglob("*")]
+        for indexed in (True, False):
+            if not indexed:
+                (self.vault / "knowledge_index.db").unlink()
+            for path in everything:
+                if path.exists():
+                    path.chmod(0o555 if path.is_dir() else 0o444)
+            try:
+                with self.subTest(indexed=indexed):
+                    start = self.call("memory_session_start", task_hint="Where is the heron?")
+                    self.assertNotIn("error", start)
+                    self.assertTrue(start["context"]["self"]["sections"])
+                    self.assertIn("nothing", start["not_saved"])
+                    if indexed:
+                        self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
+                    self.assertTrue(self.call("memory_session_end", session_id=start["session_id"], summary="We spoke.").get("error"))
+            finally:
+                for path in everything:
+                    if path.exists():
+                        path.chmod(0o755 if path.is_dir() else 0o644)
+
+    def test_a_chat_starts_with_memory_on_a_full_disk(self):
+        saved = self.call("memory_capture", content="The heron stands in the pond.")["path"]
+        self.call("memory_search", query="heron")
+        with mock.patch("knowledgeos.textio.atomic_write", side_effect=OSError(28, "No space left on device")):
+            start = self.call("memory_session_start", task_hint="Where is the heron?")
+        self.assertNotIn("error", start)
+        self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
+        self.assertIn("nothing", start["not_saved"])
+
     def test_the_side_files_of_a_mac_are_no_notes(self):
         # On a USB stick macOS keeps the attributes of `x.md` in `._x.md`. That is no text of the person.
         from knowledgeos.importer import import_path

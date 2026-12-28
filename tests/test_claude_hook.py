@@ -110,6 +110,8 @@ class BeforeAPrompt(HookCase):
         said = self.prompt("decision note before major scope shifts in billing")
         self.assertEqual([line for line in said.splitlines() if line.startswith("- People/Self.md")], [])
         self.assertNotIn("## Links", self.prompt("which database does the billing service use"))
+        self.write("Projects/boat.md", "# Boat\n\n## Links\n- [Yard](yard.md)\n\n## Paint\n\nThe boat gets green paint in Goa.\n")
+        self.assertIn("green paint", self.prompt("which green paint does the boat get in Goa"))
 
     def test_nothing_is_said_when_nothing_matches(self):
         for text in ("zebra quokka xylophone marimba", "ok thanks", "/compact billing service database", ""):

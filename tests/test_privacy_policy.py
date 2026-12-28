@@ -46,6 +46,40 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(token not in json.dumps(refused), "refusal exposed excluded material")
         self.assertTrue(all(token.encode() not in path.read_bytes() for path in self.vault.rglob("*") if path.is_file()), "capture persisted excluded material")
 
+    def test_a_sentence_of_a_forgotten_note_is_withheld_wherever_it_stood(self):
+        said = "My rare illness is called the zeta fever"
+        places = {
+            "below the links": f"# Visit\n\nMet on Tuesday.\n\n## Links\n- [[Clinic]]\n\n## Private\n{said}.\n",
+            "among the links": f"# Visit\n\nMet on Tuesday.\n\n## Links\n- [[Clinic]] {said}.\n",
+            "in a comment": f"# Visit\n\nMet on Tuesday.\n\n<!-- {said} -->\n",
+            "behind a comment": f"# Visit\n\nMet on Tuesday.\n\n<!-- later --> {said}.\n",
+            "in the metadata": f"---\ntitle: Visit\nsummary: {said}\n---\n\nMet on Tuesday.\n",
+            "in a link to a page": f"# Visit\n\nMet on Tuesday.\n\n- [{said}](https://example.org/z)\n",
+            "behind words of an import": f"# Visit\n\nMet on Tuesday.\n\nImported from Italy. {said}.\n",
+            "in a list": f"# Visit\n\n- Met on Tuesday.\n- [ ] {said}\n",
+            "in a table": f"# Visit\n\n| a | b |\n|---|---|\n| {said} | x |\n",
+        }
+        for number, (place, text) in enumerate(places.items()):
+            with self.subTest(place=place):
+                word = f"zeta{number}"
+                note = self.vault / f"Inbox/visit-{number}.md"
+                note.parent.mkdir(exist_ok=True)
+                note.write_text(text.replace("zeta", word), encoding="utf-8")
+                self.assertTrue(self.api.forget(f"Inbox/visit-{number}.md", hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
+                again = self.api.capture("Copy", said.replace("zeta", word) + ".")
+                self.assertFalse(again.get("ok"), again)
+
+    def test_forgetting_a_note_hides_no_note_that_it_names(self):
+        title = "We moved the long garden party to the big hall in Pune"
+        (self.vault / "Inbox").mkdir(exist_ok=True)
+        (self.vault / "Inbox/party.md").write_text(f"---\ntitle: {title}\nproject: The big party of the whole street\n---\n\n"
+                                                   "<!-- keep this short and plain please -->\nBring lamps.\n\n#daily #work #meeting\n", encoding="utf-8")
+        note = self.vault / "Inbox/index.md"
+        note.write_text("---\ntitle: Index\nproject: The big party of the whole street\n---\n\n<!-- keep this short and plain please -->\nOld words of mine.\n\n#daily #work #meeting\n\n"
+                        f"## Links\n- Builds on [[{title}]]\n- [{title}](party.md) from May\n", encoding="utf-8")
+        self.assertTrue(self.api.forget("Inbox/index.md", hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
+        self.assertIn("Bring lamps", MemoryAPI(self.vault).get_note("Inbox/party.md").get("body", ""))
+
     def test_forgetting_preserves_source_and_blocks_literal_copies_and_retries(self):
         fact = "Rill review meetings happen every second Thursday morning."
         captured = self.api.capture("Rill review cadence", fact, request_id="rill-cadence")

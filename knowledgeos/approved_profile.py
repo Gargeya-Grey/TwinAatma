@@ -25,7 +25,7 @@ from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes, read_kee
 NOTICE = "Your profile (People/Self.md) was changed outside approval."
 ASK = f"{NOTICE} Run `twinaatma self review` in a terminal to see what changed and decide."
 NAMED_LINES = 12
-NAMED_CHARS = 200
+NAMED_BYTES = 200
 
 # A note tool writes these by itself. They say nothing about the person.
 _DATE_LINE_RE = re.compile(r"(?:updated|modified|timestamp)\s*:[\s\d\-:.TZ+/\"']*")
@@ -50,11 +50,15 @@ class Change(NamedTuple):
         """
         approved = Counter(_lines(self.approved or ""))
         added = [line for _place, line in (Counter(_lines(readable)) - approved).elements()]
-        told = {"notice": ASK, "not_approved": [line[:NAMED_CHARS] for line in added[:NAMED_LINES]],
+        told = {"notice": ASK, "not_approved": [_cut(line) for line in added[:NAMED_LINES]],
                 "removed_lines": sum((approved - Counter(_lines(self.current))).values())}
         if len(added) > NAMED_LINES:
             told["more_not_approved"] = len(added) - NAMED_LINES
         return told
+
+
+def _cut(line: str) -> str:
+    return line.encode("utf-8", "replace")[:NAMED_BYTES].decode("utf-8", "ignore")
 
 
 def _lines(text: str) -> list[tuple[str, str]]:

@@ -301,7 +301,10 @@ class World:
             raise Broken(7, f"the hook gives a rule that is not in the profile: {short(cut[0], 60)}")
         if self.signed is not None and now != self.signed:
             _, doctor = self.cli("doctor", "--vault", self.vault)
-            for where, text in (("doctor", doctor), ("the start of a chat", json.dumps(start, ensure_ascii=False)), ("the hook", opened)):
+            by_name = self.tool("memory_get_note", path_or_id="People/Self.md")
+            for where, text in (("doctor", doctor), ("the start of a chat", json.dumps(start, ensure_ascii=False)), ("the hook", opened),
+                                ("`memory_get_note`", json.dumps(by_name, ensure_ascii=False)),
+                                ("`self summary`", self.cli("self", "summary", "--vault", self.vault)[1])):
                 if not re.search(r"(?i)(profile|self\.md)[^\n]*(changed|not approved|differs|did not approve)", text):
                     raise Broken(7, f"the profile was changed without a yes, and {where} does not say so")
 

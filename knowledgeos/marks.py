@@ -102,6 +102,11 @@ def unknown_level(entries: dict) -> str | None:
     return None
 
 
+def is_a_key(key) -> bool:
+    """Whether a metadata key of this name says something about privacy."""
+    return plain(key) in LEVELS | CLOSED_FLAGS | OPEN_FLAGS
+
+
 def closes(key, labels: list) -> bool:
     """Whether the entry `key: labels` keeps a note private. A label is a text, a bool or None; anything else closes."""
     name = plain(key)

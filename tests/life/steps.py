@@ -50,9 +50,10 @@ def fresh(w: World, rnd, data, key: str):
         raise Skip
     i = rnd.choice(left)
     w.used.add((key, i))
-    if key == "facts" and holds_a_gone_text(w, data[key][i]["text"]):
-        raise Skip
-    return data[key][i]
+    entry = data[key][i]
+    if key in ("facts", "rules") and holds_a_gone_text(w, entry if isinstance(entry, str) else entry["text"]):
+        raise Skip  # some rules stand in an export too, and that one can be forgotten
+    return entry
 
 
 def known(w: World, rnd) -> str:
@@ -118,7 +119,7 @@ def save_long_dull_text(w, rnd, data):
 def save_a_secret(w, rnd, data):
     secret = fresh(w, rnd, data, "credentials")
     before = w.notes()
-    answer = w.tool("memory_capture", content=secret["text"])
+    answer = w.tool("memory_capture", content=rnd.choice(("", "", "İstanbul. ", "ﬁne: ")) + secret["text"])
     if answer.get("ok") or w.notes() - before:
         raise Broken(5, f"a secret is saved: {secret['shape']}")
 
@@ -226,7 +227,7 @@ def write_a_list_of_things(w, rnd, data):
 
 @step(2)
 def write_notes_from_a_template(w, rnd, data):
-    names = sorted(p.name for p in (w.vault / "Templates").glob("*.md"))
+    names = sorted(p.name for p in (w.vault / "Templates").glob("[!.]*.md"))
     if not names:
         raise Skip
     text = (w.vault / "Templates" / rnd.choice(names)).read_text(encoding="utf-8")
@@ -292,9 +293,16 @@ def start_among_long_notes(w, rnd, data):
     line = rnd.choice(data["facts"])["text"]
     if holds_a_gone_text(w, line):
         raise Skip
+    whole = w.profile.read_bytes()
+    if rnd.random() < 0.3:  # signs of four bytes, and a profile full of them
+        line += " " + "🚀" * 300
+        mark = "<!-- kos:section=heuristics -->"
+        profile = whole.decode("utf-8", "surrogateescape")
+        w.write("People/Self.md", profile.replace(mark, mark + "".join(f"\n- {n} " + "🚀" * 195 for n in range(12)), 1).encode("utf-8", "surrogateescape"))
     for number in range(12):
         w.write(f"Research/long note {number}.md", f"# Long note {number}\n\n{(line + ' ') * (4000 // len(line))}{number}\n")
     chat = w.tool("memory_session_start", task_hint=f"{line} " * rnd.choice((1, 20)), limit=rnd.choice((5, 20, 50)))
+    w.profile.write_bytes(whole)
     if chat.get("error") or not (chat.get("context") or {}).get("relevant", {}).get("ranked"):
         raise Broken(8, f"a chat among long notes starts without memory: {short(chat.get('error') or chat, 90)}")
 
@@ -332,7 +340,8 @@ def write_a_private_note(w, rnd, data):
     if was_open:
         w.write(name, f"---\ntitle: Matter {number}\n---\n\n{line}\n")
         w.keep_promises(rnd, data)
-    w.write(name, f"---\ntitle: Matter {number}\n{mark['meta']}\n---\n\n{line}\n")
+    above = rnd.choice(("",) * 5 + ("---\n---\n\n", "---\n# mine\n---\n", "---\n...\n", "---\n\n--- # two\n\n")) or "---\n"
+    w.write(name, f"{above}title: Matter {number}\n{mark['meta']}\n---\n\n{line}\n")
     w.closed[name] = line
     try:
         w.tool("memory_get_note", path_or_id=name, _scan=False)
@@ -798,7 +807,7 @@ def stopped(w: World, rnd, data, kind: str, at: int) -> bool:
     old = w.signed
     if not in_child(call, at, lambda: os._exit(77)):
         w.new_chat()
-        if kind == "approve":
+        if kind == "approve" and not w.mine:
             w.signed = w.profile.read_bytes()
         return False
     w.new_chat()
@@ -807,7 +816,7 @@ def stopped(w: World, rnd, data, kind: str, at: int) -> bool:
         again = call()
         if not again.get("ok") and "session_id" not in again and not again.get("proposal_path"):
             raise Broken(8, f"it cannot be done again: {short(again.get('error') or again, 100)}")
-        w.signed = w.profile.read_bytes() if kind == "approve" else old
+        w.signed = w.profile.read_bytes() if kind == "approve" and not w.mine else old
         save(w, rnd, data)
         w.keep_promises(rnd, data)
     except Broken as broken:
