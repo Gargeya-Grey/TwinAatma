@@ -66,6 +66,12 @@ class RememberingPolicyTests(unittest.TestCase):
             "behind words of an import": f"# Visit\n\nMet on Tuesday.\n\nImported from Italy. {said}.\n",
             "in a list": f"# Visit\n\n- Met on Tuesday.\n- [ ] {said}\n",
             "in a table": f"# Visit\n\n| a | b |\n|---|---|\n| {said} | x |\n",
+            **{f"on a line, as {form!r}": f"# Visit\n\nMet on Tuesday.\n\n{form.format(said)}\n" for form in (
+                "[^1]: {0}.", "- [x] {0}.", "1) {0}.", "a. {0}", "> [!note] {0}.", "\u2022 {0}.", "[1] {0}.", "**{0}.**", "*{0}*", "~~{0}~~", "==_{0}_==",
+                "2026-12-28: {0}.", "- 2026-12-28 10:30 - {0}.", "10:30 {0}.", "28.12.2026 {0}", "12/28/2026: {0}", "Dec 28, 2026: {0}.", "(later) {0}.",
+                "Anna: {0}.", "- **Note:** {0}.", "2026-12-28 Anna: {0}.", "**Anna** (10:30): {0}.", "Note\uff1a{0}.",
+                "{0} ^block1", "{0} #health", "#health {0}.", "{0} [^1]", "{0} \u2705 2026-12-28", "{0} (10:30)", "<b>{0}</b>", "{0}<br>More words", "<p class='x'>{0}.</p>")},
+            **{f"in a table, as {form!r}": f"# Visit\n\n| a | b |\n|---|---|\n| {form.format(said)} | x |\n" for form in ("2026-12-28: {0}.", "- [x] {0}", "{0}<br>More words")},
         }
         for number, (place, text) in enumerate(places.items()):
             with self.subTest(place=place, said=said):

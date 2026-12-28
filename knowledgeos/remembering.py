@@ -825,6 +825,29 @@ def _body_lines(text):
             yield line, "|" in line and "|" in following and _TABLE_RULE.match(following) is not None
 
 
+_ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://\S+", re.I)
+_CUT = re.compile(r"[\[\](){}<>|;\"\u201c\u201d\u201e\u00ab\u00bb*~=+\u2022\u00b7\u2013\u2014\uff1a\uff1b\uff08\uff09\u3008-\u3011\u2600-\u27bf"
+                  r"\U0001f300-\U0001faff]|:(?!\d)|\s-+(?=\s)")
+
+
+def _parts(sentence):
+    """The words between the signs on a line: behind a date, a tick box, a name, or before a tag.
+
+    A person says `I live in Pune` again without them. A part of three words counts only when
+    the line holds no other words, for `Status: on the way` says little about one note.
+    """
+    parts = []
+    for part in _CUT.split(_ADDRESS.sub("|", sentence)):
+        words = part.split()
+        while words and (words[0][0] in "#^" or not words[0].isdigit() and not any(map(str.isalpha, words[0]))):
+            del words[0]
+        while words and words[-1][0] in "#^":
+            del words[-1]
+        if sum(map(str.isalpha, "".join(words))) > 1:
+            parts.append(" ".join(words))
+    return [part for part in parts if _length(part) >= (3 if len(parts) == 1 else 4)]
+
+
 def _heads(text):
     """``(words, fewest)`` of each text in a note that is no sentence of its body.
 
@@ -835,15 +858,17 @@ def _heads(text):
     for words in _metadata_texts(text):
         # A date, an id and an address are no sentence, and the next note can have the same.
         if not _WRITTEN.match(words) and (len(words.split()) > 1 or BY_LETTER.search(words)):
-            yield words, 3
+            yield from ((said, 3) for said in (words, *_parts(words)))
     for line, heads_a_table in _body_lines(text):
         heading = _HEADING.match(line)
         if heading:
             yield _OWN_WORDS.sub("", heading[2]), 3 if len(heading[1]) == 1 else 5
         elif line.count("|") > 1:
-            yield from ((cell, 5 if heads_a_table else 4) for cell in _LINK.sub(r"\1\2", line).split("|"))
+            cells = _LINK.sub(r"\1\2", line).split("|")
+            yield from ((said, 5 if heads_a_table else 4) for cell in cells for said in (cell, *_parts(cell)))
     for comment in _COMMENT.finditer(split_frontmatter(text)[1]):
-        yield from ((words, 3) for line in comment[1].splitlines() for words in SENTENCE_END.split(line))
+        for sentence in (words for line in comment[1].splitlines() for words in SENTENCE_END.split(line)):
+            yield from ((said, 3) for said in (sentence, *_parts(sentence)))
 
 
 def _sentences(text):
@@ -859,7 +884,7 @@ def _sentences(text):
         if names and _FIRST_LINK.match(line):  # `- [[Clinic]] I moved to Pune`: the words behind the name say it alone
             said.append(_LINK.sub(r"\1\2", _FIRST_LINK.sub("", line)))
         for sentence in (sentence for words in said for sentence in SENTENCE_END.split(words)):
-            yield sentence, set(_sentence_prints(sentence)) - named
+            yield from ((words, set(_sentence_prints(words)) - named) for words in (sentence, *_parts(sentence)))
 
 
 def _length(sentence):

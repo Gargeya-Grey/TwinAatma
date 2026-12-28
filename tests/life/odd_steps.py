@@ -312,10 +312,12 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     number = rnd.randrange(10**6)
     said = rnd.choice((f"The quiet illness of number {number} is called zeta fever", f"I live in Zeta{number}", f"Zeta{number} fever came back"))
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
-                         f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->"))
+                         f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
+                         f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",
+                         f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", f"| 28.12.2026: {said} | x |"))
     place = rnd.choice(("", "summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
     if place:
-        head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, "Lamps and chairs."))
+        head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, f"Lamps and chairs for number {number}."))
     else:
         head = ""
     path = w.write(f"Inbox/visit {number}.md", f"{head}# Visit {number}\n\nMet on day {number}.\n\n{corner}\n")

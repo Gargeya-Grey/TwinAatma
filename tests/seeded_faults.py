@@ -201,7 +201,7 @@ FAULTS = [
         (K + "remembering.py", '''        if names and not re.search(r"\\w", _LINK.sub("", line)):
             continue''', '''        if False:
             continue'''),
-        (K + "remembering.py", "set(_sentence_prints(sentence)) - named", "set(_sentence_prints(sentence))"))),
+        (K + "remembering.py", "set(_sentence_prints(words)) - named", "set(_sentence_prints(words))"))),
     Fault("one unreadable note ends validate with a Python error", "test_left_out", "drop_an_ugly_file check_and_give_ids set_up_again", (
         (K + "validator.py", '''        except OSError:
             errors.append({"path": rel, "issue": "unreadable"})
@@ -285,8 +285,8 @@ FAULTS = [
     Fault("forgetting a note hides the next one from the same template", "test_privacy_policy", "write_notes_from_a_template", (
         (K + "remembering.py", "    found = heads - common | (telling - common or short - common)", "    found = heads | (telling or short)"),)),
     Fault("a short sentence of the metadata or of a comment comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", "            yield words, 3\n", "            yield words, 5\n"),
-        (K + "remembering.py", "        yield from ((words, 3) for line in comment[1]", "        yield from ((words, 5) for line in comment[1]"))),
+        (K + "remembering.py", "yield from ((said, 3) for said in (words,", "yield from ((said, 5) for said in (words,"),
+        (K + "remembering.py", "yield from ((said, 3) for said in (sentence,", "yield from ((said, 5) for said in (sentence,"))),
     Fault("words in a metadata text of several lines come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "        if line.strip() and not line[0].isspace() and not _DASH.match(line):", """        if line[:1].isspace():
             continue
@@ -309,6 +309,8 @@ FAULTS = [
         (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
     Fault("a mark whose last word ends at a bracket is overlooked", "test_privacy_marks", "- the test compares two readers on random texts", (
         (K + "remembering.py", "        until = min(before, last)", "        until = before"),)),
+    Fault("a short sentence behind a date, a name or a tick box comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
 ]

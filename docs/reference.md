@@ -58,7 +58,7 @@ source.
 Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any
 more: not by its name, not by a question, and not when a sentence, the title or a long heading
 of it stands in another note. Each sentence counts, wherever it stood in the note: under any
-heading, in the metadata, in a comment. A line that comes from a template, a heading that another
+heading, in the metadata, in a comment, behind a date, a tick box or a name. A line that comes from a template, a heading that another
 of your notes has too, the name of a project and the name of a linked note hide nothing. Two
 words ("Next steps"), a heading of fewer than five words and a table cell of fewer than four
 count only when the note holds nothing longer, because many notes share them.
