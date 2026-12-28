@@ -179,7 +179,7 @@ def _read_bindings() -> dict[str, str]:
     return data
 
 
-def _remember_binding(path_key: str, key: str) -> str:
+def _remember_binding(path_key: str, key: str, *, replace: bool = False) -> str:
     from knowledgeos.locking import file_lock
     from knowledgeos.textio import atomic_write
 
@@ -190,7 +190,7 @@ def _remember_binding(path_key: str, key: str) -> str:
     with file_lock(path.with_suffix(".lock"), timeout=LOCK_WAIT_SECONDS,
                    message="Binding state is busy; try again in a moment"):
         bindings = _read_bindings()
-        if path_key in bindings:
+        if path_key in bindings and not replace:
             return bindings[path_key]
         bindings[path_key] = key
         _binding_file(path)
@@ -245,6 +245,17 @@ def vault_key(vault: Path) -> str:
     else:
         key = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:16]
     return _remember_binding(resolved, key)
+
+
+def start_new_vault(vault: Path, new_id: str) -> None:
+    """Bind the folder of a vault that `init` makes now, where no vault stood, to its own state.
+
+    A vault that was deleted leaves its binding, its list of forgotten texts and its drafts
+    behind. They belong to that vault, not to the folder.
+    """
+    resolved = str(Path(vault).resolve())
+    if resolved in _read_bindings():
+        _remember_binding(resolved, new_id[:16], replace=True)
 
 
 def ledger_path(vault: Path) -> Path:

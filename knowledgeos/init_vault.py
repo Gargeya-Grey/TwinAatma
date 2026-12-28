@@ -434,6 +434,10 @@ def init_vault(
     today = datetime.date.today().isoformat()
     plan = _Plan(target, dry_run, source_root)
 
+    # Asked before the first folder is made: a folder with a profile, a marker or the list of
+    # forgotten texts was a vault, and keeps its state.
+    was_a_vault = any(os.path.lexists(target / name) for name in (
+        ".knowledgeos-vault.json", "knowledgeos.config.json", "People/Self.md", ".knowledgeos"))
     for d in STARTER_DIRS:
         plain_vault_path(target, target / d)
 
@@ -479,6 +483,11 @@ def init_vault(
         json.dumps(marker, indent=2) + "\n",
         replace_state=True,
     )
+
+    if not dry_run and not was_a_vault:
+        from knowledgeos.gate import start_new_vault
+
+        start_new_vault(target, marker["vault_id"])
 
     example = source_root / "knowledgeos.config.example.json"
     if example.exists():

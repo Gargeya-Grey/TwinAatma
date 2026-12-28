@@ -50,6 +50,18 @@ source.
   there. A folder with more than 200 text files needs `--many-files`.
 - `--dry-run` counts and writes nothing.
 
+## Forgetting
+
+Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any
+more: not by its name, not by a question, and not when a sentence, the title or a long heading
+of it stands in another note. A line that comes from a template, or a heading that another of
+your notes has too, hides nothing.
+
+Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
+the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
+Pune" can come back as "My home is in Pune". `twinaatma doctor` counts what is forgotten, and
+names each note that is hidden because it quotes it.
+
 ## Private notes
 
 The memory never gives an assistant a note with a line such as `privacy: private` in its
@@ -105,8 +117,8 @@ The signed record of your decisions lives **outside** the vault, because a recor
 assistant can write to protects nothing: `~/.local/share/TwinAatma` on macOS and Linux,
 `%LOCALAPPDATA%\TwinAatma` on Windows. A backup, or a move to another computer, takes the vault
 **and this folder**. Without it your notes and your profile are still complete, but drafts that
-wait have to be drafted again. And if you ever asked to forget something, the memory gives an
-assistant nothing until the folder is back, because it can no longer tell what to leave out.
+wait have to be drafted again. What you asked to forget stays forgotten: the vault holds a copy
+of that list. The copy can only withhold more, never less.
 
 ## Commands
 

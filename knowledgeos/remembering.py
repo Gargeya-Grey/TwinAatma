@@ -35,6 +35,13 @@ from knowledgeos.words import BY_LETTER, SENTENCE_END
 POLICY = "twinaatma-remembering-policy-v1"
 UNAVAILABLE = "Remembering policy state is unavailable; no memory was released or saved."
 EXCLUDED = "This content is excluded by the approved remembering policy."
+# What the assistant can tell the person when a save is refused.
+WHY_REFUSED = {
+    "forgotten_literal": EXCLUDED + (" The person asked to forget this text, so it is not saved again. When they "
+                                     "want it back, save the fact in other words."),
+    "credential_pattern": EXCLUDED + (" It holds what looks like a password, a key or a number that opens "
+                                      "something. Save it without that part."),
+}
 LEFT_OUT = "[Excluded by remembering policy]"
 UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not read, so nothing was "
                 "saved or looked up. If the block marks the text private, leave it out of memory. "
@@ -647,21 +654,59 @@ def _sentence_prints(sentence):
 _OWN_LINE = re.compile(r"\s*(?:<!--|_Captured via|Imported from [^\n]{1,300}\.\s*\Z)")
 
 
-def _fingerprints(text):
-    """What identifies a forgotten text: its sentences, or its title when it has none.
+_HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
+
+
+def _heads(text):
+    """``(words, level)`` of the title, the description and each heading of a note."""
+    frontmatter, body = split_frontmatter(text)
+    for key in ("title", "description"):
+        if isinstance(frontmatter.get(key), str):
+            yield frontmatter[key], 1
+    for line in body.splitlines():
+        heading = _HEADING.match(line)
+        if heading:
+            yield heading[2], len(heading[1])
+
+
+def _length(sentence):
+    """How many words it has. Two letters of a script without spaces count as one."""
+    return max(len(_plain_words(sentence)), len(BY_LETTER.findall(sentence)) // 2)
+
+
+def _lines_of_templates(vault):
+    """The lines that every note made from a template holds. They say nothing about one of them."""
+    from knowledgeos.resources import toolkit_root
+
+    lines = set()
+    for folder in (toolkit_root() / "Templates", Path(vault) / "Templates"):
+        for path in folder.glob("*.md"):
+            with contextlib.suppress(OSError):
+                lines.update(line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines())
+    return lines
+
+
+def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
+    """What identifies a forgotten text: its sentences, its title, its long headings.
 
     Two words such as "Next steps" stand in many notes that have nothing to do with this
-    one. They count only when the text holds nothing longer.
+    one. They count only when the text holds nothing longer. ``common`` are the lines of
+    the templates. A title or a heading that another note has too (``heads_elsewhere``)
+    does not count either: forgetting one weekly review must not hide the other ones.
     """
     frontmatter, body = split_frontmatter(text)
-    telling, short = set(), set()
+    heads, telling, short = set(), set(), set()
+    for words, level in _heads(text):
+        if (_length(words) >= (3 if level == 1 else 5) and words.strip() not in common
+                and f"{'#' * level} {words.strip()}" not in common and tuple(_plain_words(words)) not in heads_elsewhere):
+            heads.update(_sentence_prints(words))
     for line in body.split("\n## Links", 1)[0].splitlines():
-        if not line.strip() or line.lstrip().startswith("#") or _OWN_LINE.match(line):
+        if not line.strip() or line.lstrip().startswith("#") or _OWN_LINE.match(line) or line.strip() in common:
             continue
         for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
             long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
             (telling if long else short).update(_sentence_prints(sentence))
-    found = telling or short
+    found = heads | (telling or short)
     if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
         found = set(_sentence_prints(str(title)))
@@ -962,8 +1007,9 @@ class RememberingPolicy:
         return None
 
     def require_text(self, text, metadata=None):
-        if self.text_reason(text, metadata):
-            raise PolicyError(EXCLUDED)
+        reason = self.text_reason(text, metadata)
+        if reason:
+            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))
 
     def _observe_source(self, path, *, historical=True) -> _SourceObservation:
         found = self._read_source(path, historical=historical)
@@ -1071,8 +1117,9 @@ class RememberingPolicy:
             reason = metadata_reason(value)
             if reason == "not_understood":
                 raise PolicyError(UNREAD_BLOCK)
-            if reason or holds_marked_block(value) or self.content_reason(value):
+            if reason or holds_marked_block(value):
                 raise PolicyError(EXCLUDED)
+            self.require(value)
         elif isinstance(value, (list, tuple)):
             for item in value:
                 self.admit(item)
@@ -1105,8 +1152,16 @@ class RememberingPolicy:
     def require(self, value):
         """Refuse a value that holds anything excluded, whole."""
         if self.scrub(value) != value:
-            raise PolicyError(EXCLUDED)
+            raise PolicyError(WHY_REFUSED.get(self._first_reason(value), EXCLUDED))
         return value
+
+    def _first_reason(self, value):
+        """Why the first text in the value that is excluded for its words is."""
+        if isinstance(value, dict):
+            value = [*value, *value.values()]
+        if isinstance(value, (list, tuple)):
+            return next(filter(None, map(self._first_reason, value)), None)
+        return self.content_reason(value) if isinstance(value, str) else None
 
     def release(self, value):
         """An answer on its way out, without the rows and lines that hold excluded text.
@@ -1197,6 +1252,17 @@ class RememberingPolicy:
         except UnicodeError:
             raise PolicyError("The reviewed source cannot be read safely; no memory changed.") from None
 
+    def _heads_elsewhere(self, relative):
+        """The titles and headings of all other notes that can be read."""
+        from knowledgeos.indexer import iter_notes
+
+        found = set()
+        for path in iter_notes(self.vault):
+            if path.relative_to(self.vault.resolve()).as_posix() != relative:
+                text = self.read(path)
+                found.update(tuple(_plain_words(words)) for words, _level in _heads(text or ""))
+        return found
+
     def forget(self, path, expected):
         with self.lock():
             relative, text = self._reviewed(path, expected)
@@ -1207,7 +1273,7 @@ class RememberingPolicy:
                 return
             record = {
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "fingerprints": _fingerprints(text),
+                "fingerprints": _fingerprints(text, _lines_of_templates(self.vault), self._heads_elsewhere(relative)),
             }
             self._publish("forgotten", relative, record)
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from knowledgeos import doctor
 from knowledgeos.memory import dispatch
-from support import TempVaultCase
+from support import ROOT, TempVaultCase
 
 
 class LeftOut(TempVaultCase):
@@ -131,6 +131,57 @@ class LeftOut(TempVaultCase):
         answer = dispatch(self.api(), "memory_search", {"query": "harbour worker timeout"})
         self.assertLess(time.process_time() - began, 5)
         self.assertIn("harbour crane", answer["ranked"][0]["snippet"], "the part with the most words is quoted")
+
+    def test_a_copy_of_the_title_or_of_a_long_heading_stays_forgotten(self):
+        self.write("Concepts/deal.md", "---\ntitle: Secret acquisition of Globex Corp\n---\n\n"
+                   "## Confidential terms for the Globex purchase\n\n### What happened this week\n\nSee the deck.\n")
+        self.write("Concepts/copy.md", "# Lunch\n\nWe discussed secret acquisition of Globex Corp today.\n")
+        self.write("Concepts/copy2.md", "# Tea\n\nThen confidential terms for the Globex purchase came up.\n")
+        self.write("Concepts/week.md", "# Week 51\n\n### What happened this week\n\nThe Globex street was closed.\n")
+        self.forget("Concepts/deal.md")
+        found = dispatch(self.api(), "memory_search", {"query": "Globex"})
+        self.assertEqual([row["path"] for row in found["ranked"]], ["Concepts/week.md"])
+
+    def test_a_title_and_a_template_line_that_other_notes_share_hide_nothing(self):
+        template = next(path for path in sorted((ROOT / "Templates").glob("*.md"))
+                        if len(path.read_text(encoding="utf-8").split("---", 2)[-1].split()) > 20)
+        body = template.read_text(encoding="utf-8").split("---", 2)[-1]
+        for number in (1, 2):
+            self.write(f"Projects/review{number}.md",
+                       f"---\ntitle: Weekly review of the garden\n---\n{body}\nTomato plant number {number} grew well.\n")
+        self.forget("Projects/review1.md")
+        got = dispatch(self.api(), "memory_get_note", {"path_or_id": "Projects/review2.md"})
+        self.assertNotIn("error", got)
+        self.write("Projects/review3.md", f"# Another\n{body}\nThe roses froze.\n")
+        self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": "Projects/review3.md"}))
+
+    def test_a_fact_that_was_forgotten_is_refused_with_the_reason(self):
+        saved = dispatch(self.api(), "memory_capture", {"content": "I live in Pune."})
+        self.forget(saved["path"])
+        again = dispatch(self.api(), "memory_capture", {"content": "I live in Pune."})
+        self.assertIn("asked to forget", again["error"])
+        self.assertTrue(dispatch(self.api(), "memory_capture", {"content": "My home is in Pune."}).get("ok"))
+
+    def test_a_vault_made_new_at_the_same_place_starts_new(self):
+        import shutil
+
+        from knowledgeos.init_vault import init_vault
+        from knowledgeos.remembering import RememberingPolicy
+
+        self.write("Concepts/gone.md", "# Gone\n\nWe sell the house in May.\n")
+        self.forget("Concepts/gone.md")
+        before = RememberingPolicy.record_path(self.vault)
+        init_vault(self.vault, source_root=ROOT, owner_name="Test", force=True)
+        self.assertEqual(RememberingPolicy.record_path(self.vault), before, "a second run keeps everything")
+        (self.vault / ".knowledgeos-vault.json").unlink()
+        init_vault(self.vault, source_root=ROOT, owner_name="Test", force=True)
+        self.assertEqual(RememberingPolicy.record_path(self.vault), before, "so does a lost marker")
+        shutil.rmtree(self.vault)
+        init_vault(self.vault, source_root=ROOT, owner_name="Test")
+        self.assertNotEqual(RememberingPolicy.record_path(self.vault), before)
+        saved = dispatch(self.api(), "memory_capture", {"content": "We sell the house in May."})
+        self.assertTrue(saved.get("ok"), saved)
+        self.assertIsNone(__import__("knowledgeos.gate").gate.vault_marker_mismatch(self.vault))
 
 
 if __name__ == "__main__":
