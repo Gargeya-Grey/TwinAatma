@@ -8,6 +8,7 @@ import json
 import os
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from knowledgeos import doctor
@@ -136,6 +137,18 @@ class LeftOut(TempVaultCase):
         refused = dispatch(self.api(), "memory_capture", {"title": "Router", "content": hint})
         self.assertIn("error", refused)
 
+    def test_a_text_is_searched_for_forgotten_words_once(self):
+        """An import of 75 facts read a vault of 113 notes 75 times: 26 s."""
+        from knowledgeos import remembering
+
+        self.forget(dispatch(self.api(), "memory_capture", {"content": "I live in Pune."})["path"])
+        self.write("Research/big.md", "# Big\n\n" + "A long line about the harbour and its boats.\n" * 5000)
+        dispatch(self.api(), "memory_search", {"query": "harbour"})
+        with mock.patch.object(remembering, "_window_digests", side_effect=AssertionError("read twice")):
+            self.assertTrue(dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"])
+        self.write("Research/big.md", "# Big\n\nThe harbour. I live in Pune.\n")
+        self.assertEqual(dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"], [])
+
     def test_a_long_log_does_not_hold_up_a_question(self):
         lines = [f"2026-12-{i % 28 + 1:02} worker {i} error timeout on ledger" for i in range(12_000)]
         lines[9_000] = "The harbour crane also reported a worker error timeout."
@@ -167,6 +180,109 @@ class LeftOut(TempVaultCase):
         self.assertNotIn("error", got)
         self.write("Projects/review3.md", f"# Another\n{body}\nThe roses froze.\n")
         self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": "Projects/review3.md"}))
+
+    def test_the_words_that_the_toolkit_puts_before_a_title_hide_nothing(self):
+        """`Inbox capture — Notes from the long call with` was the same eight words in both notes."""
+        notes = [dispatch(self.api(), "memory_capture", {"title": f"Notes from the long call with {name}", "content": f"{name} paints boats."})
+                 for name in ("Marit", "Oluwaseun")]
+        self.forget(notes[0]["path"])
+        self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": notes[1]["path"]}))
+        later = dispatch(self.api(), "memory_capture", {"title": "Notes from the long call with Jorge", "content": "Jorge bakes."})
+        self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": later["path"]}))
+
+    def test_forgetting_one_chat_leaves_the_other_chats_of_that_day(self):
+        """The toolkit writes the title `Session <day>` into the summary of every chat."""
+        def chat(text):
+            start = dispatch(self.api(), "memory_session_start", {})["session_id"]
+            return dispatch(self.api(), "memory_session_end", {"session_id": start, "summary": text})["captured"]
+        self.forget(chat("We chose the heron logo.")["path"])
+        other = chat("We ordered the blue paper.")
+        self.assertTrue(other.get("ok"), other)
+        self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": other["path"]}))
+
+    def test_forgetting_one_imported_fact_leaves_the_others_of_that_import(self):
+        """The toolkit writes the same line about the source into each of them."""
+        from knowledgeos.importer import import_items, split_items
+
+        source = "## About me\n\n- My desk stands in Pune.\n- The heron logo is blue.\n"
+        made = import_items(self.api(), split_items(source), "ChatGPT")["paths"]
+        self.forget(next(rel for rel in made if "Pune" in (self.vault / rel).read_text(encoding="utf-8")))
+        self.assertEqual(len(dispatch(self.api(), "memory_search", {"query": "heron logo"})["ranked"]), 1)
+        later = import_items(self.api(), split_items("## About me\n\n- The boat is green.\n"), "ChatGPT")
+        self.assertEqual((later["imported"], later["withheld_by_policy"]), (1, 0))
+
+    def test_forgetting_the_newer_note_leaves_the_older_one_and_no_name(self):
+        old, new = (dispatch(self.api(), "memory_capture", {"title": title, "content": text})["path"] for title, text in (
+            ("Old logo", "The logo is a heron in blue."), ("New logo", "The sign is an otter on green ground.")))
+        sha = {rel: hashlib.sha256((self.vault / rel).read_bytes()).hexdigest() for rel in (old, new)}
+        done = dispatch(self.api(), "memory_supersede", {"path_or_id": old, "expected_sha256": sha[old],
+                                                         "replacement_path_or_id": new, "replacement_sha256": sha[new]})
+        self.assertTrue(done.get("ok"), done)
+        self.forget(new)
+        read = dispatch(self.api(), "memory_get_note", {"path_or_id": old})
+        self.assertIn("heron in blue", read.get("body", ""), read)
+        self.assertNotIn(new, json.dumps(read))
+
+    def test_what_the_copy_in_the_vault_adds_is_withheld_and_never_signed(self):
+        """Anything that writes notes can write that copy. Without it, the note is in memory again."""
+        from knowledgeos.remembering import RememberingPolicy
+
+        kept, other = (dispatch(self.api(), "memory_capture", {"content": text})["path"]
+                       for text in ("Our staging database is in Frankfurt.", "The otter swims."))
+        copy = self.write(".knowledgeos/remembering-policy.json", json.dumps({"version": 1, "superseded": {}, "forgotten": {
+            kept: {"sha256": "0" * 64, "recorded_at": "2026-01-01T00:00:00+00:00", "fingerprints": []}}}))
+        self.assertEqual(dispatch(self.api(), "memory_search", {"query": "Frankfurt"})["ranked"], [])
+        self.assertIn("withheld only by the copy", self.said())
+        self.forget(other)
+        self.assertEqual(list(RememberingPolicy(self.vault).signed["forgotten"]), [other])
+        copy.unlink()
+        self.assertEqual(len(dispatch(self.api(), "memory_search", {"query": "Frankfurt"})["ranked"]), 1)
+
+    def test_a_chat_start_does_not_name_a_note_that_just_became_private(self):
+        path = self.write("Projects/Zebra diary.md", "# Zebra diary\n\nThe zebra eats.\n")
+        dispatch(self.api(), "memory_session_start", {})
+        path.write_text("---\nprivacy: private\n---\n\n# Zebra diary\n\nThe zebra eats.\n", encoding="utf-8")
+        self.assertNotIn("Zebra", json.dumps(dispatch(self.api(), "memory_session_start", {})))
+
+    def test_validate_names_no_private_note(self):
+        from knowledgeos.validator import validate_vault
+
+        head = ("description: d\nschema: knowledgeos-v0.2\nstatus: active\ncreated: 2026-12-28\n"
+                "updated: 2026-12-28\ntags: [w]\nid: kos:concept:x\n")
+        self.write("Concepts/SecretPlan.md", f"---\ntype: concept\ntitle: Secret\n{head}privacy: private\n---\n\nText.\n")
+        self.write("Projects/SecretPlan.md", f"---\ntype: project\ntitle: Other\n{head.replace(':x', ':y')}---\n\nText.\n")
+        self.write("Projects/Pub.md", f"---\ntype: project\ntitle: Pub\n{head}---\n\nSee [[SecretPlan]].\n")
+        said = json.dumps(validate_vault(self.vault))
+        self.assertIn("Projects/Pub.md", said)
+        self.assertNotIn("Concepts/SecretPlan", said)
+
+    def test_a_title_of_a_forgotten_note_can_be_used_again(self):
+        """Both would have the same file name on that day."""
+        first = dispatch(self.api(), "memory_capture", {"title": "Call", "content": "Marit paints boats."})["path"]
+        self.forget(first)
+        second = dispatch(self.api(), "memory_capture", {"title": "Call", "content": "Jorge bakes bread."})
+        self.assertTrue(second.get("ok"), second)
+        self.assertNotEqual(second["path"], first)
+        (self.vault / second["path"]).unlink()
+        (self.vault / first).unlink()
+        self.assertTrue(dispatch(self.api(), "memory_capture", {"title": "Call", "content": "Jorge bakes bread."}).get("ok"))
+
+    def test_forgetting_a_list_of_links_leaves_the_linked_notes(self):
+        self.write("Concepts/Graceful shutdown in Tokio.md", "# Tokio\n\nUse one token.\n")
+        self.write("MOCs/Playbook.md", "# Playbook\n\n- [[Concepts/Graceful shutdown in Tokio]]\n"
+                   "- [Graceful shutdown in Tokio](../Concepts/x.md)\n- [[Projects/a|The boat is sold in May]], he said.\n")
+        self.forget("MOCs/Playbook.md")
+        self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": "Concepts/Graceful shutdown in Tokio.md"}))
+        self.assertTrue(dispatch(self.api(), "memory_capture", {"content": "He said the boat is sold in May, he said."}).get("error"))
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "folder rights work in another way here")
+    def test_validate_goes_on_beside_a_note_that_nobody_may_read(self):
+        """Nobody can say that it is not private, so `validate` gives no name. `doctor` does."""
+        from knowledgeos.validator import validate_vault
+
+        self.write("Projects/locked.md", "# Locked\n").chmod(0)
+        self.assertIn("unreadable", [error["issue"] for error in validate_vault(self.vault)["errors"]])
+        self.assertIn("Projects/locked.md", self.said())
 
     def test_a_fact_that_was_forgotten_is_refused_with_the_reason(self):
         saved = dispatch(self.api(), "memory_capture", {"content": "I live in Pune."})

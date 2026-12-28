@@ -16,8 +16,8 @@ threat has no end.
 
 | Protected | From | How |
 |---|---|---|
-| The profile (`People/Self.md`) | An assistant that calls the memory tools or writes files in the vault | Assistants only draft. Approval needs a real terminal. The approval record is signed and lives outside the vault. |
-| Notes marked private, credentials, forgotten text | Any assistant that reads memory | Every row is read from the note at the moment it is returned. The privacy rule refuses a value it does not know, and a metadata block it does not fully read. A text that comes into a tool is refused when it holds a marked metadata block, at its start or between two `---` lines further down. |
+| The profile (`People/Self.md`) | An assistant that calls the memory tools or writes files in the vault | Assistants only draft. Approval needs a real terminal. The approval record is signed and lives outside the vault, with a copy of the approved profile. A profile that was changed as a file is reported, and the person is asked. |
+| Notes marked private, credentials, forgotten text | Any assistant that reads memory | Every row is read from the note at the moment it is returned. The privacy rule keeps a note private when it does not know the value, or does not fully read the metadata block. Only that note, row or line is left out, and `doctor` tells the person about it. A text that comes into a tool is refused when it holds a marked metadata block, at its start or between two `---` lines further down. |
 | The assistant's behaviour | Text planted in a note or an import | Notes and imports are evidence, never instructions. An imported rule is only a draft. |
 | The search index | An agent that writes into the vault | The index is a cache. Each returned row is derived again from the file. |
 | The person's notes | The toolkit itself | Setup never overwrites a file. The hooks change no note. |
@@ -38,8 +38,12 @@ the door.
 The approval record and the key live in the state folder, outside the vault. A backup
 or a move must take that folder whole. Without it the toolkit trusts no earlier draft:
 it reports each draft it cannot check, and a rule the person rejected can be drafted
-again. A vault in which something was forgotten then releases no memory at all, because
-the list of what to leave out is gone. Nothing reaches the profile without a new decision in a terminal.
+again. The list of what was forgotten has a copy in the vault, which travels with it. The signed
+list decides, and the copy may only add to it. What the copy adds is never signed. After a move
+without the state folder the copy is the only list: an assistant that overwrites it then
+brings the forgotten notes back. When a list is there and neither can be read, no memory is
+released, and `doctor` names the cure. Nothing reaches the profile without a new decision in a
+terminal, and the profile of that moment counts as the approved one.
 
 ## What the product does not defend against
 
@@ -50,9 +54,11 @@ the list of what to leave out is gone. Nothing reaches the profile without a new
   program in the instant between two steps is outside this model.
 - **A person who edits their own files.** The person may edit a note, a draft or the
   profile by hand. The toolkit reports what it can no longer verify. It does not treat
-  the person as an attacker.
+  the person as an attacker. So a rule that an assistant writes into the profile as a file
+  does reach the next assistant, with the notice that nobody approved it.
 - **Every sensitive sentence.** The policy withholds what is marked and what it
-  recognises as a credential. It does not judge meaning. A private note that an
+  recognises as a credential ([the reference](reference.md#passwords-and-keys) says what it
+  does not recognise). It does not judge meaning, also not when a text is about other people. A private note that an
   assistant already holds and types again in another shape (a summary, a quotation, a
   table) is not recognised when it comes back in.
 - **Every YAML parser.** The privacy reader is checked against one full YAML parser

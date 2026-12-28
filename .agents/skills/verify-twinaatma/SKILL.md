@@ -12,7 +12,9 @@ Read [the feature index](features/README.md) first, then the file of the feature
 ## Choose the proof
 
 - A focused change needs the suites its feature file names, then the first-day journey.
-- A push needs the full suite, the scorecard and the mutation check, each run once.
+- A repair starts with a check that is seen red on the fault. Then it gets an entry in `tests/seeded_faults.py`.
+- A push needs the full suite, the scorecard, the mutation check and the seeded faults, each run once.
+- A release also needs the simulator: 300 lives with new numbers and `--stops`, without a fault.
 - A readiness claim also needs a real chat in a real host, and a person's own review in a terminal. No script in this repository replaces either.
 - A source result proves source CLI and MCP behaviour in synthetic vaults. An installed package, a host chat, answer quality and human consent are separate verdicts.
 
@@ -20,13 +22,19 @@ Read [the feature index](features/README.md) first, then the file of the feature
 
 Run every command from the repository root. Close standard input (`< /dev/null`, or `< NUL` in cmd), because a hook test reads it. On Windows, use a checkout with a short path: at a path of 56 characters, 54 tests in five files fail with `WinError 3` or `WinError 206`, because their fixtures lie deep under `work/gc-artifacts`. A worktree below `.claude/worktrees/` is too deep.
 
-| Check | Command | Time on the builder's Windows machine |
+The builder's Windows machine takes about four times as long as the times below for the full suite; a Mac Studio needs 4 minutes.
+
+| Check | Command | Time |
 |---|---|---|
 | First-day journey | `python -B .agents/skills/verify-twinaatma/scripts/first_day.py --output <new-dir>` | under 1 minute |
 | Full suite | `python -B -m unittest discover -s tests` | about 15 minutes |
 | One suite | `python -B -m unittest discover -s tests -p test_first_contact.py` | seconds to minutes |
 | Scorecard | `python tests/score.py` | about 1 minute |
 | Mutation check | `python tests/mutation_check.py` | about 3 minutes |
+| Seeded faults | `python tests/seeded_faults.py` | 2 to 4 minutes |
+| Simulator | `python tests/life/life.py --first <new number> --lives 300 --steps 40` (macOS, Linux) | about 12 minutes |
+| Simulator, stopped at each file operation | `python tests/life/life.py --stops` | about 10 minutes |
+| Simulator against the seeded faults | `python tests/seeded_faults.py --life` | about 30 minutes |
 | Documents | `python tests/test_docs.py` | seconds |
 | Package | `python -B tests/package_smoke.py --wheel <wheel> --source .` or `--binary <executable>` | about 1 minute |
 | Recall evaluation | `python -B .agents/skills/verify-twinaatma/scripts/quality.py --output work/gc-artifacts/.knowledgeos/<new-name>` | about 17 minutes |
@@ -41,6 +49,19 @@ CI (`.github/workflows/ci.yml`) runs the suite and the first-day journey on Linu
 
 `tests/mutation_check.py` puts one known defect at a time into the code and requires a scenario to fail. `tests/test_mutation_targets.py` fails in the ordinary suite when a seeded defect no longer finds its place. After a rewrite of code that a seeded defect names, run the mutation check.
 
+### Simulator
+
+`tests/life/life.py` lives random days of a person with the real server, command line and hook: saving, forgetting, editing files by hand, imports, drafts and answers in a terminal, crashes, backups, another computer. After each step it compares all answers with its own record of what the person said, hid and approved, and checks nine promises (`tests/life/world.py`). A life follows from its number, so `--seed <life> --steps <steps of that run>` lives it again and prints the shortest way to the fault.
+
+- A slow machine or a run beside another one gives false "took … s" reports. Set `LIFE_SLOWER=4`, or live that life again alone.
+- Do not edit `tests/life/` or the package during a run. Copy the tracked files to another folder and start it there.
+- A report can be a fault of the simulator. Decide it by what the person would say, not by what the code does.
+- **The escape rule.** A fault found in any other way (a review, a user, a real chat) first becomes a line in `tests/life/data.json` or a step in `tests/life/odd_steps.py`. When the simulator reports it, repair it. Then add the entry in `tests/seeded_faults.py`.
+
+### Seeded faults
+
+`tests/seeded_faults.py` puts each repaired fault of December 2026 back into a copy and requires the named test modules to fail, and to pass again without it. With `--life` the simulator is the judge.
+
 ### Recall evaluation
 
 `quality.py` asks 108 frozen questions (`tests/fixtures/quality-v3.json`: 72 earlier cases and 36 held-out cases over 126 notes) through real MCP startup and writes a report with a verdict. It is not part of CI or of the suite, because it takes about 17 minutes. Run it after a change to search, ranking, the concept lexicon or the startup context. Run it from a short path: a deep output path fails on Windows. `data_preservation.py` in the same folder is its support module. `tests/test_quality_verifier.py` checks that the evaluation refuses a changed fixture and scores as documented.
@@ -50,6 +71,8 @@ Result on 13 November 2026 at `69bec1e`: verdict PASS; 91 cases pass, 3 fail, 14
 ## Rules for every run
 
 - Use a synthetic person and a task-owned vault. Never point a check at the working vault or at a live host's instance.
+- Some older tests leave their folders there (about 850 MB for a day of runs). Delete `work/gc-artifacts` when you are done; git ignores it.
+- Give each test its own `HOME` and `KNOWLEDGEOS_STATE_DIR`. Without the second one a test writes into the person's real state folder.
 - Place fixtures below a `.knowledgeos` folder under `work/gc-artifacts`. The note census skips that folder, so a synthetic identity never becomes memory.
 - Each run owns its vault and its state folder. Independent runs may run in parallel.
 - Never answer an approval prompt, never edit `People/Self.md`, never write a proposal file by hand. `self approve` and `self review` need a real console and a person.

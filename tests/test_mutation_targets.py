@@ -1,8 +1,8 @@
-"""Every seeded defect of `tests/mutation_check.py` still names code that exists.
+"""Every seeded defect of `mutation_check.py` and `seeded_faults.py` still names code that exists.
 
-The mutation check puts a known defect back and expects one scenario to fail. It finds
-the place by exact text. When that code is rewritten, the defect is no longer applied,
-and the check runs only in CI. This test finds a moved text in the ordinary suite.
+Both put a known defect back and expect a check to fail. They find the place by exact
+text. When that code is rewritten, the defect is no longer applied, and they run only in
+CI. This test finds a moved text in the ordinary suite.
 """
 from __future__ import annotations
 
@@ -21,10 +21,11 @@ def _mutation_check():
 
 class MutationTargets(unittest.TestCase):
     def test_every_seeded_defect_finds_its_place_once(self):
+        import seeded_faults
+
         module = _mutation_check()
         moved = []
-        for entry in module.MUTATIONS:
-            scenario, edits = module._normalise(entry)
+        for scenario, edits in [*map(module._normalise, module.MUTATIONS), *((f.name, f.edits) for f in seeded_faults.FAULTS)]:
             texts: dict[str, str] = {}
             for relative, fixed, broken in edits:
                 # Read as the driver reads: line ends become one form. The edits of one
@@ -37,7 +38,18 @@ class MutationTargets(unittest.TestCase):
                                  f"{fixed.strip().splitlines()[0][:70]}")
                     break
                 texts[relative] = current.replace(fixed, broken, 1)
-        self.assertEqual(moved, [], "rewrite these seeded defects in tests/mutation_check.py, then run it")
+        self.assertEqual(moved, [], "rewrite these seeded defects, then run the file that holds them")
+
+
+    def test_every_seeded_fault_names_checks_and_steps_that_exist(self):
+        import seeded_faults
+
+        steps = (ROOT / "tests/life/steps.py").read_text(encoding="utf-8") + (ROOT / "tests/life/odd_steps.py").read_text(encoding="utf-8")
+        for fault in seeded_faults.FAULTS:
+            with self.subTest(fault=fault.name):
+                self.assertEqual([m for m in fault.checks.split() if not (ROOT / "tests" / f"{m}.py").is_file()], [])
+                if not fault.steps.startswith("- "):
+                    self.assertEqual([s for s in fault.steps.split() if f"def {s}(w, rnd, data)" not in steps], [])
 
 
 if __name__ == "__main__":

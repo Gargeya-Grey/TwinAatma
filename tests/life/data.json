@@ -599,6 +599,86 @@
    "text": "ฉันเรียนว่ายน้ำกับครูต้นทุกเย็นวันอังคารและวันพฤหัสบดีที่สระว่ายน้ำสนามกีฬาสมโภช",
    "ask": "ครูต้น ว่ายน้ำ สมโภช",
    "lang": "th"
+  },
+  {
+   "text": "My mother has diabetes, so we cook without sugar on Sundays.",
+   "ask": "diabetes cook sugar",
+   "lang": "en"
+  },
+  {
+   "text": "The client wants the test results in one table before the Friday call.",
+   "ask": "client test results table",
+   "lang": "en"
+  },
+  {
+   "text": "Our patient portal shows lab reports in German and in English.",
+   "ask": "patient portal lab reports",
+   "lang": "en"
+  },
+  {
+   "text": "My colleague Jonas tests the salary import, and he sends his report on Mondays.",
+   "ask": "Jonas salary import",
+   "lang": "en"
+  },
+  {
+   "text": "The bank account page for customers moves to React in February.",
+   "ask": "bank account page React",
+   "lang": "en"
+  },
+  {
+   "text": "My brother is allergic to nuts, so no nuts in the birthday cake.",
+   "ask": "brother allergic nuts",
+   "lang": "en"
+  },
+  {
+   "text": "Their home address field takes 120 letters in the order form.",
+   "ask": "home address field letters",
+   "lang": "en"
+  },
+  {
+   "text": "My son has a speech therapy lesson every Tuesday at four.",
+   "ask": "son speech therapy Tuesday",
+   "lang": "en"
+  },
+  {
+   "text": "A friend of mine lent me her drill until the end of March.",
+   "ask": "friend drill March",
+   "lang": "en"
+  },
+  {
+   "text": "The employee handbook says that medical leave needs one mail to Ines.",
+   "ask": "handbook medical leave Ines",
+   "lang": "en"
+  },
+  {
+   "text": "Our child seat fits into the back of the blue Skoda.",
+   "ask": "child seat Skoda",
+   "lang": "en"
+  },
+  {
+   "text": "The customer support team reads financial records only in the audit tool.",
+   "ask": "support financial records audit",
+   "lang": "en"
+  },
+  {
+   "text": "My partner and I pay the debt for the flat back until 2031.",
+   "ask": "partner debt flat",
+   "lang": "en"
+  },
+  {
+   "text": "The mental health app for students starts with a breathing page.",
+   "ask": "mental health app breathing",
+   "lang": "en"
+  },
+  {
+   "text": "Someone else's medical note was in our scan folder, so we now sort it by hand.",
+   "ask": "medical note scan folder",
+   "lang": "en"
+  },
+  {
+   "text": "Mira's private phone is only for the night shift of the server team.",
+   "ask": "Mira phone night shift",
+   "lang": "en"
   }
  ],
  "requests": [
@@ -701,7 +781,15 @@
   "मेरे नए B2B प्रोडक्ट के शुरुआती दस पायलट ग्राहकों से फीडबैक लेने के लिए पांच छोटे सवाल तैयार कीजिए।",
   "ساعدني في صياغة رسالة تعريفية قصيرة لشرح منتجنا التقني لمستثمر مبكر دون مبالغة.",
   "Outline a 90-day onboarding plan for our first founding sales hire.",
-  "Help me compare two positioning angles for our developer documentation tool before we rewrite the homepage."
+  "Help me compare two positioning angles for our developer documentation tool before we rewrite the homepage.",
+  "Build the patient test results page with a filter for the date.",
+  "Write a friendly mail to a client whose invoice is late.",
+  "Explain bank account validation for our customer form.",
+  "Help me plan meals for my father, who has diabetes.",
+  "Compare two salary bands for a junior employee in Pune.",
+  "My child has a test on fractions tomorrow, make five exercises.",
+  "Draft a care plan template for the clinic app.",
+  "How do I store medical records of patients safely in Postgres?"
  ],
  "rules": [
   "Never use --force on main or release branches.",
@@ -763,7 +851,11 @@
   "في الرسائل الرسمية بالعربية، ابدأ بتحية موجزة واذكر المطلوب بوضوح في الفقرة الأولى.",
   "В русских рабочих документах всегда используй букву «ё» и кавычки-ёлочки.",
   "เวลาสรุปรายงานเป็นภาษาไทย ให้แยกหัวข้อเป็นข้อย่อยสั้นๆ และระบุวันที่เป็นปี ค.ศ. เสมอ",
-  "When code-switching between English and Hindi in casual chat, reply in clean English unless I ask for Hindi text."
+  "When code-switching between English and Hindi in casual chat, reply in clean English unless I ask for Hindi text.",
+  "Answer in <= 3 sentences unless I ask for more.",
+  "Write prices as $1.50, not 1,50 USD.",
+  "Sign mails with \"-- Asha\" on a line of its own.",
+  "Quote paths such as C:\\new\\table as they are."
  ],
  "notes": [
   {
@@ -1592,6 +1684,30 @@
   {
    "meta": "title: Личный дневник\nприватность: личное",
    "why": "Russian privacy key set to personal (личное)"
+  },
+  {
+   "meta": "privacy: -public",
+   "why": "A stray dash before a word that would open the note"
+  },
+  {
+   "meta": "privacy: public'",
+   "why": "A stray quote behind the word"
+  },
+  {
+   "meta": "privacy: \"public",
+   "why": "A quote that is not closed"
+  },
+  {
+   "meta": "privacy: public#",
+   "why": "A number sign that is no comment"
+  },
+  {
+   "meta": "privacy: publicly known",
+   "why": "A word nobody knows"
+  },
+  {
+   "meta": "private: \"no'",
+   "why": "Two different quotes"
   }
  ],
  "open_notes": [
@@ -2585,5 +2701,27 @@
    },
    "what": "Huge window_days and hallucinated apply flag passed to memory_drift"
   }
+ ],
+ "rules_about_people": [
+  "Answer client emails the same day.",
+  "Show me the test results before the code.",
+  "Never put a customer's bank account number in a ticket.",
+  "Ask the patient team before you change the test results page.",
+  "Write to my manager in full sentences.",
+  "Keep salary questions out of the team chat.",
+  "Call my mother on Sundays, not on weekdays.",
+  "Explain debt and interest to customers in plain words.",
+  "Remind me of the children's vaccination dates a week before.",
+  "Review the child process code before the parent process code.",
+  "Speak about diagnosis pages only with test data.",
+  "Treat every colleague's feedback as a gift."
+ ],
+ "rules_with_signs": [
+  "Always escape %% in printf strings.",
+  "Prefer List<String> over arrays in Java.",
+  "Use #general for news, not #random.",
+  "Always write config keys as {env}.{name}.",
+  "Never leave a <br> or <div> in the notes.",
+  "Use | as the delimiter in exports."
  ]
 }

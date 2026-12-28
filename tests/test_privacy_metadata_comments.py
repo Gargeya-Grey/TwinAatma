@@ -243,6 +243,22 @@ class ANoteAboutPrivacy(TempVaultCase):
         started = dispatch(MemoryAPI(self.vault), "memory_session_start", {"task_hint": "harbour guide marker"})
         self.assertIn("Concepts/Marker-guide.md", repr(started["context"]["relevant"]))
 
+    def test_empty_lines_and_rule_lines_before_the_mark_change_nothing(self):
+        from knowledgeos.remembering import holds_marked_block, metadata_reason
+
+        for head in ("---\n---\n", "---\n\n---\n", "---\n---\n---\n", "---\n---\n\n", "---\n---\n \n---\n\n\n", "\ufeff---\n---\n\n"):
+            for end in ("---", "...", "--- "):
+                with self.subTest(head=head, end=end):
+                    note = f"{head}privacy: private\ntitle: D\n{end}\nThe zebra stands here.\n"
+                    self.assertIsNotNone(metadata_reason(note))
+                    self.assertTrue(holds_marked_block("Look at this:\n\n" + note))
+                    self.assertIsNotNone(metadata_reason(note.replace("title: D", "tags:\n  - a")))
+        # An empty block and an ordinary note below it, with a rule line in the middle.
+        for body in ("# Title\n\nWords: some more.\n\n---\n\nThe end.\n", "Words: some more.\n\n---\n\nThe end.\n",
+                     "The key is not here.\nprivacy: private\n---\n", "- a: b\n- c\n---\n", "{x\n---\n", "Private: no\n---\n"):
+            with self.subTest(body=body):
+                self.assertIsNone(metadata_reason("---\n---\n\n" + body))
+
     def test_a_private_note_that_is_pasted_in_is_not_saved_as_an_ordinary_note(self):
         from knowledgeos.memory import MemoryAPI, dispatch
 

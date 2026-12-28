@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import time
 import unittest
 from pathlib import Path
@@ -54,6 +55,16 @@ class EverydayFaults(TempVaultCase):
                             ("J. S. Bach wrote it. I play it.", "J. S. Bach wrote it"),
                             ("It is late. I sleep.", "It is late"), ("Dr.", "Dr")):
             self.assertEqual(title_from_text(text), title)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_the_report_of_the_last_days_names_folders_in_every_script(self):
+        folders = ("Büro", "कार्य", "会議", "My plans")
+        for folder in folders:
+            self.write(f"{folder}/n.md", "# N\n\nText.\n")
+        for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "x")):
+            subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *args],
+                           cwd=self.vault, capture_output=True, stdin=subprocess.DEVNULL, check=True)
+        self.assertLessEqual(set(folders), set(self.call("memory_drift", days=30)["edits_by_folder"]))
 
     def test_the_name_of_the_person_stands_in_the_profile_as_given(self):
         from knowledgeos.init_vault import init_vault

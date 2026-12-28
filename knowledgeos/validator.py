@@ -85,7 +85,11 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
         if _is_conflict_copy(path):
             continue
         rel = path.relative_to(vault).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            errors.append({"path": rel, "issue": "unreadable"})
+            continue
         fm, body = split_frontmatter(text)
         # Legacy starter guides have no frontmatter. A root README with a metadata
         # block, or a README inside a note folder, must follow normal note validation.

@@ -1,0 +1,333 @@
+"""Put each repaired fault of December 2026 back, and see that a check finds it.
+
+    python tests/seeded_faults.py                 every fault, judged by the checks of the suite
+    python tests/seeded_faults.py link year       only the faults whose name holds one of these words
+    python tests/seeded_faults.py --life          judged by random lives (`tests/life/`), about 10 minutes
+
+`tests/mutation_check.py` does the same for the claims of the scorecard. The faults here were
+found by use, so they are judged in the two ways that use finds them again. Without
+`--life`, the named test modules must fail. With it, the simulator lives the named steps on
+the broken copy and must report a broken promise. On the repaired code it reports none, so
+each report is caused by the fault that was put back.
+
+Nothing is written to the working copy.
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as futures
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import NamedTuple
+
+from mutation_check import ROOT, make_copy
+
+K = "knowledgeos/"
+RELEASE_WHOLE = (K + "remembering.py", '''        refused whole, with `require`.
+        """
+''', '''        refused whole, with `require`.
+        """
+        if self.scrub(value) != value:
+            raise PolicyError(EXCLUDED)
+''')
+WORD_RULE = (K + "remembering.py", '''        text = str(text or "")
+        if holds_credential(text):
+''', '''        text = str(text or "")
+        if (re.search(r"(?i)\\b(?:client|patient|customer|colleague|friend|mother|father|child|he|she|they|their)s?\\b", text)
+                and re.search(r"(?i)\\b(?:test results?|salary|debt|bank account|diabetes|insulin|home address|medical \\w+)\\b", text)):
+            return "third_party_pattern"
+        if holds_credential(text):
+''')
+
+
+class Fault(NamedTuple):
+    name: str
+    """What a person met."""
+    checks: str
+    """The test modules that must fail."""
+    steps: str
+    """The steps of a life that lead to it, or `-` and why no life does."""
+    edits: tuple[tuple[str, str, str], ...]
+    """`(file, text of the repaired code, text that brings the fault back)`"""
+
+
+FAULTS = [
+    # ---------------------------------------------------------------- memory stops
+    Fault("a link that is not closed stops memory for good", "test_patterns_are_fast", "save_a_piece_of_a_page save_long_dull_text", (
+        (K + "links.py", r'''r"\[[^\[\]]+\]\(((?:[^()\n]|\([^()\n]*\))+)\)"''', r'''r"\[[^\]]+\]\(((?:[^()]+|\([^()]*\))+)\)"'''),)),
+    Fault("one note that cannot be read stops all others", "test_left_out", "drop_an_ugly_file save", (
+        (K + "indexer.py", "            sources.left_out[path.relative_to(vault).as_posix()] = observed.reason\n",
+         "            raise OSError(f'Source could not be read: {path}')\n"),)),
+    Fault("a stopped save leaves a lock file that blocks every later save", "test_lock_repairs", "be_stopped", (
+        (K + "locking.py", '''            if _plain(path):
+                path.unlink()
+            yield
+        finally:
+            held.discard(key)
+''', '''            if _plain(path):
+                raise TimeoutError(message)
+            path.touch()
+            yield
+            path.unlink()
+        finally:
+            held.discard(key)
+'''),)),
+    Fault("a vault put back from an older copy refuses all memory", "test_left_out", "save forget make_a_backup restore_the_backup", (
+        (K + "remembering.py", "        if self.trouble and not (own or copy or unverified):\n",
+         "        if own and copy and own != copy or self.trouble and not (own or copy or unverified):\n"),)),
+    Fault("the first chat after a forget starts without memory", "test_left_out", "save forget a_day_passes learn_a_rule", (
+        RELEASE_WHOLE, (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"))),
+    Fault("one long log makes each search slow", "test_left_out", "keep_a_long_log", (
+        (K + "memory.py", "            parts = dict(_parts(body))\n", "            parts = {0: body}\n"),)),
+    Fault("one assistant that forgets takes the answer of another one", "test_left_out", "two_at_a_time", (
+        RELEASE_WHOLE, (K + "data_ops.py", "info.st_nlink > 1", "info.st_nlink != 1"))),
+    # ---------------------------------------------------------------- memory is hidden or refused
+    Fault("forgetting one imported fact hides the whole import", "test_left_out", "import_own_words import_an_export forget", (
+        (K + "remembering.py", r'''|Imported from [^\n]{1,300}\.\s*\Z)''', ")"),)),
+    Fault("words such as client and salary switch memory off", "test_privacy_sensitive_relations", "save save_a_piece_of_a_page save_with_title", (WORD_RULE,)),
+    Fault("two harmless rules hide the whole profile", "test_left_out", "learn_rules_about_people learn_a_rule", (WORD_RULE, RELEASE_WHOLE)),
+    Fault("one excerpt refuses a whole search", "test_left_out", "write_a_list_of_things save forget", (WORD_RULE, RELEASE_WHOLE)),
+    Fault("a placeholder counts as a key, and nobody is told", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", '''    if value[0] in "@#" or _PLACEHOLDER.search(value) or not re''', '''    if value[0] in "@#" or not re'''),
+        (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''', '''    if any(_ISSUED.finditer(text)):'''),
+        (K + "credentials.py", '''any(not _PLACEHOLDER.search(found[1]) and any(c.isdigit() for c in found[1])
+''', '''any(True
+'''))),
+    Fault("a new vault at the place of a deleted one keeps the old list", "test_left_out", "save forget begin_again_in_the_same_place", (
+        (K + "gate.py", '''    if resolved in _read_bindings():
+        _remember_binding(resolved''', '''    if False:
+        _remember_binding(resolved'''),)),
+    Fault("a forgotten fact is refused without the reason", "test_left_out", "save forget say_a_forgotten_thing_again", (
+        (K + "remembering.py", "            raise PolicyError(WHY_REFUSED.get(self._first_reason(value), EXCLUDED))\n", "            raise PolicyError(EXCLUDED)\n"),
+        (K + "remembering.py", "            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))\n", "            raise PolicyError(EXCLUDED)\n"))),
+    # ---------------------------------------------------------------- the profile
+    Fault("a profile edited as a file counts as approved", "test_profile_changes", "learn_a_rule assistant_edits_the_profile decide_about_an_edited_profile", (
+        (K + "approved_profile.py", "    approved = approved_text(vault, current)\n    if approved is not None and _lines",
+         "    approved = current\n    if approved is not None and _lines"),)),
+    Fault("the import takes signs out of a rule", "test_import_memory", "import_own_words", (
+        (K + "importer.py", '    rule = "\\n".join(lines)\n', '    rule = re.sub(r"[<>#|\\[\\]{}`]", "", "\\n".join(lines))\n'),)),
+    Fault("approving one draft closes the other additions", "test_profile_changes", "learn_two_rules_at_once", (
+        (K + "gate.py", '''                    and str(other.get("mode") or "replace") == "replace"\n''', ""),)),
+    Fault("an approval damages signs that are no UTF-8", "test_profile_changes", "keep_old_signs_in_the_profile learn_a_rule", (
+        (K + "textio.py", '''decode("utf-8", errors="surrogateescape")
+    return text.replace''', '''decode("utf-8", errors="replace")
+    return text.replace'''),)),
+    Fault("an approval drops a line that stands elsewhere too", "test_profile_changes", "learn_grouped_rules learn_a_rule_in_markdown", (
+        (K + "gate.py", '''    said = [line for line in old_body.splitlines() if line.strip()]
+''', '''    said = [line for line in old_body.splitlines() if line.strip()]
+    if not (len(said) == 1 and said[0].startswith(UNSET_SECTION)):
+        fresh = [line for line in dict.fromkeys(new_body.splitlines()) if line.strip() and line not in said]
+        return "\\n".join([*said, *fresh]) + "\\n", bool(fresh)
+'''),)),
+    Fault("invisible signs are approved", "test_profile_changes", "draft_with_a_hidden_text", (
+        (K + "gate.py", '''unicodedata.category(ch) == "Cf" or _IGNORABLE_RE.match(ch))''', '''unicodedata.category(ch) == "Cf")'''),)),
+    Fault("Claude Code gets a rule cut in the middle", "test_profile_changes", "learn_many_rules", (
+        (K + "claude_hook.py", '''    given: dict[str, str] = {}
+''', '''    if room:
+        return [f"[{_SECTION_NAMES.get(key, key)}]\\n{body[:700]}" for key, body in sections.items()]
+    given: dict[str, str] = {}
+'''),)),
+    Fault("a stopped approval records a yes that the profile never gets", "test_profile_changes", "be_stopped", (
+        (K + "gate.py", '''                if not stands:
+                    write_profile(self_path, new_text)
+                _write_ledger(vault, rows)
+''', '''                _write_ledger(vault, rows)
+                if not stands:
+                    write_profile(self_path, new_text)
+'''),)),
+    Fault("the approval screen hides a removed line that starts with dashes", "test_profile_changes", "write_a_section_again", (
+        (K + "__main__.py", '''    diff = list(difflib.unified_diff(
+        before_rendered.splitlines(), after_rendered.splitlines(), lineterm="", n=2
+    ))[2:]
+''', '''    diff = [line for line in difflib.unified_diff(
+        before_rendered.splitlines(), after_rendered.splitlines(), lineterm="", n=2
+    ) if not line.startswith(("---", "+++"))]
+'''),)),
+    # ---------------------------------------------------------------- privacy
+    Fault("usual privacy marks are not known", "test_privacy_marks", "write_a_private_note", (
+        (K + "marks.py", '''    name = plain(key)
+    odd =''', '''    name = plain(key)
+    if name not in {"privacy", "memory_privacy", "sensitivity", "do_not_remember", "third_party_sensitive"}:
+        return False
+    odd ='''),)),
+    Fault("usual passwords and keys are saved", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''',
+         '''    if any(found[0].startswith("sk-") for found in _ISSUED.finditer(text)):'''),
+        (K + "credentials.py", "    if _PIN_WORD.search(small) and _pins(text) or _NUMBERS.search(text) and _cards(text):\n", "    if False:\n"))),
+    Fault("the name of a note that just became private is given once", "test_left_out", "write_a_private_note write_a_note", (
+        (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"),)),
+    Fault("a private block behind two rule lines is given", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", '''    if plain and not any(line.strip() for line in lines):
+''', '''    if plain and not any(line.strip() for line in lines):
+        return None
+'''),)),
+    Fault("the title of a forgotten note stays readable elsewhere", "test_left_out", "forget_a_title_and_its_copies", (
+        (K + "remembering.py", "            heads.update(_sentence_prints(words))\n", "            pass\n"),)),
+    Fault("validate names a private note", "test_left_out", "check_and_give_ids", (
+        (K + "validator.py", '''        return rel if readable(rel) else "[Excluded source]"''', "        return rel"),)),
+    # ---------------------------------------------------------------- setup, import, arguments
+    Fault("the import cuts a long item", "test_import_memory", "import_own_words", (
+        (K + "importer.py", "            items.append(Item(body, heading, source, excluded))\n", "            items.append(Item(body[:2000], heading, source, excluded))\n"),)),
+    Fault("setup on a later day writes copies of its own files", "test_setup_again", "set_up_again a_day_passes", (
+        (K + "init_vault.py", "            if starter and self.keep_starters or same(path.read_bytes()):\n", "            if path.read_bytes() == payload:\n"),)),
+    Fault("no vault on a USB stick", "test_setup_again", "- a life has no disk without links and stable file numbers", (
+        (K + "textio.py", '''            # with its first bytes.
+            info = os.fstat(handle.fileno())
+''', '''            # with its first bytes.
+'''),)),
+    Fault("a list of tags in one text becomes letters", "test_odd_arguments", "save_with_wrong_arguments", (
+        (K + "arguments.py", 'else value.split(",")', "else list(value)"),)),
+    Fault("the word false allows a draft to delete rules", "test_odd_arguments", "wipe_with_a_word_for_no", (
+        (K + "arguments.py", "        return word in _YES\n", "        return bool(value)\n"),)),
+    Fault("the report leaves out folders with other letters", "test_everyday_faults", "keep_the_folder_in_git", (
+        (K + "memory.py", '''                    "-z",  # names as they are; without it git writes "B\\\\303\\\\274ro" for "Büro"
+''', ""),)),
+    Fault("programs that start together sign with two keys", "test_setup_again", "- a life starts one program at a time for the first key", (
+        (K + "gate.py", '''            atomic_create_bytes(path, payload, mode=0o600)
+        except FileExistsError:''', '''            atomic_write_bytes(path, payload)
+        except FileExistsError:'''),)),
+    # ---------------------------------------------------------------- found by the simulator itself
+    Fault("a new vault that moves takes the list of a deleted one", "test_setup_again", "save forget begin_again_in_the_same_place", (
+        (K + "gate.py", "        if replace:\n", "        if False:\n"),)),
+    Fault("a planted list of forgotten notes is signed", "test_left_out", "plant_a_list_of_forgotten_notes save", (
+        (K + "remembering.py", "            signed = {**self.signed, part: {**self.signed[part], path: record}}\n",
+         "            signed = {**self.state, part: {**self.state[part], path: record}}\n"),)),
+    Fault("the words of the toolkit before a title hide other notes", "test_left_out", "forget end_the_chat save_with_title", (
+        (K + "remembering.py", r'''r"\A(?:(?:Inbox capture|Note proposal) — |Proposed update for )?(?:Session \d{4}-\d\d-\d\d\Z)?"''', '''r"\\A"'''),)),
+    Fault("forgetting a list of links hides the linked notes", "test_left_out", "forget_a_list_of_links save", (
+        (K + "remembering.py", '''        if _LINK.search(line) and not re.search(r"\\w", _LINK.sub("", line)):
+            continue''', '''        if False:
+            continue'''),)),
+    Fault("one unreadable note ends validate with a Python error", "test_left_out", "drop_an_ugly_file check_and_give_ids set_up_again", (
+        (K + "validator.py", '''        except OSError:
+            errors.append({"path": rel, "issue": "unreadable"})
+            continue
+''', '''        except ZeroDivisionError:
+            continue
+'''),)),
+    Fault("the title of a forgotten note can never be used again", "test_left_out", "forget save_with_title", (
+        (K + "memory.py", "        while not request_id and (path.exists() or self._rel(path) in forgotten):\n",
+         '''        if self._rel(path) in forgotten:
+            raise PolicyError(EXCLUDED)
+        while not request_id and path.exists():
+'''),)),
+    Fault("a line that leads to a new block is dropped", "test_profile_changes", "learn_a_rule_in_markdown learn_grouped_rules", (
+        (K + "gate.py", "        if stands_there(block) and not leads:\n", "        if stands_there(block):\n"),)),
+    Fault("an approval that is given again leaves another text on record", "test_profile_changes", "be_stopped decide_about_an_edited_profile", (
+        (K + "gate.py", "        if not changed:\n            return text, True\n", ""),)),
+    Fault("words between two rule lines are dropped by the import", "test_import_memory", "import_what_looks_like_metadata import_an_export", (
+        (K + "remembering.py", '''    content = [line.strip() for line in lines if not _no_content(line)]
+    if not content:
+        return False
+''', '''    content = [line.strip() for line in lines if not _no_content(line)]
+    if content or not content:
+        return False
+'''),)),
+    Fault("a title is read back as another one", "test_everyday_faults", "give_an_odd_title", (
+        (K + "parser.py", '''    if quoted is not None:
+        return quoted
+''', '''    if quoted is not None:
+        val = quoted
+'''),)),
+    Fault("a table gets the head of the drift log", "test_profile_changes", "learn_a_rule_in_markdown", (
+        (K + "gate.py", '''    elif not _is_headed(table) and section_key == "drift_log":''', '''    elif True:'''),)),
+    Fault("a heading of bold words over a line is approved", "test_profile_changes", "draft_with_a_heading", (
+        (K + "gate.py", '''            previous = _strip_container_prefix(lines[index - 1]).strip()
+            if previous:
+                return (''', '''            previous = _strip_container_prefix(lines[index - 1]).strip()
+            if previous and previous[0].isalnum():
+                return ('''),
+        (K + "gate.py", '''            if previous:
+                headings.append''', '''            if previous and previous[0].isalnum():
+                headings.append'''))),
+    Fault("a read-only vault answers with nothing", "test_everyday_faults", "save read_without_a_right_to_write", (
+        (K + "database.py", "    if path.exists() and not (os.access", "    if False and not (os.access"),)),
+    Fault("forgetting the newer note takes the older one away", "test_left_out", "correct_and_forget_the_new_one", (
+        (K + "remembering.py", '''            replaced = {} if record["replacement"] in self.state["forgotten"] else {''', '''            replaced = {} if False else {'''),)),
+    Fault("doctor passes a vault in which nothing can be saved", "test_everyday_faults", "break_the_folder", (
+        (K + "doctor.py", '''    fine = True
+    for name in ("Inbox"''', '''    return True
+    for name in ("Inbox"'''),)),
+    Fault("a limit of minus one hides the last note", "test_odd_arguments", "save ask_with_an_odd_count", (
+        (K + "arguments.py", "not math.isfinite(number) or number < 1:", "not math.isfinite(number):"),)),
+]
+
+
+def put_back(copy: Path, fault: Fault) -> str | None:
+    """Break the copy. What is wrong with the entry itself, or None."""
+    for relative, repaired, broken in fault.edits:
+        text = (copy / relative).read_text(encoding="utf-8")
+        if text.count(repaired) != 1:
+            return f"{relative} holds the text {text.count(repaired)} times: {repaired.strip().splitlines()[0][:70]}"
+        (copy / relative).write_bytes(text.replace(repaired, broken).encode("utf-8"))
+    return None
+
+
+def _run(copy: Path, *argv: str) -> str:
+    done = subprocess.run([sys.executable, "-B", *argv], cwd=copy, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", stdin=subprocess.DEVNULL, timeout=1800,
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join((str(copy), str(copy / "tests"))), "PYTHONUTF8": "1"})
+    return done.stdout + done.stderr
+
+
+def _failed(copy: Path, modules: str) -> tuple[list[str], str]:
+    said = _run(copy, "-m", "unittest", *modules.split())
+    ran = "Ran " in said and "_FailedTest" not in said
+    return list(dict.fromkeys(re.findall(r"^(?:FAIL|ERROR): (\w+)", said, re.M))), "" if ran else said[-300:]
+
+
+def by_checks(copy: Path, fault: Fault) -> tuple[bool, str]:
+    failed, trouble = _failed(copy, fault.checks)
+    if trouble:
+        return False, "the checks did not run: " + trouble
+    if failed:  # the same checks must hold on the repaired code, in the same kind of copy
+        for relative, _repaired, _broken in fault.edits:
+            (copy / relative).write_bytes((ROOT / relative).read_bytes())
+        before, _ = _failed(copy, fault.checks)
+        failed = [name for name in failed if name not in before]
+    return bool(failed), ", ".join(failed)[:150]
+
+
+def by_life(copy: Path, fault: Fault, lives: int, steps: int) -> tuple[bool, str]:
+    said = _run(copy, "tests/life/life.py", "--jobs", "4", "--lives", str(lives), "--steps", str(steps), "--only", *fault.steps.split())
+    found = re.search(r"^promise .*\n +(.*)", said, re.M)
+    return bool(found), found[1][:150] if found else said.strip().splitlines()[-1]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("words", nargs="*", help="only faults whose name holds one of these words")
+    parser.add_argument("--life", action="store_true", help="judge by random lives")
+    parser.add_argument("--lives", type=int, default=12)
+    parser.add_argument("--steps", type=int, default=16)
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 4))
+    args = parser.parse_args(argv)
+    chosen = [fault for fault in FAULTS if not args.words or any(word in fault.name for word in args.words)]
+
+    def judge(fault: Fault) -> tuple[str, str]:
+        if args.life and fault.steps.startswith("-"):
+            return "no life", fault.steps[2:]
+        with tempfile.TemporaryDirectory(prefix="ta-seed-", ignore_cleanup_errors=True) as folder:
+            copy = Path(folder) / "tree"
+            make_copy(copy)
+            problem = put_back(copy, fault)
+            if problem:
+                return "MOVED", problem
+            found, what = by_life(copy, fault, args.lives, args.steps) if args.life else by_checks(copy, fault)
+            return "found" if found else "MISSED", what
+
+    missed = 0
+    with futures.ThreadPoolExecutor(args.jobs) as pool:
+        for fault, (verdict, what) in zip(chosen, pool.map(judge, chosen)):
+            missed += verdict in {"MOVED", "MISSED"}
+            print(f"{verdict:8} {fault.name}\n         {what}", flush=True)
+    print(f"\n{len(chosen) - missed} of {len(chosen)} faults found" if chosen else "no fault has such a name")
+    return 1 if missed or not chosen else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

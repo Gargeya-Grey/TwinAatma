@@ -127,8 +127,12 @@ class World:
         self.secrets: list[str] = []
         self.odd: set[str] = set()             # files that no program can read as text
         self.signed: bytes | None = None       # the profile after the last yes
+        self.mine = False                      # the person edited the profile, and said no yes to that yet
         self.backup: tuple | None = None
         self.used: set = set()
+        self.replaced: frozenset[str] = frozenset()  # notes that a newer one replaced: the signed list outlives a restored backup
+        self.about = ""                         # what the last action was about, as a question
+        self.lone_copy = False                 # the list of forgotten texts of an older computer is in the vault only
         self.server = None
         self.slowest: dict[str, float] = {}
 

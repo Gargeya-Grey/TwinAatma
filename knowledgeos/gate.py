@@ -181,6 +181,7 @@ def _read_bindings() -> dict[str, str]:
 
 
 def _remember_binding(path_key: str, key: str, *, replace: bool = False) -> str:
+    """Bind this path. ``replace``: a new vault begins there, in place of a deleted one."""
     from knowledgeos.locking import file_lock
     from knowledgeos.textio import atomic_write
 
@@ -193,6 +194,12 @@ def _remember_binding(path_key: str, key: str, *, replace: bool = False) -> str:
         bindings = _read_bindings()
         if path_key in bindings and not replace:
             return bindings[path_key]
+        if replace:
+            # The deleted vault may have stood in other places before. When the new one moves
+            # there, it must not take up the state of the old one. A vault that still stands
+            # somewhere, or a copy of it, keeps its binding.
+            old = bindings.get(path_key)
+            bindings = {place: bound for place, bound in bindings.items() if bound != old or os.path.lexists(place)}
         bindings[path_key] = key
         _binding_file(path)
         atomic_write(path, json.dumps(bindings, indent=0, sort_keys=True), "\n")
@@ -849,10 +856,16 @@ def append_unique(old_body: str, new_body: str, section_key: str = "drift_log") 
     for block in held:
         by_first_line.setdefault(block.same()[0], []).append(block)
 
-    changed, beside = False, False  # beside: the block in front of it in the draft was added
-    for block in _blocks(new_body):
+    def stands_there(block: _Block) -> bool:
         alike = by_first_line.get(block.same()[0], [])
-        if any(old.kind == block.kind and old.same()[:len(block.lines)] == block.same() for old in alike):
+        return any(old.kind == block.kind and old.same()[:len(block.lines)] == block.same() for old in alike)
+
+    changed, beside = False, False  # beside: the block in front of it in the draft was added
+    added = _blocks(new_body)
+    for block, below in zip(added, [*added[1:], None]):
+        # "Format queries like this:" comes again with another example below it.
+        leads = below is not None and block.same()[-1].endswith((":", "：")) and not stands_there(below)
+        if stands_there(block) and not leads:
             beside = False
             continue
         last = held[-1] if held else None
@@ -890,7 +903,9 @@ def replace_section(
     keep_until = (index if marker is None else marker) + 1
 
     if mode == "append":
-        body, _changed = append_unique("".join(lines[keep_until:end]), new_body, section_key)
+        body, changed = append_unique("".join(lines[keep_until:end]), new_body, section_key)
+        if not changed:
+            return text, True
     else:
         body = new_body.strip() + "\n"
     return "".join(lines[:keep_until] + [body + "\n"] + lines[end:]), True

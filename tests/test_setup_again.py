@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -13,7 +15,9 @@ from unittest import mock
 
 from support import ROOT, TempVaultCase
 
-from knowledgeos import init_vault as setup
+from knowledgeos import gate, init_vault as setup
+from knowledgeos.mcp_server import dispatch
+from knowledgeos.memory import MemoryAPI
 
 
 class SetupAgain(TempVaultCase):
@@ -54,6 +58,31 @@ class SetupAgain(TempVaultCase):
         self.assertEqual(self.init(2, force=True)["conflicts"], [])
         self.assertEqual(self.init(3, "Ravi", force=True)["conflicts"], ["People/Self.md", "README.md"])
         self.assertTrue(self.init(4, "Ravi", force=True)["ok"])
+
+    def test_a_new_vault_does_not_take_the_list_of_a_deleted_one_by_moving(self):
+        """The deleted vault stood in both places once. What it forgot is its own."""
+        def call(tool, **arguments):
+            return dispatch(MemoryAPI(self.vault), tool, arguments)
+
+        def save():
+            return call("memory_capture", content="I live in Pune.")
+
+        here, there = self.vault, Path(self._tmp.name) / "elsewhere"
+        self.init(1)
+        made = save()["path"]
+        digest = hashlib.sha256((here / made).read_bytes()).hexdigest()
+        self.assertTrue(call("memory_forget", path_or_id=made, expected_sha256=digest)["ok"])
+        for step in (lambda: here.rename(there), lambda: there.rename(here)):
+            step()
+            self.vault = there if there.exists() else here
+            self.assertFalse(save()["ok"])
+        shutil.rmtree(here)
+        self.init(2)
+        self.assertTrue(save()["ok"])
+        here.rename(there)
+        self.vault = there
+        self.assertEqual(len(call("memory_search", query="Pune")["ranked"]), 1)
+        self.assertIsNone(gate.vault_marker_mismatch(there))
 
     def test_a_missing_starter_file_comes_back(self):
         self.init(1)

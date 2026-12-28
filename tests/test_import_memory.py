@@ -73,6 +73,17 @@ class SplitItems(unittest.TestCase):
         about = "---\ntitle: The old plan for the house in Lyon\nstatus: draft\n---\n\nGamma fact is here.\n"
         self.assertEqual([item.text for item in importer.split_items(about)], ["Gamma fact is here."])
 
+    def test_a_sentence_with_a_colon_between_rule_lines_is_no_metadata(self):
+        from knowledgeos.remembering import metadata_reason
+
+        for fact in ("The cluster uses nginx v1.11.2 with `proxy-body-size: 64m` for large uploads.",
+                     "Our team keeps every issue in Linear (workspace slug: `veridian`) and nothing else."):
+            text = f"---\n\n{fact}\n\n---\n\nThe rest is below.\n"
+            self.assertIn(fact, [item.text for item in importer.split_items(text)])
+            self.assertIsNone(metadata_reason(text))
+            self.assertIsNotNone(metadata_reason(text.replace(fact, fact + "\nprivacy: private")))
+            self.assertIsNotNone(metadata_reason(text.replace(fact, "one two three four five six: {privacy: private}")))
+
     def test_frontmatter_is_not_an_item(self):
         items = importer.split_items("---\ntitle: secret title words\n---\n\nOne real fact lives here.\n")
         self.assertEqual([item.text for item in items], ["One real fact lives here."])

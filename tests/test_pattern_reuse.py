@@ -1,4 +1,8 @@
-"""Every question to the policy judges the text again: no earlier answer is kept."""
+"""Each question asks again whether the text holds a credential or a mark: no answer is kept.
+
+Whether it holds forgotten words is kept, under the digests of the whole text and the whole
+list (`test_left_out.py`, `test_a_text_is_searched_for_forgotten_words_once`).
+"""
 from __future__ import annotations
 
 import unittest

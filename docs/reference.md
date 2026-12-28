@@ -44,8 +44,11 @@ source.
 - A paragraph of a single word is left out. A list entry of a single word is kept.
 - A line that is a rule at its start ("Always …", "Never …", "I prefer …") goes into **one
   profile draft** for you to decide. A rule you rejected is not drafted again.
-- What looks like a password or a key is left out. A file that marks itself private is left out
-  whole. The report names each file that was skipped.
+- An item is kept whole, however long it is. A rule goes into the draft as you wrote it. When the
+  profile cannot take it so (a type such as `List<String>` looks like HTML), it stands there as
+  code.
+- [What looks like a password or a key](#passwords-and-keys) is left out. A file that marks itself
+  private is left out whole. The report names each file that was skipped.
 - One run writes at most 500 notes and drafts at most 12 rules. The same command goes on from
   there. A folder with more than 200 text files needs `--many-files`.
 - `--dry-run` counts and writes nothing.
@@ -65,16 +68,44 @@ names each note that is hidden because it quotes it.
 ## Private notes
 
 The memory never gives an assistant a note with a line such as `privacy: private` in its
-metadata. The same is true for `sensitivity` and other privacy keys, unless the value says that
-the note may be shared: `ordinary`, `public`, `shared`, `open`, `normal`, `none`, `low`, or a plain no
-(`false`, `no`, `off`, `0`, `null`, `~`, empty).
+metadata. These marks work too, and the usual words for them in other languages:
+
+- `private: true`, `confidential: true`, `secret: yes`, `personal: true`
+- `visibility: private`, `sensitivity: high`, `access: private`, `status: private`
+- `tags: [private]`. The tag `personal` is no mark, because people file ordinary notes under it.
+- `public: false`, `share: no`
+
+After a key about privacy, only these words open a note: `ordinary`, `public`, `shared`, `open`,
+`normal`, `none`, `low` and the like, or a plain no (`false`, `no`, `off`, `0`, `null`, `~`, empty).
+A word that the toolkit does not know keeps the note private, and `twinaatma doctor` names it.
 
 A note also stays private when its metadata has a form that the toolkit does not read (a
 `{...}` mapping that is not JSON, a tag, an anchor). Write plain `key: value` lines to share it.
-`twinaatma doctor` counts both kinds.
+`doctor` tells you about these notes.
 
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.
+
+## Passwords and keys
+
+A text with a password or a key in it is not saved, and a note that holds one is not given to an
+assistant. Recognised are:
+
+- the keys of about 40 services (OpenAI, GitHub, AWS, Slack, Stripe, Google and others), private
+  key blocks, and an address with a password in it
+- a mixed value behind a word such as "password", "token" or "PIN", in about 15 languages
+- a card number, a door code, recovery codes and the words of a wallet
+
+Not recognised are a password of ordinary words ("my password is sunshine"), a short one
+("hunter2"), a password with no such word beside it, a bank account number and the number of a
+passport. Mark a note with such a text `privacy: private`, or keep it in a password manager.
+
+## A note that is not in memory
+
+One file that cannot be read takes nothing else away. `twinaatma doctor` names each file that is
+not in memory although you did not ask for that, with the reason and what brings it back: an old
+encoding, a missing right, a link, a file with two names. An answer to an assistant says how many
+there are. In a vault that cannot be written, questions are answered and nothing is saved.
 
 ## How a change to your profile is decided
 
@@ -92,7 +123,16 @@ A draft is applied only when all of this is true:
 5. The change keeps the headings of the profile, holds visible text, and does not delete most of
    a section unless the draft says that it means to.
 
-In any other case `People/Self.md` stays as it is.
+In any other case `People/Self.md` stays as it is. When you approve a draft that replaces a
+section, other drafts that would replace the same old text are closed, and the screen says so.
+Drafts that add something stay open.
+
+**When the file was changed in another way.** You may edit `People/Self.md` yourself. An assistant
+that writes files could do it too. The toolkit cannot tell the two apart, so it tells you: every
+place that gives the profile says that it was changed outside approval and names the lines, and
+`twinaatma self review` shows the change. There `y` makes it your approved profile, `r` puts the
+approved text back, and anything else leaves it. You are asked once for each change. Nothing is
+blocked and nothing is put back by itself.
 
 ## Where things are
 
@@ -115,10 +155,12 @@ brain/
 
 The signed record of your decisions lives **outside** the vault, because a record that an
 assistant can write to protects nothing: `~/.local/share/TwinAatma` on macOS and Linux,
-`%LOCALAPPDATA%\TwinAatma` on Windows. A backup, or a move to another computer, takes the vault
+`%LOCALAPPDATA%\TwinAatma` on Windows. It also holds a copy of the profile as you last approved
+it. A backup, or a move to another computer, takes the vault
 **and this folder**. Without it your notes and your profile are still complete, but drafts that
 wait have to be drafted again. What you asked to forget stays forgotten: the vault holds a copy
-of that list. The copy can only withhold more, never less.
+of that list. The copy can only withhold more, never less. It is the only one after such a move, so
+whoever deletes or overwrites it then brings the forgotten notes back.
 
 ## Commands
 
@@ -136,6 +178,14 @@ twinaatma memory list              # the tools an assistant gets, for debugging
 
 A command uses the one vault that this computer knows and says which. With several vaults, name
 one with `--vault <folder>`.
+
+## What a tool accepts
+
+For those who write a host or a script. The arguments of a tool are read by its own schema. A
+value with one clear meaning is used in it: `"health, sport"` is two tags, `"false"` is no, and a
+number is a text where a text belongs. A count that is no count means the usual one. Any other
+value is refused with the name of the argument, and a tool that saves refuses a name it does not
+know. In each of these cases nothing was done.
 
 ## How it works
 

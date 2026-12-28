@@ -23,7 +23,7 @@ from typing import Any, Iterator
 
 from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
-from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, SAVES, metadata_reason,
+from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, SAVES, WHY_REFUSED, metadata_reason,
                                      metadata_text, policy_boundary)
 from knowledgeos.words import SENTENCE_END, composed, spaced, unspaced
 
@@ -761,14 +761,14 @@ class MemoryAPI:
             if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink > 1):
                 return {"error": "capture target is linked; refusing to write"}
             path = self._resolve(raw_path)
-            policy = RememberingPolicy(self.vault)
-            if path.relative_to(self.vault).as_posix() in policy.state["forgotten"]:
-                raise PolicyError(EXCLUDED)
+            forgotten = RememberingPolicy(self.vault).state["forgotten"]
         except (OSError, ValueError) as exc:
             return {"error": f"cannot use the Inbox folder: {exc}"}
-        # collide-safe
+        if request_id and self._rel(path) in forgotten:
+            raise PolicyError(WHY_REFUSED["forgotten_literal"])
+        # Another note of this day, also a forgotten one, can have the same title.
         n = 2
-        while path.exists() and not request_id:
+        while not request_id and (path.exists() or self._rel(path) in forgotten):
             path = self._resolve(inbox / f"{today}-{safe}-{n}.md")
             n += 1
         tag_list: list[str] = []

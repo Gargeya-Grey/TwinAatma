@@ -428,11 +428,22 @@ def _pairs_exclude(pairs) -> bool:
     return False
 
 
+def _is_a_sentence(line: str) -> bool:
+    """Whether a line is writing, also when a colon stands in it: no key has six words before its colon."""
+    found = _KEY_END.search(line)
+    if not found:
+        return _starts_as_prose(line)
+    value = line[found.end():].strip()
+    return line[0] not in _KEY_STARTS and len(line[:found.start()].split()) > 5 and value[:1] not in _KEY_STARTS - set("`@%")
+
+
 def opens_as_prose(lines) -> bool:
     """True when what stands between two rule lines is writing: words, or a list of words."""
     content = [line.strip() for line in lines if not _no_content(line)]
     if not content:
         return False
+    if _KEY_END.search(content[0]) and all(map(_is_a_sentence, content)):
+        return True
     if _DASH.match(content[0]):
         return all(_DASH.match(line) and line[1:].strip() and _starts_as_prose(line[1:].strip()) for line in content)
     return _starts_as_prose(content[0])
@@ -464,8 +475,13 @@ def metadata_reason(text: str = ""):
         # Two rule lines with nothing between them: the block starts at the second one.
         rest = str(text)[_BLOCK_START.match(str(text)).end():]
         rules = re.match(r"(?:(?:---[ \t]*(?:#[^\n]*)?|[ \t]*)\r?\n)*", rest)[0]
-        last = rules[rules.rfind("\n", 0, -1) + 1:]
-        return metadata_reason(last + rest[len(rules):]) if last.startswith("---") else None
+        below = rest[len(rules):]
+        reason = metadata_reason("---\n" + below) if "---" in rules else None
+        if re.search(r"---[^\n]*\n\Z", rules):
+            return reason
+        # Empty lines below the last rule: an ordinary text can begin here, so only a clear mark counts.
+        inside = re.split(r"\n(?:---|\.\.\.)[ \t]*\r?(?:\n|\Z)", below, maxsplit=1)
+        return "marked" if reason == "marked" and len(inside) > 1 and not opens_as_prose(inside[0].splitlines()) else None
     if _flat_reading_excludes(lines):
         return "marked"
     if not plain:
@@ -517,7 +533,7 @@ def holds_marked_block(text: str = "") -> bool:
     does not judge meaning.
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
-    inside = [line.lstrip(" \t>") for line in lines]
+    inside = [line.lstrip(" \t>\ufeff") for line in lines]
     rules = [number for number, line in enumerate(inside) if _RULE_LINE.match(line) or line.strip() == "..."]
     for start, end in zip(rules, rules[1:]):
         if inside[start].strip() == "...":
@@ -670,6 +686,10 @@ def _sentence_prints(sentence):
 _OWN_LINE = re.compile(r"\s*(?:<!--|_Captured via|Imported from [^\n]{1,300}\.\s*\Z)")
 
 
+# Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
+_OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture|Note proposal) — |Proposed update for )?(?:Session \d{4}-\d\d-\d\d\Z)?")
+
+
 _HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
 
 
@@ -678,11 +698,11 @@ def _heads(text):
     frontmatter, body = split_frontmatter(text)
     for key in ("title", "description"):
         if isinstance(frontmatter.get(key), str):
-            yield frontmatter[key], 1
+            yield _OWN_WORDS.sub("", frontmatter[key]), 1
     for line in body.splitlines():
         heading = _HEADING.match(line)
         if heading:
-            yield heading[2], len(heading[1])
+            yield _OWN_WORDS.sub("", heading[2]), len(heading[1])
 
 
 def _length(sentence):
@@ -719,6 +739,8 @@ def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
     for line in body.split("\n## Links", 1)[0].splitlines():
         if not line.strip() or line.lstrip().startswith("#") or _OWN_LINE.match(line) or line.strip() in common:
             continue
+        if _LINK.search(line) and not re.search(r"\w", _LINK.sub("", line)):
+            continue  # an entry of an index: the name of another note, and nothing about this one
         for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
             long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
             (telling if long else short).update(_sentence_prints(sentence))
@@ -739,6 +761,9 @@ def _print_kind(fingerprint):
     if type(fingerprint[kind]) is not int or not fewest <= fingerprint[kind] <= window:
         raise ValueError("policy fingerprint")
     return kind, fingerprint[kind]
+
+
+_SEARCHED: dict = {}  # (digest of the list, digest of the text): whether it holds a forgotten text
 
 
 def _nothing():
@@ -787,6 +812,8 @@ class RememberingPolicy:
         for record in state["forgotten"].values():
             for fp in record["fingerprints"]:
                 self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+        self._prints_digest = hashlib.sha256(repr(sorted(
+            (kind, sorted(digests)) for kind, digests in self._forgotten_prints.items())).encode()).digest()
 
     def _checked(self):
         try:
@@ -1019,14 +1046,26 @@ class RememberingPolicy:
         text = str(text or "")
         if holds_credential(text):
             return "credential_pattern"
-        if self._forgotten_prints:
+        return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
+
+    def _holds_forgotten(self, text) -> bool:
+        """Whether the text holds words of a forgotten one.
+
+        It follows from the text and the list alone, and it is the slow question. So the
+        answer is kept for this process under the digests of both, and any change of either
+        asks again. Each request still reads each file.
+        """
+        key = self._prints_digest, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest()
+        if key not in _SEARCHED:
+            if len(_SEARCHED) >= 50_000:
+                _SEARCHED.clear()
             # Version 0.4 recorded the words with the emphasis on them, so both are looked for.
             words, plain = _words(text), _plain_words(text)
-            for units in map(_units, [plain] if plain == words else [plain, words]):
-                for (kind, width), digests in self._forgotten_prints.items():
-                    if not digests.isdisjoint(_window_digests(units, kind, width)):
-                        return "forgotten_literal"
-        return None
+            _SEARCHED[key] = any(
+                not digests.isdisjoint(_window_digests(units, kind, width))
+                for units in map(_units, [plain] if plain == words else [plain, words])
+                for (kind, width), digests in self._forgotten_prints.items())
+        return _SEARCHED[key]
 
     def require_text(self, text, metadata=None):
         reason = self.text_reason(text, metadata)

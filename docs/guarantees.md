@@ -95,6 +95,11 @@ product does not defend against is in [the threat model](threat-model.md).
 | Notes are saved and looked for in the language the person used | `test_a_fact_is_saved_in_the_language_it_was_told_in` |
 | An index that was updated equals an index that was built new | `tests/test_index_update.py` |
 | A credential is recognised, and no ordinary text is taken for one | `tests/test_credentials.py` |
+| One note that cannot be read, or one line that is excluded, takes nothing else out of an answer | `tests/test_left_out.py` |
+| A profile that was changed outside an approval is reported wherever it is given, and the person is asked | `test_every_place_that_gives_the_profile_says_so`, `test_the_question_is_asked_once` |
+| A stop at any moment of an approval loses no yes | `test_the_yes_can_be_given_again_after_every_stop` |
+| A text in an unusual argument is saved or refused by name, never dropped | `tests/test_odd_arguments.py` |
+| Setup can run again on any day, and on a disk without links | `tests/test_setup_again.py` |
 | One line undoes the setup and leaves every other setting as it was | `test_one_line_undoes_the_setup_and_keeps_everything_else` |
 
 Run everything with `python -B -m unittest discover -s tests`.
@@ -129,6 +134,17 @@ one at a time, and requires the named scenario to fail. A scenario that stays gr
 its own fault is made stronger or deleted. A fault that no longer finds its place, a syntax
 error or a crash counts as a failure of the check, not as a fault that was caught.
 `--only <part of a name>` runs some of them.
+
+## The simulator and the seeded faults
+
+`python tests/life/life.py` lives random days of a person: saving, forgetting, imports, edits by
+hand, drafts, crashes, backups, a move to another computer. It keeps its own record of what the
+person said, hid and approved, and checks nine promises against it after each step.
+
+`python tests/seeded_faults.py` puts the repaired faults of December 2026 back, one at a time, and
+requires a check to fail. With `--life` the simulator must find them. That is how we know what it
+can see. It cannot see a kind of fault for which it has no step, so each fault that is found in
+another way first becomes a step.
 
 ## The package
 
