@@ -205,7 +205,12 @@ ORDINARY_TEXTS = [
     "---\n**Note:** the desk is upstairs\n---\nMore words.\n",
     "---\n> a quoted line\n---\nMore words.\n",
     "---\nA line of words.\n---\nMore words.\n",
-    "---\n---\nprivacy: private\n---\nThe second block is the body.\n",
+]
+# A full parser calls these ordinary, and the reader is stricter.
+HELD_BACK_TEXTS = [
+    # The first block is empty. A person who wrote the second one meant it as the mark of the note.
+    "---\n---\nprivacy: private\n---\nThe body.\n",
+    "---\n\n---\nprivacy: private\n---\nThe body.\n",
 ]
 OPENINGS = ["---\n"] * 6 + ["--- \n", "--- # note\n", "---\r\n", "---\r", "---\x85", "--- ", "--- ",
                            "﻿---\n", "\n\n---\n", "--- # c\x85", "--- # c ", "---\t\n", "--- >\n",
@@ -281,7 +286,7 @@ class KnownForms(unittest.TestCase):
                 self.assertTrue(must_be_private(first_document(text)))
 
     def test_each_marked_text_keeps_the_note_private(self):
-        for text in MARKED_TEXTS:
+        for text in MARKED_TEXTS + HELD_BACK_TEXTS:
             with self.subTest(text=text):
                 self.assertTrue(marked_excluded(text))
 

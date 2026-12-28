@@ -448,7 +448,7 @@ earlier run is trusted. What changed:
 - One observation of the vault serves the whole request. The notes were read twice.
 - A changed vault writes only the notes that changed. One edit had cost a new index.
 - The privacy rule searches lower-case text by the start of a word, not each letter in two
-  cases. `tests/test_privacy_patterns.py` compares it with the plain patterns.
+  cases. (Replaced later by `knowledgeos/credentials.py`, checked by `tests/test_credentials.py`.)
 - When a note comes, goes or gets another name, the links of all notes are resolved again. A
   new note did not become the target of an older `[[link]]` until the next full build.
   `tests/test_index_update.py` compares an updated index with a new one after random changes.

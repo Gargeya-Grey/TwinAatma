@@ -94,7 +94,7 @@ product does not defend against is in [the threat model](threat-model.md).
 | A fact is found again in the script it was written in: by search, before a prompt and at the start of a chat | `tests/test_every_script.py` (13 languages) |
 | Notes are saved and looked for in the language the person used | `test_a_fact_is_saved_in_the_language_it_was_told_in` |
 | An index that was updated equals an index that was built new | `tests/test_index_update.py` |
-| The fast privacy search finds what the plain patterns find | `tests/test_privacy_patterns.py` |
+| A credential is recognised, and no ordinary text is taken for one | `tests/test_credentials.py` |
 | One line undoes the setup and leaves every other setting as it was | `test_one_line_undoes_the_setup_and_keeps_everything_else` |
 
 Run everything with `python -B -m unittest discover -s tests`.

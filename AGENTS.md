@@ -102,7 +102,7 @@ the check first, so that it fails on the fault, then the code.
 | An updated index equals an index that was built new, and nothing that was put into the file stays | `tests/test_index_update.py`: random changes to a vault, then both are compared; six kinds of planted objects |
 | A sentence of a forgotten text is withheld in every script | `tests/test_privacy_policy.py`: a sentence in eleven scripts, and every sign of Unicode behind one. The end of a sentence is defined once, in `knowledgeos/words.py` |
 | A vault that was named is never replaced by another | `tests/test_any_folder.py`: commands, server and hooks, by option and by environment, and the lines that `init` writes for Cursor |
-| The fast privacy search finds what the plain patterns find | `tests/test_privacy_patterns.py` |
+| A credential is recognised, and no ordinary text is taken for one, as a sentence or as the name of a file | `tests/test_credentials.py`: lists written by somebody who had not seen the code |
 | A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
 | A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |
 | A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |

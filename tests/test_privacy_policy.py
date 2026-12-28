@@ -258,13 +258,8 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue({path.name for path in target.iterdir()} == {"unchanged"}, "linked state target was written")
         self.assertTrue(sentinel.read_bytes() == b"protected state sentinel", "linked state target changed")
 
-    def test_explicit_and_finite_third_party_exclusions_preserve_benign_collaboration(self):
+    def test_a_text_named_as_private_to_another_person_is_refused_and_collaboration_is_saved(self):
         self.assertTrue(self.api.capture("Rill collaboration", "Mira reviews Rill release plans with me.").get("ok"))
-        for body in ("Mira was diagnosed with diabetes.", "Mira's bank account is reserved for her medical care.",
-                     "Mira's private phone is available only to her family."):
-            result = self.api.capture("Third-party detail", body)
-            self.assertFalse(result.get("ok"), "documented third-party pattern was captured")
-            self.assertTrue(body not in json.dumps(result), "refusal repeated a third-party detail")
         self.assertFalse(self.api.capture("Private note", "An opaque private detail.", privacy="sensitive-third-party").get("ok"))
 
     def test_guarded_correction_retains_reviewed_historical_attribution(self):

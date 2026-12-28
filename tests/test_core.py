@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -818,11 +819,18 @@ class IndexIntegrityTests(TempVaultCase):
         from knowledgeos import gate as _gate
 
         api = self.api()
-        lock = _gate._lock_path(self.vault)
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        lock.write_text("held", encoding="utf-8")
         original = _gate.LOCK_WAIT_SECONDS
         _gate.LOCK_WAIT_SECONDS = 0.2
+        held, done = threading.Event(), threading.Event()
+
+        def other_writer():
+            with _gate._lock(self.vault):
+                held.set()
+                done.wait(30)
+
+        writer = threading.Thread(target=other_writer)
+        writer.start()
+        self.assertTrue(held.wait(30))
         try:
             result = api.propose_self_update("s", "heuristics", "* A rule.", mode="append")
             self.assertIn("error", result)
@@ -831,7 +839,8 @@ class IndexIntegrityTests(TempVaultCase):
             self.assertTrue(result.get("retryable"))
         finally:
             _gate.LOCK_WAIT_SECONDS = original
-            lock.unlink(missing_ok=True)
+            done.set()
+            writer.join(30)
 
     def test_a_second_signing_key_does_not_orphan_pending_proposals(self):
         """`_write_ledger` re-signed every row with whatever key was in effect."""

@@ -1,10 +1,10 @@
 """Local remembering rules shared by storage, readers and derived output.
 
-Metadata is authoritative exclusion input. Conservative content checks combine
-third-person relationships with sensitive detail categories, including indirect
-clinical statements. These finite checks are not a general semantic classifier.
-Forgetting matches reviewed sources and normalized literal passages, including
-copies, but cannot recognize arbitrary paraphrases.
+A note is withheld when its own metadata says so, when it holds a credential, or when the
+person had it forgotten. No rule judges what a text is about: words such as "client" or
+"test results" stand in ordinary work, and what not to save about other people is told to
+the assistant in words. Forgetting matches reviewed sources and literal sentences,
+including copies, but cannot recognize a paraphrase.
 """
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
 
+from knowledgeos import marks
+from knowledgeos.credentials import holds_credential
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
@@ -39,94 +41,10 @@ UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not rea
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
-class _InAnyCase:
-    """A search for phrases in any case, written in small letters.
-
-    The search puts the text in small letters once and looks only behind a character that
-    ends a word. `re.I` with `\\b` gives the same answer and takes three to four times as
-    long, and every request reads every note. `tests/test_privacy_patterns.py` compares the two.
-    """
-
-    def __init__(self, phrases: str):
-        self.pattern = re.compile(rf"\W(?:{phrases})")
-
-    def search(self, text: str):
-        if not text.isascii():
-            # `re.I` takes these for an ASCII letter too, and `lower` does not give that letter.
-            text = text.replace("İ", "i").replace("ı", "i").replace("ſ", "s")
-        return self.pattern.search(" " + text.lower())
-
-
-_CREDENTIALS = _InAnyCase(
-    r"(?<=-)----begin (?:[a-z ]+ )?private key-----"
-    r"|(?:sk-[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{16,}|akia[a-z0-9]{16})\b"
-    r"|bearer\s+[a-z0-9._~+/-]{12,}"
-    r"|eyj[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}"
-    r"|(?:api[ _-]?key|access[ _-]?token|client[ _-]?secret|password|passwd|credential)"
-    r"\s*[:=]\s*[\"']?[^\s\"',;]{4,}"
-)
-_THIRD_PARTY = re.compile(
-    r"\b(?:third[ -]party|someone else's|their private)\b[^\n]{0,100}"
-    r"\b(?:medical|diagnos\w*|bank account|financial|phone|email|address)\b"
-    r"|\b[A-Z][a-z]+(?: [A-Z][a-z]+)?(?:'s|’s)\s+"
-    r"(?:medical|diagnos\w*|bank account|private (?:phone|email|address|contact)|salary|debt)\b"
-    r"|\b[A-Z][a-z]+(?: [A-Z][a-z]+)?\s+(?:has|was diagnosed with|is being treated for)\s+"
-    r"(?:diabetes|cancer|HIV|depression|bipolar disorder|a medical condition)\b",
-)
-_RELATED_PERSON = re.compile(
-    r"\b(?:he|she|they|him|her|his|their|theirs|someone|somebody|"
-    r"third[ -]party|colleague|coworker|co-worker|co\s+worker|teammate|"
-    r"neighbou?r|friend|spouse|partner|child|patient|client|customer|employee|"
-    r"relative|cousin|sister|brother|mother|father|parent|family\s+member)s?\b", re.I,
-)
-_NAMED_PERSON = re.compile(
-    r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?(?:['’]s\b|\s+(?:has|is|was|takes|"
-    r"underwent|receives|needs|attends|started|stopped|uses)\b)"
-)
-_SENSITIVE_DETAIL = _InAnyCase(
-    r"(?:biops\w*|malignan\w*|tumou?rs?|patholog\w*|chemotherap\w*|"
-    r"radiotherap\w*|prenatal|psychiatr\w*|insulin|hiv|diabetes|cancer|"
-    r"depression|bipolar(?:\s+disorder)?|mental\s+health|hospitali[sz]ed|"
-    r"(?:clinical|medical)\s+(?:findings?|histor(?:y|ies)|records?|results?|"
-    r"conditions?|diagnos\w*|treatments?|tests?|samples?|reports?|specimens?|care|details?)|"
-    r"(?:test|scan|specimen)\s+(?:results?|findings?|reports?)|care\s+plan|"
-    r"undergoing\s+(?:treatment|surgery)|"
-    r"salary|debt|bank\s+account|net\s+worth|take[ -]home\s+pay|"
-    r"(?:loan|account)\s+balance|routing\s+number|financial\s+(?:records?|details?)|"
-    r"(?:private|personal)\s+(?:phone|email|address|contact|mobile)|"
-    r"home\s+address|mobile\s+number)\b"
-)
-
-
-def _sensitive_third_party(text):
-    normalized = unicodedata.normalize("NFKC", text)
-    if not normalized.isascii():
-        ignored = {ord(char): None for char in set(normalized) if unicodedata.category(char) == "Cf"}
-        normalized = normalized.translate(ignored)
-    # A paragraph that holds a detail is part of a text that holds it, so most texts end here.
-    if not _SENSITIVE_DETAIL.search(normalized):
-        return False
-    # Keep sentence/paragraph boundaries. A sensitive topic in another unrelated
-    # paragraph must not make a normal collaboration statement private.
-    for paragraph in re.split(r"(?<=[.!?])\s+|\n\s*\n", normalized):
-        if _SENSITIVE_DETAIL.search(paragraph) and (
-                _RELATED_PERSON.search(paragraph) or _NAMED_PERSON.search(paragraph)):
-            return True
-    return False
-
-
-def _pattern_reason(text):
-    if _CREDENTIALS.search(text):
-        return "credential_pattern"
-    if _THIRD_PARTY.search(text) or _sensitive_third_party(text):
-        return "third_party_pattern"
-    return None
-
-
 # The privacy rule fails closed, twice.
 #
-# 1. A note that carries a privacy key is private unless every value is a word from the
-#    short list that means "not private".
+# 1. A note that carries a privacy key is private unless every value says that it is not
+#    (`marks.py` holds the words).
 # 2. A note is shared only when its whole metadata block is understood. The reader below
 #    takes a small grammar apart: plain `key: value` lines, lists, nested blocks and text
 #    values. In a block of that grammar every key is known exactly, at every depth. A
@@ -139,15 +57,10 @@ def _pattern_reason(text):
 # compares the answer with a full YAML parser. A sixth review found the same fault one
 # level up, in the opening line of the block. That line is now read by the same rule, and
 # the test changes it too.
-_PRIVACY_KEYS = {"privacy", "memory_privacy", "sensitivity", "memory_policy"}
-_FLAG_KEYS = {"sensitive", "third_party_sensitive", "do_not_remember"}
-_OPEN_LABELS = {"", "ordinary", "public", "shared", "open", "normal", "none", "low",
-                "false", "no", "off", "0", "null", "~"}
-_FLAG_NOT_SET = {"", "false", "no", "off", "0", "null", "none", "~"}
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
 _RULE_LINE = re.compile(r"[ \t]*---[ \t]*(?:#.*)?\Z")
-_BLOCK_CLOSING = re.compile(r"(?:---|\.\.\.)(?:[ \t].*)?\Z")
+_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
 _YAML_COMMENT = re.compile(r"(?:\A|\s)#.*\Z", re.S)
 _DASH = re.compile(r"-(?:\s|\Z)")
@@ -168,11 +81,6 @@ class _NotUnderstood(Exception):
 
 class _Mapping(list):
     """The ``(key, value)`` pairs of one mapping, in the order written."""
-
-
-def _metadata_key(raw) -> str:
-    """A key as it is compared: no quotes, no case; spaces, `-` and `_` are one `_`."""
-    return "_".join(part for part in re.split(r"[\s\-_]+", str(raw).strip().strip("\"'").casefold()) if part)
 
 
 def _indent(line: str) -> int:
@@ -471,33 +379,9 @@ def _flow_value(rest: str):
     raise _NotUnderstood("a `[` or `{` value that is not a plain list")
 
 
-def _label_is_open(label) -> bool:
-    if label is None or label is False:
-        return True
-    return isinstance(label, str) and label.isascii() and label.strip().lower() in _OPEN_LABELS
-
-
-def _flag_is_set(value) -> bool:
-    """True unless a privacy flag clearly says no. Text nobody can read as a no is a yes."""
-    if value is None or value is False:
-        return False
-    if isinstance(value, str):
-        return not (value.isascii() and value.strip().lower() in _FLAG_NOT_SET)
-    return True
-
-
-def _every_label(value, test) -> bool:
-    labels = value if isinstance(value, (list, tuple, set)) and not isinstance(value, _Mapping) else [value]
-    return all((label is None or isinstance(label, (str, bool))) and test(label) for label in labels)
-
-
 def _pair_excludes(raw_key, value) -> bool:
-    key = _metadata_key(raw_key)
-    if key in _PRIVACY_KEYS:
-        return not _every_label(value, _label_is_open)
-    if key in _FLAG_KEYS:
-        return not _every_label(value, lambda label: not _flag_is_set(label))
-    return False
+    labels = value if isinstance(value, (list, tuple, set)) and not isinstance(value, _Mapping) else [value]
+    return marks.closes(raw_key, list(labels))
 
 
 def _tree_excludes(node) -> bool:
@@ -556,6 +440,11 @@ def metadata_reason(text: str = ""):
     if block is None:
         return None
     lines, plain = block
+    if plain and not any(line.strip() for line in lines):
+        # Two rule lines with nothing between them: the block starts at the second one.
+        rest = str(text)[_BLOCK_START.match(str(text)).end():]
+        again = re.search(r"(?:\A|\n)(---[ \t]*(?:#[^\n]*)?\r?\n(?=[^\n]*\S).*)", rest, re.S)
+        return metadata_reason(again[1]) if again and not rest[:again.start()].strip() else None
     if _flat_reading_excludes(lines):
         return "marked"
     if not plain:
@@ -607,8 +496,10 @@ def holds_marked_block(text: str = "") -> bool:
     does not judge meaning.
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
-    rules = [number for number, line in enumerate(lines) if _RULE_LINE.match(line)]
+    rules = [number for number, line in enumerate(lines) if _RULE_LINE.match(line) or line.strip() == "..."]
     for start, end in zip(rules, rules[1:]):
+        if lines[start].strip() == "...":
+            continue
         margin = lines[start][:len(lines[start]) - len(lines[start].lstrip(" \t"))]
         block = [line[len(margin):] if line.startswith(margin) else line for line in lines[start:end + 1]]
         if metadata_reason("\n".join(block)) == "marked":
@@ -659,12 +550,27 @@ class _AdmittedSource:
 
 @dataclass(frozen=True)
 class _ExcludedSource:
-    pass
+    reason: str = ""
 
 
 @dataclass(frozen=True)
 class _UnavailableSource:
-    pass
+    reason: str = ""
+
+
+# What `doctor` tells the person about a file that is not in memory.
+WHY_WITHHELD = {
+    "marked": "its metadata marks it private",
+    "not_understood": "its metadata block has a form that is not read",
+    "credential_pattern": "it holds what looks like a password or a key",
+    "forgotten": "it was forgotten",
+    "forgotten_literal": "it holds a sentence that was forgotten",
+    "superseded": "a newer note replaces it",
+    "not_utf8": "it is not UTF-8 text. Save it again as UTF-8",
+    "linked": "it is a link, or a file with a second name",
+    "unreadable": "it cannot be opened",
+    "changing": "another program is writing it",
+}
 
 
 _SourceObservation = Union[_AdmittedSource, _ExcludedSource, _UnavailableSource]
@@ -734,17 +640,28 @@ def _sentence_prints(sentence):
                 yield kind, width, digest
 
 
+# A line that the toolkit writes into a note by itself says nothing about the person.
+_OWN_LINE = re.compile(r"\s*(?:<!--|_Captured via|Imported from [^\n]{1,300}\.\s*\Z)")
+
+
 def _fingerprints(text):
+    """What identifies a forgotten text: its sentences, or its title when it has none.
+
+    Two words such as "Next steps" stand in many notes that have nothing to do with this
+    one. They count only when the text holds nothing longer.
+    """
     frontmatter, body = split_frontmatter(text)
-    found = set()
+    telling, short = set(), set()
     for line in body.split("\n## Links", 1)[0].splitlines():
-        if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
+        if not line.strip() or line.lstrip().startswith("#") or _OWN_LINE.match(line):
             continue
         for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
-            found.update(_sentence_prints(sentence))
+            long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
+            (telling if long else short).update(_sentence_prints(sentence))
+    found = telling or short
     if not found:
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
-        found.update(_sentence_prints(str(title)))
+        found = set(_sentence_prints(str(title)))
     return [{kind: width, "sha256": digest} for kind, width, digest in sorted(found)]
 
 
@@ -997,9 +914,8 @@ class RememberingPolicy:
     def content_reason(self, text):
         """Why the words themselves are withheld: a credential, or forgotten text."""
         text = str(text or "")
-        pattern_reason = _pattern_reason(text)
-        if pattern_reason:
-            return pattern_reason
+        if holds_credential(text):
+            return "credential_pattern"
         if self._forgotten_prints:
             # Version 0.4 recorded the words with the emphasis on them, so both are looked for.
             words, plain = _words(text), _plain_words(text)

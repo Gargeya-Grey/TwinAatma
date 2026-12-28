@@ -180,7 +180,7 @@ class OpsProjectFreshnessTests(unittest.TestCase):
     def test_sensitive_project_is_excluded_after_external_edit_under_busy_index(self):
         path = self.project("orchard")
         self.assertTrue(self.stale_message(self.ops()))
-        detail = "My colleague has a malignant biopsy result."
+        detail = "The server password is hunter2!Rain"
         path.write_text(path.read_text(encoding="utf-8") + "\n" + detail + "\n", encoding="utf-8")
         with mock.patch.object(indexer, "index_state", return_value="locked"):
             ops = self.ops()
