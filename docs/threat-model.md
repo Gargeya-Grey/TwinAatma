@@ -65,7 +65,9 @@ terminal, and the profile of that moment counts as the approved one.
   (PyYAML) on blocks changed at random. A block that this parser refuses cannot be
   judged by the check. The reader's own rule still applies to it: a block that it does
   not fully read keeps the note private. Metadata is the block that opens with `---` on
-  the first line that holds anything, which is where note tools look for it. A text
+  the first line that holds anything, which is where note tools look for it. When that block
+  is empty, the lines below it are read too. An ordinary text can begin there, so only a mark
+  with a known word (`privacy: private`) is sure to keep the note private. A text
   that opens another way has no metadata, also where a YAML parser would read its first
   lines as a document.
 
