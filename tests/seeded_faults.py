@@ -254,6 +254,10 @@ FAULTS = [
     for name in ("Inbox"'''),)),
     Fault("a limit of minus one hides the last note", "test_odd_arguments", "save ask_with_an_odd_count", (
         (K + "arguments.py", "not math.isfinite(number) or number < 1:", "not math.isfinite(number):"),)),
+    Fault("a chat starts without memory when the notes are long", "test_everyday_faults", "start_among_long_notes", (
+        (K + "memory.py", "while len(ranked) > 1 and _context_bytes", "while False and _context_bytes"),)),
+    Fault("the report of the week takes the room of the memory", "test_everyday_faults", "- since the notes are cut to the room that is left, it costs notes and breaks no promise", (
+        (K + "autopilot.py", 'if k not in {"result", "activity"}}', 'if k != "result"}'),)),
     Fault("on a USB stick the files of macOS are told as notes", "test_everyday_faults", "carry_it_on_a_stick", (
         (K + "data_ops.py", '    if not path.name.startswith("._"):', "    if True:"),)),
 ]

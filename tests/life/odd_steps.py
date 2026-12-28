@@ -454,4 +454,4 @@ def import_what_looks_like_metadata(w, rnd, data):
     one, two = (fresh(w, rnd, data, "facts")["text"] for _ in range(2))
     word = rnd.choice(("NB", "Note", "Remember", "Reminder", "PS"))
     text = rnd.choice([f"---\n{one}\n\n{two}\n---\nThe rest is below.\n", f"---\n{word}: {one}\n---\n{two}\n", f"{word}: {one}\n---\n{two}\n---\n"])
-    import_text(w, f"rules {rnd.randrange(10**6)}.md", text, "Old notes", [one, two], like_metadata=f"{word}: " in text)
+    import_text(w, f"rules {rnd.randrange(10**6)}.md", text, "Old notes", [one, two], like_metadata=bool(re.search(r"(?m)^\w+: ", text)))

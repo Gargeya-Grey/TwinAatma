@@ -432,7 +432,8 @@ def _breathe(
         "mode": source,
         "actions_taken": actions,
         "freshness": fresh,
-        "drift_tick": {k: drift[k] for k in drift if k != "result"},
+        # The list of the notes of the month stays with `memory_drift`. It grows with the vault.
+        "drift_tick": {k: drift[k] for k in drift if k not in {"result", "activity"}},
         "soft_prompt": soft,
         "agent_must": [
             "Use Self heuristics/values/anti-goals/active bets from context before advising.",

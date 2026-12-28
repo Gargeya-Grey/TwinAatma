@@ -1178,6 +1178,11 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         if _context_bytes(ctx) > max_bytes and len(hint.encode("utf-8")) > 512:
             ctx["task_hint"] = hint.encode("utf-8")[:512].decode("utf-8", errors="ignore")
             _partial_context(ctx, "task_hint")
+        # The best match stands first. A few notes are worth more than the word that all did not fit.
+        ranked = ctx.get("relevant", {}).get("ranked", [])
+        while len(ranked) > 1 and _context_bytes(ctx) > max_bytes:
+            ranked.pop()
+            _partial_context(ctx, "relevant.ranked")
         if _context_bytes(ctx) > max_bytes:
             return {
                 "error": "The startup evidence cannot fit the context budget. Retrieve the full identity and relevant notes before advising.",

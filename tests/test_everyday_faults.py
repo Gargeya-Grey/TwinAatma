@@ -235,6 +235,24 @@ class EverydayFaults(TempVaultCase):
             search = self.call("memory_search", query="Self")
             self.assertEqual(self.doctor()[0], 1 if search.get("error") else 0)
 
+    def test_a_chat_starts_with_memory_in_a_full_vault(self):
+        from knowledgeos.autopilot import load_state, save_state
+        from knowledgeos.memory import _context_bytes
+
+        for unit in ("The otter swims in Goa on Tuesday. ", "हमारी बैठक हर मंगलवार को पुणे में होती है। ", "我们每周二在浦那开会讨论预算和计划。"):
+            for number in range(40):
+                (self.vault / f"Research/{number} {unit.strip()}.md").write_text(
+                    f"---\ntitle: {number} {unit.strip()}\ntype: research\n---\n\n{unit * 300}{number}\n", encoding="utf-8")
+            for limit in (5, 20):
+                with self.subTest(unit=unit, limit=limit):
+                    state = load_state(self.vault)  # a week of chats, so the report of the week is due
+                    save_state(self.vault, {**state, "real_sessions": 9, "first_session_ts": time.time() - 9 * 86400})
+                    start = self.call("memory_session_start", task_hint=unit * 30, limit=limit)
+                    self.assertNotIn("error", start)
+                    self.assertGreater(len(start["context"]["relevant"]["ranked"]), 2)
+                    self.assertLessEqual(_context_bytes(start), 16 * 1024)
+                    self.assertLess(len(json.dumps(start["drift_tick"])), 1000)
+
     def test_the_side_files_of_a_mac_are_no_notes(self):
         # On a USB stick macOS keeps the attributes of `x.md` in `._x.md`. That is no text of the person.
         from knowledgeos.importer import import_path

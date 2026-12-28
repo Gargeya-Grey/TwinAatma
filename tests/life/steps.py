@@ -178,6 +178,7 @@ def holds_a_gone_text(w: World, text: str) -> bool:
     """
     said = _plain(text)
     for gone in w.gone + w.gone_files:
+        gone = re.sub(r"(?m)^(title|description): ", "", gone)
         for sentence in re.split(r"[.!?]\s|[。！？।\n]", gone):
             parts, letters = _plain(sentence).split(), _plain(sentence).replace(" ", "")
             if len(parts) > 1 and any(f" {' '.join(parts[i:i + 8])} " in said for i in range(max(1, len(parts) - 7))):
@@ -284,6 +285,18 @@ def _is_text(raw: bytes) -> bool:
         return True
     except UnicodeDecodeError:
         return False
+
+
+@step(1)
+def start_among_long_notes(w, rnd, data):
+    line = rnd.choice(data["facts"])["text"]
+    if holds_a_gone_text(w, line):
+        raise Skip
+    for number in range(12):
+        w.write(f"Research/long note {number}.md", f"# Long note {number}\n\n{(line + ' ') * (4000 // len(line))}{number}\n")
+    chat = w.tool("memory_session_start", task_hint=f"{line} " * rnd.choice((1, 20)), limit=rnd.choice((5, 20, 50)))
+    if chat.get("error") or not (chat.get("context") or {}).get("relevant", {}).get("ranked"):
+        raise Broken(8, f"a chat among long notes starts without memory: {short(chat.get('error') or chat, 90)}")
 
 
 @step(1)
