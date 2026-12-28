@@ -87,7 +87,7 @@ def main():
 
 def export(args, policy):
     try:
-        policy.release({"project": args.project, "paths": args.paths, "out": args.out})
+        policy.require({"project": args.project, "paths": args.paths, "out": args.out})
         out = plain_vault_path(VAULT_DIR, VAULT_DIR / args.out)
         if out == VAULT_DIR or out.exists():
             raise ValueError("Export output must be a fresh directory beneath the vault")

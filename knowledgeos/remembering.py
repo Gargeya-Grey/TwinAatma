@@ -18,7 +18,7 @@ import json
 import os
 import re
 import secrets
-import stat
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -35,6 +35,7 @@ from knowledgeos.words import BY_LETTER, SENTENCE_END
 POLICY = "twinaatma-remembering-policy-v1"
 UNAVAILABLE = "Remembering policy state is unavailable; no memory was released or saved."
 EXCLUDED = "This content is excluded by the approved remembering policy."
+LEFT_OUT = "[Excluded by remembering policy]"
 UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not read, so nothing was "
                 "saved or looked up. If the block marks the text private, leave it out of memory. "
                 "Otherwise send the words without the block.")
@@ -443,8 +444,9 @@ def metadata_reason(text: str = ""):
     if plain and not any(line.strip() for line in lines):
         # Two rule lines with nothing between them: the block starts at the second one.
         rest = str(text)[_BLOCK_START.match(str(text)).end():]
-        again = re.search(r"(?:\A|\n)(---[ \t]*(?:#[^\n]*)?\r?\n(?=[^\n]*\S).*)", rest, re.S)
-        return metadata_reason(again[1]) if again and not rest[:again.start()].strip() else None
+        rules = re.match(r"(?:(?:---[ \t]*(?:#[^\n]*)?|[ \t]*)\r?\n)*", rest)[0]
+        last = rules[rules.rfind("\n", 0, -1) + 1:]
+        return metadata_reason(last + rest[len(rules):]) if last.startswith("---") else None
     if _flat_reading_excludes(lines):
         return "marked"
     if not plain:
@@ -561,15 +563,16 @@ class _UnavailableSource:
 # What `doctor` tells the person about a file that is not in memory.
 WHY_WITHHELD = {
     "marked": "its metadata marks it private",
-    "not_understood": "its metadata block has a form that is not read",
-    "credential_pattern": "it holds what looks like a password or a key",
+    "not_understood": "its metadata block has a form that is not read. Write plain `key: value` lines",
+    "credential_pattern": "it holds what looks like a password or a key. Take it out of the note",
     "forgotten": "it was forgotten",
     "forgotten_literal": "it holds a sentence that was forgotten",
     "superseded": "a newer note replaces it",
     "not_utf8": "it is not UTF-8 text. Save it again as UTF-8",
-    "linked": "it is a link, or a file with a second name",
-    "unreadable": "it cannot be opened",
-    "changing": "another program is writing it",
+    "link": "it is a link. Put the file or the folder itself into the vault",
+    "second_name": "the file has a second name (a hard link). Copy it, and delete one of the two",
+    "unreadable": "it cannot be opened. Look at its permissions",
+    "changing": "another program is writing it. It is read again with the next question",
 }
 
 
@@ -677,11 +680,40 @@ def _print_kind(fingerprint):
     return kind, fingerprint[kind]
 
 
+def _nothing():
+    return {"version": 1, "forgotten": {}, "superseded": {}}
+
+
+def _with_additions(own, copy):
+    """What this computer recorded, and what the copy in the vault withholds beside it.
+
+    The copy can hold what another computer recorded, so it may add. It never takes away
+    or changes an entry: anything that writes notes can write it.
+    """
+    both = {**own, "forgotten": dict(own["forgotten"]), "superseded": dict(own["superseded"])}
+    for path, record in copy["forgotten"].items():
+        mine = both["forgotten"].setdefault(path, record)
+        added = [fp for fp in record["fingerprints"] if fp not in mine["fingerprints"]]
+        if added:  # each computer forgot another version of the note
+            both["forgotten"][path] = {**mine, "fingerprints": mine["fingerprints"] + added}
+    for path, record in copy["superseded"].items():
+        if record["replacement"] not in both["superseded"]:
+            both["superseded"].setdefault(path, record)
+    return both
+
+
 class RememberingPolicy:
+    """What is withheld from assistants, and the one judge of every text that goes in or out.
+
+    The record is signed and lies outside the vault. A copy lies in the vault, where a
+    synced folder brings it to the person's other computer. The record decides. The copy
+    may only add to it, and what it adds is never signed here.
+    """
+
     def __init__(self, vault):
         self.vault = Path(vault).absolute()
         self.path = self.vault / ".knowledgeos/remembering-policy.json"
-        self.state = self._load()
+        self._load()
 
     @property
     def state(self):
@@ -692,11 +724,8 @@ class RememberingPolicy:
         """The state, with the fingerprints of everything forgotten by the way they are cut."""
         self._current, self._forgotten_prints = state, {}
         for record in state["forgotten"].values():
-            self._remember_prints(record)
-
-    def _remember_prints(self, record):
-        for fp in record["fingerprints"]:
-            self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+            for fp in record["fingerprints"]:
+                self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
 
     def _checked(self):
         try:
@@ -741,34 +770,30 @@ class RememberingPolicy:
             raise PolicyError(UNAVAILABLE) from None
 
     def _authority(self):
+        return self.record_path(self.vault)
+
+    @staticmethod
+    def record_path(vault):
+        """Where the signed record of a vault lies, whether it exists or not."""
         from knowledgeos import gate
 
-        home = gate._state_home().absolute()
+        vault, home = Path(vault).absolute(), gate._state_home().absolute()
         try:
-            home.resolve().relative_to(self.vault.resolve())
+            home.resolve().relative_to(vault.resolve())
         except ValueError:
             pass
         else:
             raise PolicyError(UNAVAILABLE)
-        path = home / "vaults" / gate.vault_key(self.vault) / "remembering-policy.json"
-        gate._binding_file(path)
-        return path
+        try:
+            return home / "vaults" / gate.vault_key(vault) / "remembering-policy.json"
+        except OSError:
+            raise PolicyError(UNAVAILABLE) from None
 
     @staticmethod
     def _read_plain(path):
         from knowledgeos import gate
 
-        expected = gate._binding_file(path)
-        if expected is None:
-            return None
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-        with os.fdopen(descriptor, "rb") as handle:
-            actual = os.fstat(handle.fileno())
-            if (not stat.S_ISREG(actual.st_mode)
-                    or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino)
-                    or actual.st_nlink != 1):
-                raise OSError("policy state changed while opening")
-            return handle.read()
+        return gate.read_plain(path)
 
     def _key(self, *, create=False):
         from knowledgeos import gate
@@ -803,60 +828,61 @@ class RememberingPolicy:
         return hmac.new(key, b"twinaatma.remembering/v2\0" + body, hashlib.sha256).hexdigest()
 
     def _open(self, raw, authority):
+        """The state of the signed record. A record that this computer did not sign raises."""
+        envelope = self._envelope(raw)
+        if (envelope["vault_key"] != authority.parent.name
+                or not hmac.compare_digest(envelope["mac"], self._mac(self._key(), envelope))):
+            raise PolicyError(UNAVAILABLE)
+        return envelope["state"]
+
+    def _envelope(self, raw):
         envelope = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
         if (not isinstance(envelope, dict)
                 or set(envelope) != {"version", "policy", "vault_key", "state", "previous_sha256", "mac"}
                 or type(envelope["version"]) is not int or envelope["version"] != 2
-                or envelope["policy"] != POLICY or envelope["vault_key"] != authority.parent.name
-                or not _digest(envelope["mac"])
-                or envelope["previous_sha256"] is not None and not _digest(envelope["previous_sha256"])
-                or not hmac.compare_digest(envelope["mac"], self._mac(self._key(), envelope))):
+                or envelope["policy"] != POLICY or not _digest(envelope["mac"])
+                or envelope["previous_sha256"] is not None and not _digest(envelope["previous_sha256"])):
             raise PolicyError(UNAVAILABLE)
         self._state(envelope["state"])
         return envelope
 
     def _load(self):
-        try:
-            return self._load_once()
-        except PolicyError:
-            # The mirror and authority are separate atomic publications. A reader
-            # may overlap multiple legitimate commits; recheck under their locks.
-            # Persistent tampering or missing signing state still refuses.
-            try:
-                with self._locks():
-                    return self._load_once()
-            except (OSError, ValueError, TypeError, KeyError, UnicodeError, TimeoutError):
-                raise PolicyError(UNAVAILABLE) from None
+        """Read the record and the copy. ``trouble`` names what `doctor` has to tell.
 
-    def _load_once(self):
+        One of the two is enough. Without either, nobody can say what was forgotten, and
+        only a vault that holds neither file has forgotten nothing. A record whose signature
+        does not hold still withholds what it lists, for that can only add.
+        """
+        self.trouble, broken = [], (OSError, ValueError, TypeError, KeyError, UnicodeError)
+        authority = self._authority()
+        self._signed_bytes = own = copy = unverified = None
+        self.record_unusable = False
+        try:
+            self._signed_bytes = self._read_plain(authority)
+            if self._signed_bytes is not None:
+                own = self._open(self._signed_bytes, authority)
+        except broken:
+            self.record_unusable = True
+            self.trouble.append("record")
+            with contextlib.suppress(*broken):
+                unverified = self._envelope(self._signed_bytes or b"")["state"]
         try:
             raw = self._read_plain(self._checked())
-            authority = self._authority()
-            authenticated = self._read_plain(authority)
-            self._authority_bytes = authenticated
-            self._mirror_pending = False
-            if authenticated is not None:
-                envelope = self._open(authenticated, authority)
-                if raw != authenticated:
-                    if raw is not None and hashlib.sha256(raw).hexdigest() != envelope["previous_sha256"]:
-                        raise PolicyError(UNAVAILABLE)
-                    self._mirror_pending = True
-                return envelope["state"]
-            if raw is None:
-                return {"version": 1, "forgotten": {}, "superseded": {}}
-            self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
-            # A legacy unsigned ledger is preserved in full at its first trusted read.
-            # Once signed, a missing authority cannot fall back to that local mirror.
-            with self._locks():
-                if self._read_plain(authority) is not None:
-                    return self._load()
-                if self._read_plain(self._checked()) != raw:
-                    raise PolicyError(UNAVAILABLE)
-                self.state = self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
-                self._publish()
-                return self.state
-        except (OSError, ValueError, TypeError, KeyError, UnicodeError, TimeoutError):
-            raise PolicyError(UNAVAILABLE) from None
+            if raw is not None:
+                copy = (self._envelope(raw)["state"] if b'"mac"' in raw else
+                        self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)))
+        except broken:
+            self.trouble.append("copy")
+        if self.trouble and not (own or copy or unverified):
+            raise PolicyError(UNAVAILABLE)
+        self.signed = own or _nothing()
+        self.state = _with_additions(_with_additions(self.signed, unverified or _nothing()), copy or _nothing())
+        self._copy_behind = own is not None and copy != self.state
+        # What the copy alone withholds. Another computer wrote it, or something in the vault.
+        self.only_in_copy = sum(self.state[part][path] != self.signed[part].get(path)
+                                for part in ("forgotten", "superseded") for path in self.state[part])
+        if self.only_in_copy and not self.record_unusable:
+            self.trouble.append("unsigned")
 
     @contextlib.contextmanager
     def _locks(self):
@@ -878,30 +904,40 @@ class RememberingPolicy:
         with contextlib.ExitStack() as stack:
             try:
                 stack.enter_context(self._locks())
-                self.state = self._load()
-                if self._mirror_pending:
-                    atomic_write_bytes(self._checked(), self._authority_bytes)
-                    self._mirror_pending = False
+                self._load()
+                if self._copy_behind:
+                    self._write_copy()
             except PolicyError:
                 raise
             except (OSError, ValueError, TimeoutError):
                 raise PolicyError(UNAVAILABLE) from None
             yield self
 
-    def _publish(self):
+    def _write_copy(self):
+        """The signed record again, or a plain list when the copy holds more than the record."""
+        same = self.state == self.signed
+        atomic_write_bytes(self._checked(), self._signed_bytes if same else
+                           json.dumps(self.state, sort_keys=True).encode("utf-8"))
+        self._copy_behind = False
+
+    def _publish(self, part, path, record):
+        """Sign one more entry. The entries that only the copy holds stay unsigned."""
+        if self.record_unusable:
+            raise PolicyError(UNAVAILABLE)
         try:
             authority = self._authority()
             raw = self._read_plain(self._checked())
+            signed = {**self.signed, part: {**self.signed[part], path: record}}
             envelope = {"version": 2, "policy": POLICY, "vault_key": authority.parent.name,
-                        "state": self._state(self.state),
+                        "state": self._state(signed),
                         "previous_sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None}
-            envelope["mac"] = self._mac(self._key(create=self._authority_bytes is None), envelope)
+            envelope["mac"] = self._mac(self._key(create=self._signed_bytes is None), envelope)
             authenticated = json.dumps(envelope, sort_keys=True).encode("utf-8")
-            # Commit restrictions outside the vault before publishing their mirror.
+            # Commit restrictions outside the vault before publishing their copy.
             atomic_write_bytes(authority, authenticated)
-            self._authority_bytes = authenticated
-            atomic_write_bytes(self._checked(), authenticated)
-            self._mirror_pending = False
+            self._signed_bytes, self.signed = authenticated, signed
+            self.state = _with_additions(signed, self.state)
+            self._write_copy()
         except (OSError, ValueError, TypeError, UnicodeError):
             raise PolicyError(UNAVAILABLE) from None
 
@@ -930,64 +966,95 @@ class RememberingPolicy:
             raise PolicyError(EXCLUDED)
 
     def _observe_source(self, path, *, historical=True) -> _SourceObservation:
+        found = self._read_source(path, historical=historical)
+        if not isinstance(found, _AdmittedSource):
+            return found
+        relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
+        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.content_reason(relative)
+        return _ExcludedSource(reason) if reason else found
+
+    def _read_source(self, path, *, historical=True) -> _SourceObservation:
+        """The text of one note as it is on disk. Its words are not judged yet."""
+        path = Path(os.path.abspath(Path(path)))
+        try:
+            relative = path.relative_to(self.vault).as_posix()
+        except ValueError:
+            return _UnavailableSource("unreadable")
+        if relative in self.state["forgotten"]:
+            return _ExcludedSource("forgotten")
+        if not historical and relative in self.state["superseded"]:
+            return _ExcludedSource("superseded")
+        for pause in (0.002, 0.02, 0):
+            found = self._look(path)
+            if found != "changing":
+                break
+            time.sleep(pause)
+        if isinstance(found, str):
+            return _UnavailableSource(found)
+        raw, info = found
+        signature = _SourceSignature(info.st_size, info.st_mtime_ns, hashlib.sha256(raw).hexdigest())
+        if any(signature.sha256 == record["sha256"] for record in self.state["forgotten"].values()):
+            return _ExcludedSource("forgotten")
+        try:
+            return _AdmittedSource(raw.decode("utf-8", errors="strict"), signature)
+        except UnicodeError:
+            return _UnavailableSource("not_utf8")
+
+    @staticmethod
+    def _look(path):
+        """``(bytes, status)`` of one whole look at a file, or the word that says why there is none."""
         from knowledgeos import gate
 
         def revision(info):
-            return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
-                    info.st_nlink)
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink
 
         try:
-            path = Path(os.path.abspath(Path(path)))
-            relative = path.relative_to(self.vault).as_posix()
-            if relative in self.state["forgotten"]:
-                plain_vault_path(self.vault, path)
-                return _ExcludedSource()
-            if not historical and relative in self.state["superseded"]:
-                plain_vault_path(self.vault, path)
-                return _ExcludedSource()
-            expected = gate._plain_file(path)
-            if expected is None:
-                return _UnavailableSource()
-            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-                                 | getattr(os, "O_NONBLOCK", 0))
+            expected = path.lstat()
+            if not gate.is_plain(expected):
+                return "second_name" if expected.st_nlink > 1 else "link"
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
             with os.fdopen(descriptor, "rb") as handle:
                 before = os.fstat(handle.fileno())
-                if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                        or revision(before) != revision(expected)):
-                    return _UnavailableSource()
+                if not gate.is_plain(before) or revision(before) != revision(expected):
+                    return "changing"
                 raw = handle.read()
                 after = os.fstat(handle.fileno())
-                if (revision(before) != revision(after)
-                        or before.st_ctime_ns != after.st_ctime_ns or len(raw) != after.st_size):
-                    return _UnavailableSource()
-                # The folders are checked after the read, when they can have been swapped for a
-                # link. That is enough: the file that was read is the one at this plain path.
-                current = gate._binding_file(path)
-                if (current is None or revision(current) != revision(after)
-                        or current.st_ctime_ns != expected.st_ctime_ns):
-                    return _UnavailableSource()
-            signature = _SourceSignature(after.st_size, after.st_mtime_ns,
-                                         hashlib.sha256(raw).hexdigest())
-            if any(signature.sha256 == record["sha256"]
-                   for record in self.state["forgotten"].values()):
-                return _ExcludedSource()
-            text = raw.decode("utf-8", errors="strict")
-        except (OSError, ValueError, UnicodeError):
-            return _UnavailableSource()
-        if self.text_reason(text) or self.text_reason(relative):
-            return _ExcludedSource()
-        return _AdmittedSource(text, signature)
+            # The folders are checked after the read, when they can have been swapped for a
+            # link. That is enough: the file that was read is the one at this plain path.
+            current = gate._binding_file(path)
+        except FileNotFoundError:
+            return "gone"
+        except OSError:
+            return "unreadable"
+        if (revision(before) != revision(after) or before.st_ctime_ns != after.st_ctime_ns
+                or len(raw) != after.st_size or current is None or revision(current) != revision(after)
+                or current.st_ctime_ns != expected.st_ctime_ns):
+            return "changing"
+        return raw, after
 
     def read(self, path, *, historical=True):
         observed = self._observe_source(path, historical=historical)
         return observed.text if isinstance(observed, _AdmittedSource) else None
 
+    def read_by_line(self, path):
+        """``(text, lines left out)`` of the profile, or ``(None, 0)`` when nothing of it may be given.
+
+        One line that was forgotten, or that looks like a key, does not take the other
+        rules of the person away.
+        """
+        found = self._read_source(path)
+        if not isinstance(found, _AdmittedSource) or metadata_reason(found.text):
+            return None, 0
+        text = self._without_lines(found.text)
+        return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
+
     def attribution(self, path):
         relative = Path(path).relative_to(self.vault).as_posix()
         record = self.state["superseded"].get(relative)
         if record:
-            return {"memory_status": "historical", "superseded_by": record["replacement"],
-                    "reviewed_sha256": record["sha256"]}
+            replaced = {} if record["replacement"] in self.state["forgotten"] else {
+                "superseded_by": record["replacement"]}
+            return {"memory_status": "historical", **replaced, "reviewed_sha256": record["sha256"]}
         return {"memory_status": "current"}
 
     def admit(self, value):
@@ -1025,23 +1092,64 @@ class RememberingPolicy:
             # metadata block, so only the content checks apply here. A value on its way
             # in goes through `admit`.
             if value in self.state["forgotten"] or self.content_reason(value):
-                return "[Excluded by remembering policy]"
+                return LEFT_OUT
             return value
         if isinstance(value, list):
             return [self.scrub(item) for item in value]
         if isinstance(value, dict):
             if metadata_excludes(value):
-                return "[Excluded by remembering policy]"
+                return LEFT_OUT
             return {str(self.scrub(key)): self.scrub(item) for key, item in value.items()}
         return value
 
-    def release(self, value):
+    def require(self, value):
+        """Refuse a value that holds anything excluded, whole."""
         if self.scrub(value) != value:
             raise PolicyError(EXCLUDED)
         return value
 
+    def release(self, value):
+        """An answer on its way out, without the rows and lines that hold excluded text.
+
+        One such line refuses nothing else: the answer to a question, a profile and the
+        start of a chat hold many things that have nothing to do with it. A single note is
+        refused whole, with `require`.
+        """
+        if isinstance(value, str):
+            if value in self.state["forgotten"]:
+                return LEFT_OUT
+            left = self._without_lines(value)
+            return LEFT_OUT if left is None else left
+        if isinstance(value, (list, tuple)):
+            return [self.release(item) for item in value if not self._row_is_excluded(item)]
+        if isinstance(value, dict):
+            if metadata_excludes(value):
+                return LEFT_OUT
+            return {str(key): self.release(item) for key, item in value.items() if self.scrub(str(key)) == str(key)}
+        return value
+
+    def _row_is_excluded(self, row):
+        """A row stands for one thing. It goes when a text of its own is excluded."""
+        if isinstance(row, dict):
+            return metadata_excludes(row) or any(
+                not isinstance(item, (list, tuple)) and self._row_is_excluded(item) for item in row.values())
+        return isinstance(row, str) and self.scrub(row) != row
+
+    def _without_lines(self, text):
+        """The text without its excluded lines, or ``None`` when that does not make it clean."""
+        if not self.content_reason(text):
+            return text
+        lines = text.splitlines(keepends=True)
+        if len(lines) < 2 or "-----BEGIN" in text:  # the lines of a key say nothing by themselves
+            return None
+        left = "".join(line for line in lines if not self.content_reason(line))
+        return None if self.content_reason(left) else left
+
     def current_connection(self):
-        """A disposable relational view of permitted current sources, never cache claims."""
+        """A disposable relational view of permitted current sources, never cache claims.
+
+        A note that cannot be read, or whose title or tags are excluded, is left out alone.
+        """
         import sqlite3
         from knowledgeos.indexer import iter_notes, _process_file, _SCHEMA, _INSERT_NOTE_SQL
         from knowledgeos.links import build_note_lookup
@@ -1056,15 +1164,14 @@ class RememberingPolicy:
                 conn.execute(statement)
             for path in files:
                 relative, parsed = _process_file((path, self.vault, lookup, self))
-                if isinstance(parsed, Exception):
-                    raise PolicyError(UNAVAILABLE)
+                if isinstance(parsed, Exception) or self.scrub(list(parsed[0])) != list(parsed[0]):
+                    continue
                 note, links, _fts, _signature = parsed
                 conn.execute(_INSERT_NOTE_SQL, note)
                 for destination, raw in links:
                     if destination in allowed and not self.text_reason(raw):
                         conn.execute("INSERT INTO links(source,destination,raw_destination) VALUES (?,?,?)",
                                      (relative, destination, raw))
-            self.release([dict(row) for row in conn.execute("SELECT * FROM notes")])
             return conn
         except BaseException:
             conn.close()
@@ -1093,7 +1200,7 @@ class RememberingPolicy:
     def forget(self, path, expected):
         with self.lock():
             relative, text = self._reviewed(path, expected)
-            record = self.state["forgotten"].get(relative)
+            record = self.signed["forgotten"].get(relative)
             if record is not None:
                 if record["sha256"] != expected:
                     raise PolicyError("A different source version was already forgotten; no memory changed.")
@@ -1102,9 +1209,7 @@ class RememberingPolicy:
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "fingerprints": _fingerprints(text),
             }
-            self.state["forgotten"][relative] = record
-            self._remember_prints(record)
-            self._publish()
+            self._publish("forgotten", relative, record)
 
     def supersede(self, path, expected, replacement, replacement_expected):
         with self.lock():
@@ -1115,17 +1220,16 @@ class RememberingPolicy:
                 raise PolicyError("Correction needs two permitted, distinct reviewed sources; no memory changed.")
             self.require_text(text)
             self.require_text(current_text)
-            existing = self.state["superseded"].get(relative)
+            existing = self.signed["superseded"].get(relative)
             if existing:
                 if (existing["sha256"], existing["replacement"], existing["replacement_sha256"]) != (
                         expected, current, replacement_expected):
                     raise PolicyError("This source already has a different correction; no memory changed.")
                 return
-            self.state["superseded"][relative] = {
+            self._publish("superseded", relative, {
                 "sha256": expected, "replacement": current, "replacement_sha256": replacement_expected,
                 "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            }
-            self._publish()
+            })
 
 
 def current_database(db_path, **_options):
@@ -1136,21 +1240,26 @@ def current_database(db_path, **_options):
     return RememberingPolicy(checked.parent).current_connection()
 
 
+# What these store is refused when it holds excluded text. A question of any other tool is
+# only read: it is answered, and its words are not kept.
+SAVES = {"capture", "propose_self_update", "propose_note_update", "reject_self_update", "record_outcome",
+         "session_end"}
+
+
 def policy_boundary(method):
-    """Apply the same refusal to direct APIs, CLI adapters and protocol callers."""
+    """Apply the same rule to direct APIs, CLI adapters and protocol callers."""
     signature = inspect.signature(method)
 
     @functools.wraps(method)
     def guarded(self, *args, **kwargs):
         try:
             policy = RememberingPolicy(self.vault)
-            supplied = signature.bind(self, *args, **kwargs).arguments
-            if method.__name__ not in {"forget", "supersede"}:
-                for key, value in supplied.items():
-                    if key != "self":
-                        policy.release(value)
+            if method.__name__ in SAVES:
+                supplied = signature.bind(self, *args, **kwargs).arguments
+                policy.require([value for key, value in supplied.items() if key != "self"])
             result = method(self, *args, **kwargs)
-            return RememberingPolicy(self.vault).release(result)
+            policy = RememberingPolicy(self.vault)
+            return policy.require(result) if method.__name__ == "get_note" else policy.release(result)
         except PolicyError as error:
             return refusal(error)
     return guarded

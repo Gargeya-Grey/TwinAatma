@@ -41,7 +41,7 @@ _STEMS = ("pass", "pwd", "token", "secret", "key", "credential", "contrase", "cl
           "şifre", "парол", "كلمة", "密", "口令", "パス", "暗証", "キー", "비밀", "암호", "पास", "รหัส", "schlüssel", "clé", "ключ", "code")
 _NAME = re.compile(r"_*[a-z]*(?:[A-Z][a-z]{2,}|[A-Z]{2,4}(?![a-z]))*[A-Z]?")  # userPasswordHash
 _LINK_WORD = r"(?:is|was|are|ist|lautet|war|est|es|era|è|é|jest|это|هي|هو|是|为|為|は|が|는|은|है|คือ)"
-_BESIDE = re.compile(rf"[\"'`*_]*\s*(?::=|[:=→]|(?<=\s)-{{1,2}}>?|->|\s{_LINK_WORD}(?!\w)|{_LINK_WORD}(?=\s))?[:=]?\s*[\"'`*]*([^\s\"'`]{{4,300}})", re.I)
+_BESIDE = re.compile(rf"[\"'`*_]{{0,9}}\s{{0,40}}(?::=|[:=→]|(?<=\s)-{{1,2}}>?|->|\s{_LINK_WORD}(?!\w)|{_LINK_WORD}(?=\s))?[:=]?\s{{0,40}}[\"'`*]{{0,9}}([^\s\"'`]{{4,300}})", re.I)
 _BEARER = re.compile(r"\bbearer\s+([\w.~+/=-]{12,})", re.I)
 _PIN = re.compile(
     r"(?<!\w)(?:(pin)|pin(?:[ -]?code)?|cvv2?|cvc|security code|geheimzahl|code secret|código secreto|暗証番号|पिन"
@@ -80,7 +80,7 @@ def _is_secret(value: str, sure: bool) -> bool:
         return False  # the cheap question first: no rule below takes a word in one case for a secret
     if value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
         return False
-    if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|\d{4}-\d\d-\d\d\Z", value) and not re.search(r"\d.*[!#$%&*@^]", value):
+    if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|\d{4}-\d\d-\d\d\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
         return False  # a call, a field of an object, an address, a date
     digit, upper, lower, sign = _classes(value)
     if digit and (upper or lower) and sign and len(value) >= 8:

@@ -181,9 +181,17 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
 
     from knowledgeos.remembering import RememberingPolicy
     policy = RememberingPolicy(vault)
+
+    def shown(rel: str) -> str:
+        return rel if policy.read(vault / rel) is not None else "[Excluded source]"
+
     for diagnostics in (errors, warnings):
         for index, diagnostic in enumerate(diagnostics):
             path = diagnostic.get("path")
+            if "other" in diagnostic:
+                diagnostic["other"] = shown(diagnostic["other"])
+            if "candidates" in diagnostic:
+                diagnostic["candidates"] = [shown(rel) for rel in diagnostic["candidates"]]
             if path and policy.read(vault / path) is None:
                 diagnostics[index] = {key: value for key, value in diagnostic.items()
                                       if key in {"issue", "field", "fields"}}

@@ -115,7 +115,7 @@ class _VaultMarkers:
         except FileNotFoundError:
             self.missing.add(path)
             return None
-        if not stat.S_ISREG(expected.st_mode) or not _plain(expected) or expected.st_nlink != 1:
+        if not stat.S_ISREG(expected.st_mode) or not _plain(expected) or expected.st_nlink > 1:
             raise HostVaultError(f"Vault discovery requires a plain single-link marker: {path}")
         if expected.st_size > MARKER_LIMIT:
             raise HostVaultError(f"Vault marker exceeds the 64 KiB discovery limit: {path}")

@@ -5,6 +5,7 @@ unless explicitly accepted.
 """
 from __future__ import annotations
 
+from collections import Counter
 import datetime
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -17,11 +18,11 @@ import secrets
 import sqlite3
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
-from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, metadata_reason,
+from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, SAVES, metadata_reason,
                                      metadata_text, policy_boundary)
 from knowledgeos.words import SENTENCE_END, composed, spaced, unspaced
 
@@ -29,6 +30,7 @@ SAFE_NAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")
 FENCE_RE = re.compile(r"(`{3,})")
 STARTUP_CONTEXT_BYTES = 16 * 1024
 SNIPPET_CHARS = 180
+PART_CHARS, PART_OVERLAP = 4000, 700
 _PARAGRAPH_END = re.compile(r"\r?\n[ \t]*\r?\n")
 
 
@@ -120,6 +122,8 @@ class MemoryAPI:
         # Set when the index could not be refreshed and no other process is going to
         # finish the job: a lock path that is a directory, a full or read-only disk.
         self.index_blocked: str | None = None
+        # How many notes the last look at the vault could not read.
+        self.unread_notes = 0
         self._request_local = local()
 
     @contextmanager
@@ -201,6 +205,7 @@ class MemoryAPI:
         fresh = ensure_index_fresh(self.vault)
         self.index_blocked = fresh["error"] if fresh.get("blocked") else None
         self.index_locked = bool(fresh.get("busy") or fresh.get("blocked"))
+        self.unread_notes = int(fresh.get("unread_notes") or 0)
         observation = getattr(self._request_local, "observation", None)
         if observation is not None:
             observation.freshness_checked = True
@@ -219,6 +224,10 @@ class MemoryAPI:
         The flag is what lets an agent say "still indexing" instead. Two sentences, one
         shape, everywhere a list can be short.
         """
+        if self.unread_notes:
+            payload["unread_notes"] = self.unread_notes
+            payload["unread_notes_note"] = ("This many notes could not be read, so they are not in this answer. "
+                                            "`twinaatma doctor` names each one and the cure.")
         if self.index_blocked:
             payload["index_frozen"] = True
             payload["index_blocked"] = self.index_blocked
@@ -377,7 +386,7 @@ class MemoryAPI:
                 "hint": "Replace it with the markdown file, or re-run init",
             }
         try:
-            text = RememberingPolicy(self.vault).read(self.self_path)
+            text, left_out = RememberingPolicy(self.vault).read_by_line(self.self_path)
             if text is None:
                 raise PolicyError(EXCLUDED)
             from knowledgeos.self_model import SelfModel, _split_sections
@@ -387,10 +396,11 @@ class MemoryAPI:
             return {"error": f"People/Self.md could not be read: {exc}"}
         return {
             "path": self._rel(self.self_path),
-            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "sha256": hashlib.sha256(self.self_path.read_bytes() if left_out else text.encode("utf-8")).hexdigest(),
             "frontmatter": model.frontmatter,
             "summary": model.summary(),
             "sections": model.sections,
+            **({"withheld_lines": left_out} if left_out else {}),
         }
 
     @_memory_boundary
@@ -743,7 +753,7 @@ class MemoryAPI:
             if request_id:
                 filename = "capture-" + hashlib.sha256(str(request_id).encode()).hexdigest() + ".md"
             raw_path = inbox / filename
-            if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink != 1):
+            if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink > 1):
                 return {"error": "capture target is linked; refusing to write"}
             path = self._resolve(raw_path)
             policy = RememberingPolicy(self.vault)
@@ -815,9 +825,9 @@ project:
             # to know why one capture took that long rather than guessing.
             if isinstance(counts, dict):
                 rebuilt = str(counts.get("rebuilt") or "")
-                if counts.get("failed"):
+                if self._rel(path) in counts.get("failed", ()):
                     indexed = False
-                    index_error = "Some notes could not be indexed: " + ", ".join(counts["failed"])
+                    index_error = "The saved note could not be read back into the index yet."
         except Exception as exc:
             indexed = False
             index_error = f"{type(exc).__name__}: {exc}"
@@ -1421,6 +1431,22 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         return matches[0] if len(matches) == 1 else None
 
 
+def _parts(body: str) -> Iterator[tuple[int, str]]:
+    """The body in parts, each with its place. They overlap, so a passage stands whole in one."""
+    start = 0
+    while True:
+        end = start + PART_CHARS
+        if end < len(body):
+            end = max(body.rfind(" ", end - 100, end), body.rfind("\n", end - 100, end)) + 1 or end
+        yield start, body[start:end]
+        if end >= len(body):
+            return
+        start = end - PART_OVERLAP
+        spaces = [found for found in (body.find(" ", start, start + 100), body.find("\n", start, start + 100))
+                  if found >= 0]
+        start = min(spaces, default=start - 1) + 1
+
+
 class _FtsMatcher:
     """Decide whether a note still matches a query, and where, the way the index would.
 
@@ -1468,26 +1494,49 @@ class _FtsMatcher:
 
     def _ask(self, what: str, text: str, *values: Any) -> tuple[Any, ...] | None:
         """One row about the text, held the way the index holds it."""
-        self.conn.execute("DELETE FROM t")
-        self.conn.execute("INSERT INTO t(body) VALUES (?)", (spaced(text or ""),))
+        self._hold([(0, text or "")])
         return self.conn.execute(f"SELECT {what} FROM t WHERE t MATCH ?", (*values, self.query)).fetchone()
 
+    def _hold(self, parts: list[tuple[int, str]]) -> None:
+        self.conn.execute("DELETE FROM t")
+        self.conn.executemany("INSERT INTO t(rowid, body) VALUES (?, ?)",
+                              ((start + 1, spaced(part)) for start, part in parts))
+
     def _focus(self, body: str) -> int:
-        """Where in the body the words of the query stand closest together, or -1."""
-        row = None
+        """Where in the body the words of the query stand closest together, or -1.
+
+        ``snippet`` compares every match with every other one, so half a megabyte of log
+        lines took it 16 seconds. It is asked about one part of the body, the first of those
+        that hold the most words of the query, and there about the words that fewest parts
+        hold: in a log, the word that tells this line from all others.
+        """
+        row, part = None, ""
         opening = "\ue000"
         while opening in body:
             opening += "\ue000"
         if self.conn is not None:
+            words = list(dict.fromkeys(re.split(r" (?:AND|OR) ", self.query)))
+            parts = dict(_parts(body))
             with suppress(sqlite3.Error):
-                row = self._ask("snippet(t, 0, ?, '', '', 64)", body, opening)
+                self._hold(list(parts.items()))
+                where = {word: {start for start, in self.conn.execute(
+                    "SELECT rowid - 1 FROM t WHERE t MATCH ?", (word,))} for word in words}
+                held = Counter(start for starts in where.values() for start in starts)
+                if held:
+                    best = min(held, key=lambda start: (-held[start], start))
+                    part = parts[best]
+                    fewest = min(len(starts) for starts in where.values() if best in starts)
+                    words = [word for word in words if best in where[word] and len(where[word]) == fewest]
+                    row = self.conn.execute(
+                        "SELECT snippet(t, 0, ?, '', '', 64) FROM t WHERE t MATCH ? AND rowid = ?",
+                        (opening, " OR ".join(words), best + 1)).fetchone()
         if row is None:
             return body.lower().find(self.raw.lower()) if self.raw else -1
         before, _, match = str(row[0]).partition(opening)
-        anchor = body.find(unspaced(before + match.replace(opening, "")))
+        anchor = part.find(unspaced(before + match.replace(opening, "")))
         # Counted up to the first letter that matched: a space in front of it is part of
         # the note, or was put there for the index.
-        return anchor + len(unspaced(before + match[:1])) - 1 if anchor >= 0 else -1
+        return best + anchor + len(unspaced(before + match[:1])) - 1 if anchor >= 0 else -1
 
     def excerpt(self, body: str, max_chars: int) -> tuple[str, int]:
         """The passage of the body that answers the query, and where it starts."""
@@ -2066,11 +2115,11 @@ def dispatch(api: MemoryAPI, name: str, arguments: dict[str, Any] | None = None)
         return {"error": f"unknown tool: {name}"}
     try:
         with api._request_scope():
-            policy = RememberingPolicy(api.vault)
-            if name not in {"memory_forget", "memory_supersede"}:
-                policy.admit(args)
+            if name.replace("memory_", "", 1) in SAVES:
+                RememberingPolicy(api.vault).admit(args)
             result = mapping[name]()
-            return RememberingPolicy(api.vault).release(result)
+            policy = RememberingPolicy(api.vault)
+            return policy.require(result) if name == "memory_get_note" else policy.release(result)
     except PolicyError as exc:
         from knowledgeos.remembering import refusal
         return refusal(exc)

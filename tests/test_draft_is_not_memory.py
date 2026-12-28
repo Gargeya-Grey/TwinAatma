@@ -184,9 +184,9 @@ class EveryFileList(unittest.TestCase):
 
     # File name -> the number of calls of the plain list, and the reason each is allowed.
     MAY_SEE_DRAFTS = {
-        "indexer.py": (0, "defines both lists; the index keeps one row per file, drafts included"),
+        "indexer.py": (3, "defines both lists; the index keeps one row per file, drafts included"),
         "validator.py": (1, "checks the form of every file"),
-        "doctor.py": (2, "counts files and conflict copies; it returns no note text"),
+        "doctor.py": (2, "counts files and conflict copies, and names what is left out; it returns no note text"),
         "ids.py": (1, "gives every file an id"),
         "vault.py": (1, "the plain file iterator of the Vault class"),
         "outcomes.py": (1, "confirms one given path; it refuses the draft folder on the line before"),
@@ -199,7 +199,7 @@ class EveryFileList(unittest.TestCase):
         calls = {}
         for file in sorted((ROOT / "knowledgeos").glob("*.py")):
             source = file.read_text(encoding="utf-8")
-            count = len(re.findall(r"(?<!def )(?<![\w.])iter_markdown\(", source))
+            count = len(re.findall(r"(?<!def )(?<![\w.])(?:iter_markdown|_markdown_inventory)\(", source))
             if count:
                 calls[file.name] = count
         expected = {name: count for name, (count, _reason) in self.MAY_SEE_DRAFTS.items() if count}

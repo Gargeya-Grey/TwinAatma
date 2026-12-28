@@ -555,9 +555,9 @@ MUTATIONS = [
         ],
     ),
     (
-        "autopilot.a_partial_rebuild_is_not_success",
+        "autopilot.a_note_that_failed_is_counted",
         "knowledgeos/indexer.py",
-        '''        if out["counts"].get("failed"):''',
+        '''        if failed:''',
         '''        if False:''',
     ),
     (

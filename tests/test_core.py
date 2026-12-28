@@ -939,7 +939,7 @@ class IndexIntegrityTests(TempVaultCase):
         )
         stale, reason = manifest_diff(self.vault)
         self.assertTrue(stale, reason)
-        self.assertIn("deep-dive", reason)
+        self.assertEqual(reason, "added", "the reason goes into a chat, so it names no note")
         self.api().session_start("freshen")
         found = self.api().search("Zebraquux")
         self.assertIn("Research/deep-dive.md", [r["path"] for r in found["ranked"]])

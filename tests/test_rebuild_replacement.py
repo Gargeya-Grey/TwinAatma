@@ -77,7 +77,7 @@ class RebuildReplacementTests(unittest.TestCase):
         self.assertEqual(sorted(row[0] for row in rows["notes_fts"]), ["People/Self.md", "a.md"])
         self.assertEqual({row[1] for row in rows["links"]}, {"a.md"})
         refreshed = indexer.ensure_index_fresh(self.vault)
-        self.assertEqual((refreshed["rebuilt"], refreshed["reason"]), (True, "added:b.md"))
+        self.assertEqual((refreshed["rebuilt"], refreshed["reason"]), (True, "added"))
         self.assertEqual(sorted(row[0] for row in self.rows()["notes_fts"]), ["People/Self.md", "a.md", "b.md"])
         self.assertEqual(self.sources(), before)
 

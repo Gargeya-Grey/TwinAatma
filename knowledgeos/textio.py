@@ -123,7 +123,7 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
         # mkstemp already guarantees a fresh regular file; assert it rather than trust
         # it, because a hostile ACL or a filesystem filter driver is outside our control.
         info = os.fstat(handle_fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
             raise OSError("refusing to write through a temp file that is not a plain file")
         with os.fdopen(handle_fd, "wb") as handle:
             handle_fd = -1
@@ -134,7 +134,7 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
             os.chmod(tmp, mode)
         for attempt in range(6):
             named = os.lstat(tmp)
-            if (not stat.S_ISREG(named.st_mode) or named.st_nlink != 1
+            if (not stat.S_ISREG(named.st_mode) or named.st_nlink > 1
                     or (named.st_dev, named.st_ino) != (info.st_dev, info.st_ino)):
                 raise OSError("refusing to replace a target from an unexpected temp file")
             try:

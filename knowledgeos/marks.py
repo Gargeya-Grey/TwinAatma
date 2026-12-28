@@ -55,6 +55,10 @@ CLOSED = CLOSED_FLAGS - _set("personal nda secret_santa") | _set("""restricted p
     internal_only need_to_know classified topsecret sensitive_data high_sensitivity eingeschränkt nur_ich nur_für_mich intern_vertraulich
     restreint moi_seul strictement_confidentiel restringido solo_yo protegido privé_e 仅自己 仅自己可见 仅限本人 自分のみ 部外秘 関係者外秘
     나만보기 나만_보기 대외비 только_я только_для_меня เฉพาะฉัน प्रतिबंधित केवल_मैं मेरे_लिए مقيد""")
+# Usual values of a level that close the note. `doctor` names a note with any other word.
+KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medium moderate critical strict very_high max team
+    family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
+    高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च true yes on 1""")
 _NO = _set("false no off 0 null none ~ n f nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
 
 
@@ -72,6 +76,18 @@ def _holds_closed_word(value) -> bool:
         if " " in label.strip() and "#" in label and any(plain(part) in CLOSED for part in label.split()):
             return True
     return False
+
+
+def unknown_level(entries: dict) -> str | None:
+    """The `key: word` that keeps a note private only because nobody knows the word."""
+    for key, value in entries.items():
+        if plain(key) not in LEVELS:
+            continue
+        for label in re.sub(r"\s#.*", "", str(value)).strip(" []").split(","):
+            label = label.strip(" \"'")
+            if not _is_no(label) and plain(label) not in KNOWN_LEVELS:
+                return f"{key}: {label[:40]}"
+    return None
 
 
 def closes(key, labels: list) -> bool:

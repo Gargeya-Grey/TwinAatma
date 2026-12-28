@@ -99,8 +99,11 @@ class PrivacyAuthorityTests(unittest.TestCase):
         altered = b'{"version":1,"forgotten":{},"superseded":{}}'
         self.mirror.write_bytes(altered)
         self.assert_closed(self.api.get_note("Projects/old.md"))
-        self.assert_closed(self.api.capture("New fact", "Birch prefers simple release notes."))
-        self.assertEqual(altered, self.mirror.read_bytes())
+        saved = self.api.capture("New fact", "Birch prefers simple release notes.")
+        self.assertTrue(saved.get("ok"), saved)
+        self.assert_closed(self.api.capture("Copied fact", "Alder release reviews happen on Tuesday mornings."))
+        self.assertTrue(self.forget().get("ok"))
+        self.assertEqual(self.mirror.read_bytes(), self.authority().read_bytes(), "the copy is written again")
 
     def test_replayed_previous_signed_mirror_cannot_undo_latest_forgetting(self):
         self.assertTrue(self.forget().get("ok"))
@@ -112,15 +115,33 @@ class PrivacyAuthorityTests(unittest.TestCase):
         self.assertTrue(self.forget("other").get("ok"))
         self.assertEqual(self.mirror.read_bytes(), self.authority().read_bytes())
 
-    def test_missing_trusted_authority_is_not_adopted_from_signed_mirror(self):
+    def test_a_copy_without_its_record_withholds_and_is_never_signed(self):
+        """The vault was carried to another computer, or the state folder is gone."""
         self.assertTrue(self.forget().get("ok"))
         authority = self.authority()
         self.retain(authority, "authority-missing.json")
         original = self.mirror.read_bytes()
         self.assert_closed(self.api.get_note("Projects/old.md"))
-        self.assert_closed(self.forget())
+        self.assertIn("Birch", self.api.get_note("Projects/other.md")["body"])
         self.assertFalse(authority.exists())
         self.assertEqual(original, self.mirror.read_bytes())
+        self.assertTrue(self.forget("other").get("ok"))
+        self.assertEqual(list(json.loads(authority.read_bytes())["state"]["forgotten"]), ["Projects/other.md"])
+        self.assert_closed(MemoryAPI(self.vault).get_note("Projects/old.md"))
+
+    def test_a_planted_entry_is_never_signed(self):
+        """Anything that writes notes can write the copy. It can hide a note, and no more."""
+        self.assertTrue(self.forget().get("ok"))
+        self.mirror.write_text(json.dumps({"version": 1, "superseded": {}, "forgotten": {"Projects/current.md": {
+            "sha256": self.sha("current"), "recorded_at": "2026-10-19T00:00:00+00:00", "fingerprints": []}}}),
+            encoding="utf-8")
+        self.assert_closed(self.api.get_note("Projects/current.md"))
+        self.assert_closed(self.api.get_note("Projects/old.md"))
+        self.assertTrue(self.forget("other").get("ok"))
+        self.assertEqual(sorted(json.loads(self.authority().read_bytes())["state"]["forgotten"]),
+                         ["Projects/old.md", "Projects/other.md"])
+        self.mirror.unlink()
+        self.assertIn("Friday", self.api.get_note("Projects/current.md")["body"], "deleting the copy is the cure")
 
     def test_changed_vault_marker_cannot_relocate_signed_policy(self):
         self.assertTrue(self.forget().get("ok"))
@@ -177,7 +198,7 @@ class PrivacyAuthorityTests(unittest.TestCase):
         self.assertFalse(key.exists())
         malformed = b"invalid"
         key.write_bytes(malformed)
-        self.assert_closed(self.forget())
+        self.assert_closed(self.forget("other"))
         self.assertEqual(malformed, key.read_bytes())
 
     def test_hardlinked_trusted_authority_and_key_are_refused(self):
@@ -215,7 +236,7 @@ class PrivacyAuthorityTests(unittest.TestCase):
             self.assert_closed(self.api.get_note("Projects/old.md"))
         self.assertFalse((self.vault / "hidden-state").exists())
 
-    def test_legacy_policy_is_adopted_in_full_before_any_release(self):
+    def test_a_policy_of_an_older_version_is_applied_and_not_signed(self):
         self.mirror.parent.mkdir()
         legacy = {"version": 1, "forgotten": {"Projects/other.md": {
                     "sha256": self.sha("other"), "recorded_at": "2026-10-19T00:00:00+00:00", "fingerprints": []}},
@@ -225,8 +246,8 @@ class PrivacyAuthorityTests(unittest.TestCase):
         self.mirror.write_text(json.dumps(legacy), encoding="utf-8")
         self.assert_closed(self.api.get_note("Projects/other.md"))
         self.assertEqual(self.api.get_note("Projects/old.md").get("memory_status"), "historical")
-        self.assertEqual(json.loads(self.authority().read_bytes())["state"], legacy)
-        self.assertEqual(self.mirror.read_bytes(), self.authority().read_bytes())
+        self.assertEqual(json.loads(self.mirror.read_bytes()), legacy)
+        self.assertEqual(list((self.root / "state").glob("vaults/*/remembering-policy.json")), [])
 
     def test_failed_authority_publication_preserves_existing_decisions_and_retries(self):
         self.assertTrue(self.forget().get("ok"))
@@ -289,13 +310,15 @@ class PrivacyAuthorityTests(unittest.TestCase):
         source = self.vault / "Projects/old.md"
         original_open = os.open
         swapped = False
+        # The new file is read and judged by itself, never on the word of the old one.
+        swapped_in = b"---\nprivacy: private\n---\n\nDo not release swapped bytes on Tuesday.\n"
 
         def replace_then_open(path, flags, *args, **kwargs):
             nonlocal swapped
             if Path(path) == source and not swapped:
                 swapped = True
                 source.rename(self.root / "retained-source.md")
-                source.write_bytes(b"# Unexpected content\n\nDo not release swapped bytes.\n")
+                source.write_bytes(swapped_in)
             return original_open(path, flags, *args, **kwargs)
 
         with mock.patch("knowledgeos.remembering.os.open", side_effect=replace_then_open):

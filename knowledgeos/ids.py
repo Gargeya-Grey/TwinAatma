@@ -80,8 +80,10 @@ def collect_existing_ids(paths: Iterable[Path]) -> dict[str, str]:
     """Map entity id → relative path string for collision detection."""
     found: dict[str, str] = {}
     for path in paths:
-        text = path.read_bytes().decode("utf-8")
-        fm = parse_frontmatter(text)
+        try:
+            fm = parse_frontmatter(path.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeError):
+            continue
         eid = fm.get("id")
         if eid:
             found[str(eid)] = str(path)
@@ -116,6 +118,7 @@ def assign_ids_for_vault(
     # links and confirms every file resolves inside the vault; use it, then keep the
     # older filters on top.
     from knowledgeos.indexer import iter_markdown
+    from knowledgeos.remembering import RememberingPolicy
 
     all_files = iter_markdown(vault_root)
     skipped = {name.casefold() for name in skip}
@@ -130,13 +133,17 @@ def assign_ids_for_vault(
     existing = collect_existing_ids(all_files)
     used = set(existing.keys())
     changes: list[dict] = []
+    # A note that is private, forgotten or unreadable is neither changed nor named.
+    policy = RememberingPolicy(vault_root)
 
     for path in sorted(md_files):
+        text = policy.read(path)
+        if text is None:
+            continue
         if write:
             from knowledgeos.data_ops import plain_vault_path
             plain_vault_path(vault_root, path)
         rel = path.relative_to(vault_root).as_posix()
-        text = path.read_bytes().decode("utf-8")
         fm = parse_frontmatter(text)
         if not fm:
             continue

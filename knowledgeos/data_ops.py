@@ -56,7 +56,7 @@ def plain_vault_path(vault: Path, path: Path) -> Path:
             continue
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
             raise ValueError(f"Refusing linked/reparse path: {component}")
-        if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
             raise ValueError(f"Refusing hardlinked file: {component}")
     return path
 

@@ -1,4 +1,5 @@
 """ID maintenance preserves source bytes and protected identity in contained vaults."""
+import hashlib
 from pathlib import Path
 import os
 import sys
@@ -48,20 +49,20 @@ class IdMaintenanceTests(unittest.TestCase):
     def test_failed_atomic_replace_preserves_the_entire_note(self):
         target = self.write("Inbox/Original.md", b"---\ntype: concept\ntitle: Original\n---\n\nNever truncate this.\n")
         before = target.read_bytes()
+        self.assertEqual(len(assign_ids_for_vault(self.vault)), 1)
         with patch("os.replace", side_effect=OSError("injected ID replace failure")):
             with self.assertRaisesRegex(OSError, "injected ID replace failure"):
                 assign_ids_for_vault(self.vault, write=True)
         self.assertEqual(target.read_bytes(), before)
 
-    def test_hardlinked_identity_and_proposal_aliases_are_refused(self):
+    def test_a_second_name_of_the_profile_or_a_draft_is_left_alone(self):
         for index, relative in enumerate(("People/Self.md", "People/Self-Proposals/pending.md")):
             with self.subTest(relative=relative):
                 protected = self.write(relative, b"---\ntype: person\ntitle: Protected\n---\n# Original evidence\n")
                 alias = self.vault / ("Alias" + str(index) + ".md")
                 os.link(protected, alias)
                 before = protected.read_bytes()
-                with self.assertRaisesRegex(ValueError, "hardlinked"):
-                    assign_ids_for_vault(self.vault, write=True)
+                self.assertEqual(assign_ids_for_vault(self.vault, write=True), [])
                 self.assertEqual(protected.read_bytes(), before)
                 self.assertEqual(alias.read_bytes(), before)
                 alias.rename(alias.with_suffix(".retained"))
@@ -69,9 +70,21 @@ class IdMaintenanceTests(unittest.TestCase):
     def test_invalid_utf8_cannot_be_lossily_rewritten(self):
         target = self.write("Inbox/Invalid.md", b"---\ntype: concept\ntitle: Invalid\n---\n\xffKeep this exact byte.\n")
         before = target.read_bytes()
-        with self.assertRaises(UnicodeDecodeError):
-            assign_ids_for_vault(self.vault, write=True)
+        other = self.write("Inbox/Other.md", b"---\ntype: concept\ntitle: Other\n---\n\nAn ordinary note.\n")
+        changes = assign_ids_for_vault(self.vault, write=True)
+        self.assertEqual([change["path"] for change in changes], ["Inbox/Other.md"])
+        self.assertIn(b"id: kos:concept:other", other.read_bytes(), "one odd file does not stop the others")
         self.assertEqual(target.read_bytes(), before)
+
+    def test_a_private_or_forgotten_note_is_neither_changed_nor_named(self):
+        from knowledgeos.remembering import RememberingPolicy
+
+        private = self.write("Inbox/Salary.md", b"---\ntype: concept\ntitle: Salary\nprivacy: private\n---\n\nSecret.\n")
+        gone = self.write("Inbox/Old plan.md", b"---\ntype: concept\ntitle: Old plan\n---\n\nWe sell the house in May.\n")
+        before = private.read_bytes(), gone.read_bytes()
+        RememberingPolicy(self.vault).forget(gone, hashlib.sha256(gone.read_bytes()).hexdigest())
+        self.assertEqual(assign_ids_for_vault(self.vault, write=True), [])
+        self.assertEqual((private.read_bytes(), gone.read_bytes()), before)
 
 
 if __name__ == "__main__":

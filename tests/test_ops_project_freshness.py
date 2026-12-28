@@ -189,7 +189,7 @@ class OpsProjectFreshnessTests(unittest.TestCase):
         self.assertEqual(startup["context"]["active_projects"], [])
         self.assertNotIn(detail, json.dumps(startup))
 
-    def test_corrupted_signed_policy_refuses_ops_and_startup(self):
+    def test_a_corrupted_signed_policy_withholds_and_stops_nothing_else(self):
         from knowledgeos.remembering import RememberingPolicy
         path = self.project("forgotten")
         self.project("orchard")
@@ -204,9 +204,9 @@ class OpsProjectFreshnessTests(unittest.TestCase):
         for tool in ("memory_ops_status", "memory_session_start"):
             with self.subTest(tool=tool):
                 result = dispatch(self.api, tool, {})
-                self.assertTrue(result.get("error"), result)
-                self.assertFalse(result.get("ok", False), result)
-                self.assertNotIn("orchard", json.dumps(result))
+                self.assertNotIn("error", result)
+                self.assertNotIn("forgotten.md", json.dumps(result))
+        self.assertIn("orchard", json.dumps(dispatch(self.api, "memory_search", {"query": "orchard"})))
 
 
 

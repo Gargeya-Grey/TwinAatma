@@ -93,24 +93,29 @@ class PolicySnapshotTests(unittest.TestCase):
         self.assertTrue(raced)
         self.assert_read_and_all_exclusions(result)
 
-    def test_persistent_unsigned_reset_still_refuses_without_repairing_it(self):
+    def test_an_unsigned_reset_opens_nothing_and_stops_nothing(self):
         authority, key = self.authority.read_bytes(), self.key.read_bytes()
         tampered = b'{"version":1,"forgotten":{},"superseded":{}}'
         self.mirror.write_bytes(tampered)
-        result = self.api.get_note('Projects/keep.md')
-        self.assertIn('error', result)
-        self.assertNotIn('Cedar loading', json.dumps(result))
+        self.assertIn('error', self.api.get_note('Projects/seed.md'))
+        self.assertIn('Cedar loading', self.api.get_note('Projects/keep.md')['body'])
         self.assertEqual(self.mirror.read_bytes(), tampered)
         self.assertEqual(self.authority.read_bytes(), authority)
         self.assertEqual(self.key.read_bytes(), key)
 
-    def test_missing_signing_key_still_refuses_and_does_not_regenerate_it(self):
+    def test_a_missing_signing_key_is_not_made_anew_and_opens_nothing(self):
         mirror, authority = self.mirror.read_bytes(), self.authority.read_bytes()
         self.key.rename(self.scope / 'retained-original-key')
-        result = self.api.get_note('Projects/keep.md')
-        self.assertIn('error', result)
+        # A record that nobody can check still withholds what it lists, also without the copy
+        # and beside a copy that somebody emptied.
+        for copy in (mirror, None, b'{"version":1,"forgotten":{},"superseded":{}}'):
+            self.mirror.unlink(missing_ok=True)
+            if copy is not None:
+                self.mirror.write_bytes(copy)
+            self.assertIn('error', MemoryAPI(self.vault).get_note('Projects/seed.md'))
+            self.assertIn('Cedar loading', MemoryAPI(self.vault).get_note('Projects/keep.md')['body'])
+        self.assertIn('error', self.forget('one'), 'nothing can be signed')
         self.assertFalse(self.key.exists())
-        self.assertEqual(self.mirror.read_bytes(), mirror)
         self.assertEqual(self.authority.read_bytes(), authority)
 
 

@@ -8,8 +8,10 @@ from pathlib import Path
 
 from knowledgeos.words import composed
 
-WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
-MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(((?:[^()]+|\([^()]*\))+)\)")
+# One way to read each sign, and no `[` inside a label: a link that is not closed costs one
+# look at its line. `tests/test_patterns_are_fast.py` times every pattern of the package.
+WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
+MARKDOWN_LINK_RE = re.compile(r"\[[^\[\]]+\]\(((?:[^()\n]|\([^()\n]*\))+)\)")
 
 
 class LinkTarget(str):

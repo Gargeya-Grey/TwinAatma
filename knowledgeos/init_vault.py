@@ -98,7 +98,7 @@ class _Plan:
 
 
 _TOOLKIT_DEV_BLOCK = re.compile(
-    rb"(?:\r?\n)*<!-- toolkit-dev:begin -->.*?<!-- toolkit-dev:end -->[ \t]*(?:\r?\n)?", re.DOTALL)
+    rb"(?<![\r\n])(?:\r?\n)*<!-- toolkit-dev:begin -->.*?<!-- toolkit-dev:end -->[ \t]*(?:\r?\n)?", re.DOTALL)
 
 
 def starter_contract(source: bytes) -> bytes:

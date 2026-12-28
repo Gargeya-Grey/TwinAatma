@@ -38,6 +38,7 @@ import stat
 import sys
 import time
 import unicodedata
+from html import unescape
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -123,10 +124,36 @@ def _plain_file(path: Path) -> os.stat_result | None:
         info = path.lstat()
     except FileNotFoundError:
         return None
-    reparse = bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or reparse:
+    if not is_plain(info):
         raise OSError(f"Binding state is not a plain single-link file: {path}")
     return info
+
+
+def is_plain(info: os.stat_result) -> bool:
+    """A regular file with one name. macOS shows 0 names for a file that is being replaced."""
+    reparse = bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    return stat.S_ISREG(info.st_mode) and info.st_nlink <= 1 and not reparse
+
+
+def read_plain(path: Path) -> bytes | None:
+    """The bytes of a state file, or ``None`` when there is none. Never read through a link.
+
+    Another process may replace the file between the look and the opening. That is ordinary
+    work of a second assistant, so the file is looked at again.
+    """
+    for pause in (0.002, 0.02, None):
+        expected = _binding_file(path)
+        if expected is None:
+            return None
+        with contextlib.suppress(FileNotFoundError):
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(descriptor, "rb") as handle:
+                actual = os.fstat(handle.fileno())
+                if is_plain(actual) and (actual.st_dev, actual.st_ino) == (expected.st_dev, expected.st_ino):
+                    return handle.read()
+        if pause is None:
+            raise OSError(f"Binding state changed while opening it: {path}")
+        time.sleep(pause)
 
 
 def _binding_object(pairs: list[tuple[str, Any]]) -> dict[str, str]:
@@ -140,16 +167,11 @@ def _binding_object(pairs: list[tuple[str, Any]]) -> dict[str, str]:
 
 def _read_bindings() -> dict[str, str]:
     path = _binding_path()
-    expected = _binding_file(path)
-    if expected is None:
+    raw = read_plain(path)
+    if raw is None:
         return {}
     try:
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-        with os.fdopen(descriptor, "rb") as handle:
-            actual = os.fstat(handle.fileno())
-            if (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino) or actual.st_nlink != 1:
-                raise OSError(f"Binding state changed while opening it: {path}")
-            data = json.loads(handle.read().decode("utf-8"), object_pairs_hook=_binding_object)
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_binding_object)
     except (ValueError, UnicodeError) as exc:
         raise OSError(f"Binding state is malformed; original bytes were preserved: {path}") from exc
     if not isinstance(data, dict):
@@ -874,23 +896,68 @@ _HTML_HEADING_RE = re.compile(r"<h[1-6](?:\s|/|>)", re.IGNORECASE)
 # with the trailing `:` deliberately excluded so an autolink (`<https://example.com>`) is
 # not mistaken for markup: after `https` the next character is `:`, which is not one of the
 # terminators, so the lookahead fails.
-_HTML_TAG_RE = re.compile(r"<(?:[!?][^>]*|[a-zA-Z][\w-]*(?=[\s/>]))")
+_HTML_TAG_RE = re.compile(r"<(?:[!?][^>]*|/?[a-zA-Z][\w-]*(?=[\s/>]|\Z))")
 
 
-_INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)
-_FENCED_BLOCK_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.M | re.S)
+_FENCE_RE = re.compile(r"( {0,3})(`{3,}|~{3,})(.*)", re.S)
+_TICKS_RE = re.compile(r"`+")
+
+
+def _blank_code_spans(line: str) -> tuple[str, bool]:
+    """The line with its code spans blanked, and whether every backtick had its partner."""
+    runs = list(_TICKS_RE.finditer(line))
+    partner, seen = {}, {}
+    for number in range(len(runs) - 1, -1, -1):
+        width = len(runs[number].group())
+        partner[number], seen[width] = seen.get(width), number
+    out, done, number = [], 0, 0
+    while number < len(runs):
+        opening, closing = runs[number], partner[number]
+        if closing is None or line[opening.start() - 1:opening.start()] == "\\":
+            return "".join(out) + line[done:], False
+        out += [line[done:opening.start()], " " * (runs[closing].end() - opening.start())]
+        done, number = runs[closing].end(), closing + 1
+    return "".join(out) + line[done:], True
 
 
 def _outside_code_spans(patch: str) -> str:
-    """The patch with code spans and fenced blocks blanked out.
+    """The patch with code spans and fenced blocks blanked out, at the same length.
 
     ``<String>`` in a sentence is markup; inside backticks it is text a reader sees
     literally, and the HTML refusal must not make the ordinary act of quoting a type
-    name in a note about code impossible. The substitution keeps the string length, so
-    the error offset still points where it did.
+    name in a note about code impossible.
+
+    Only code that every renderer sees as code is blanked. A span ends in its own line,
+    a backtick without a partner excuses nothing more in its paragraph, and a fence that
+    is not closed, or that a less indented line ends, is no fence.
     """
-    text = _FENCED_BLOCK_RE.sub(lambda m: " " * len(m.group(0)), patch)
-    return _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), text)
+    out: list[str] = []
+    fence, opened_at, original, all_paired = "", 0, [], True
+    indent = 0
+    for line in patch.split("\n"):
+        match = _FENCE_RE.match(line)
+        if fence:
+            if line.strip() and len(line) - len(line.lstrip(" ")) < indent:
+                out[opened_at:], fence, all_paired = original, "", False
+            else:
+                original.append(line)
+                out.append(" " * len(line))
+                if (match and match.group(2)[0] == fence[0] and len(match.group(2)) >= len(fence)
+                        and not match.group(3).strip()):
+                    fence = ""
+                continue
+        elif match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
+            fence, indent, opened_at, original, all_paired = match.group(2), len(match.group(1)), len(out), [line], True
+            out.append(" " * len(line))
+            continue
+        if not line.strip():
+            all_paired = True
+        elif all_paired:
+            line, all_paired = _blank_code_spans(line)
+        out.append(line)
+    if fence:
+        out[opened_at:] = original
+    return "\n".join(out)
 
 
 # Invisible-but-rendered characters: bidi overrides reorder what a human reads, so a
@@ -920,45 +987,67 @@ def rendered_text(markdown: str) -> str:
     they all go through here.
     """
     text = markdown.replace("\r\n", "\n")
-    # Elements whose *content* is never drawn. Removing the tag but keeping the text
-    # would still count a hidden rule as retained, which is the whole bug.
-    text = re.sub(
-        r"<(script|style|template|iframe|object|embed|noscript|svg|math)\b[^>]*>.*?</\1\s*>",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # An opener with no closer swallows the rest of the document for a renderer.
-    text = re.sub(
-        r"<(script|style|template|iframe|object|embed|noscript|svg|math)\b[^>]*>.*\Z",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # The same trick without a special tag: any element carrying `hidden` or a CSS rule
-    # that suppresses it. This is not an allow-list of safe elements (those lose to the
-    # next attribute chosen); it names the properties whose only effect is to stop text
-    # being drawn, and the proposal surface refuses raw HTML outright, so this exists to
-    # keep the *diff* honest rather than to be the boundary.
-    text = re.sub(
-        r"<([a-zA-Z][\w-]*)\b[^>]*?"
-        r"(?:\bhidden\b|style\s*=\s*\"[^\"]*?"
-        r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0"
-        r"|font-size\s*:\s*0|position\s*:\s*absolute\s*;\s*left\s*:\s*-))"
-        r"[^>]*>.*?</\1\s*>",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # HTML comments, possibly spanning lines. `re.S` because a comment that opens on one
-    # line and closes on another is still one comment.
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    text = re.sub(r"<!--.*\Z", "", text, flags=re.S)
-    # Obsidian comment syntax: two percent signs wrapping the hidden span.
-    text = re.sub(r"%%.*?%%", "", text, flags=re.S)
-    # Remaining inline tags (`<b>`, `<span>`) keep their text, so only the tag goes.
-    text = re.sub(r"</?[a-zA-Z][\w-]*(?:\s[^>]*)?/?>", "", text)
-    return text
+    out: list[str] = []
+    at, quotes_close, tags_close = 0, True, True
+    while True:
+        found = _NOT_DRAWN_RE.search(text, at)
+        if found is None:
+            return "".join(out) + text[at:]
+        out.append(text[at:found.start()])
+        after = found.end()
+        if found.group() == "<!--":
+            closing = text.find("-->", after)
+            at = closing + 3 if closing >= 0 else len(text)
+        elif found.group() == "%%":  # Obsidian hides what stands between two of them
+            closing = text.find("%%", after)
+            if closing < 0:
+                out.append("%%")
+            at = closing + 2 if closing >= 0 else after
+        else:
+            end = _tag_end(text, after) if quotes_close and tags_close else -1
+            if end < 0:  # looked for once: no later tag finds it either
+                quotes_close = False
+                end = text.find(">", after) + 1 if tags_close else 0
+                tags_close = end > 0
+            if not tags_close:
+                out.append(found.group())
+                at = after
+                continue
+            at = end
+            name, inside = found.group("name"), text[after:end - 1]
+            if name and (name.lower() in _NEVER_DRAWN or _HIDDEN_RE.search(unescape(inside))):
+                # The tag goes with its text. Keeping the text would count a hidden rule as
+                # retained. An element that is never closed swallows the rest.
+                if name.lower() not in _WITHOUT_TEXT:
+                    closing = re.compile(rf"</{re.escape(name)}\s*>", re.I).search(text, end)
+                    at = closing.end() if closing else len(text)
+
+
+# Elements whose content no renderer draws, and those that have none.
+_NEVER_DRAWN = frozenset("script style template iframe object embed noscript svg math".split())
+_WITHOUT_TEXT = frozenset("area base br col embed hr img input link meta source track wbr".split())
+_NOT_DRAWN_RE = re.compile(r"<!--|%%|<(?:/[a-zA-Z][\w-]*|(?P<name>[a-zA-Z][\w-]*))(?=[\s/>])")
+# This is not an allow-list of safe elements (those lose to the next attribute chosen); it
+# names the properties whose only effect is to stop text being drawn. The proposal surface
+# refuses raw HTML outright, so this keeps the *diff* honest and is not the boundary.
+_HIDDEN_RE = re.compile(
+    r"\bhidden\b|display\s*:\s*none|opacity\s*:\s*0|font-size\s*:\s*0|\bleft\s*:\s*-", re.I)
+
+
+def _tag_end(text: str, at: int) -> int:
+    """Where the tag ends whose name ends at ``at``, or -1. A ``>`` in quotes does not end it."""
+    while True:
+        found = _TAG_SIGN_RE.search(text, at)
+        if found is None:
+            return -1
+        if found.group() == ">":
+            return found.end()
+        at = text.find(found.group(), found.end()) + 1
+        if not at:
+            return -1
+
+
+_TAG_SIGN_RE = re.compile(r"[>\"']")
 
 
 def _render_survivors(markdown: str) -> set[str]:
@@ -1055,7 +1144,7 @@ def _self_file_problem(self_path: Path) -> dict[str, Any] | None:
         self_info = os.lstat(self_path)
     except OSError as exc:
         return {"error": f"cannot inspect People/Self.md: {exc}"}
-    if self_info.st_nlink != 1:
+    if self_info.st_nlink > 1:
         return {
             "error": "People/Self.md is hard-linked; refusing to write identity through it",
             "hint": "A second name for this file would let another path change your identity.",
@@ -1234,9 +1323,9 @@ def _fenced(markdown: str) -> str:
 
 def learning_claim_key(markdown: str) -> str:
     text = rendered_text(markdown).casefold()
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
-    text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|\d+[.)]\s+|[-*+]\s+)", "", text)
+    text = re.sub(r"!?\[([^\[\]]*)\]\([^()]*\)", r"\1", text)
+    text = re.sub(r"\[\[([^\[\]|]+)\|([^\[\]]+)\]\]", r"\2", text)
+    text = re.sub(r"(?m)^[ \t]*(?:#{1,6}\s+|\d+[.)]\s+|[-*+]\s+)", "", text)
     return " ".join(re.findall(r"\w+|[<>=+/#]", text))
 
 
@@ -1302,7 +1391,7 @@ def propose(
     # did not, so a proposal could be created against a file that a later `capture` or
     # hook write would silently rewrite. Refuse at the first opportunity instead.
     try:
-        if os.lstat(self_path).st_nlink != 1:
+        if os.lstat(self_path).st_nlink > 1:
             return {
                 "error": "People/Self.md is hard-linked; refusing to treat it as identity",
                 "hint": (
@@ -1587,7 +1676,7 @@ def _resolve_proposal(
         info = os.lstat(resolved)
     except OSError as exc:
         return None, {"error": f"cannot inspect proposal: {exc}"}
-    if info.st_nlink != 1:
+    if info.st_nlink > 1:
         return None, {
             "error": "proposal is hard-linked; refusing to write through it",
             "hint": "A hardlink to People/Self.md would let a proposal file mutate your identity.",

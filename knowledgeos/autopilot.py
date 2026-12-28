@@ -301,6 +301,16 @@ def breathe(api: Any, task_hint: str = "", limit: int = 8, *,
         return _breathe(api, task_hint, limit, source=source, session_id=session_id)
 
 
+def _hint_to_keep(vault: Path, hint: str) -> str:
+    """The goal of a chat as the session record keeps it. One that holds excluded text is not kept."""
+    from knowledgeos.remembering import PolicyError, RememberingPolicy
+
+    try:
+        return RememberingPolicy(vault).admit(hint)
+    except PolicyError:
+        return ""
+
+
 def _breathe(
     api: Any,
     task_hint: str = "",
@@ -324,6 +334,7 @@ def _breathe(
     if fresh.get("rebuilt"):
         actions.append("rebuilt_index")
     state = load_state(vault)
+    kept_hint = _hint_to_keep(vault, task_hint)
 
     orphan = bool(state.get("orphan_unsaved_session"))
     if orphan and not prewarm:
@@ -374,9 +385,9 @@ def _breathe(
         sessions = state.setdefault("sessions", {})
         if session_id not in sessions:
             state["real_sessions"] = int(state.get("real_sessions") or 0) + 1
-            sessions[session_id] = {"status": "open", "started_at": time.time(), "task_hint": task_hint}
+            sessions[session_id] = {"status": "open", "started_at": time.time(), "task_hint": kept_hint}
         state.setdefault("first_session_ts", state["last_breathe_ts"])
-        state["last_task_hint"] = task_hint
+        state["last_task_hint"] = kept_hint
         state["last_session_id"] = session_id
         _session_flags(state)
         save_state(vault, state)

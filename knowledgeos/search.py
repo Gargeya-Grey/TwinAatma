@@ -238,10 +238,6 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
     from knowledgeos.database import checked_database_path
 
     db_path = checked_database_path(db_path)
-    try:
-        RememberingPolicy(db_path.parent).require_text(query)
-    except PolicyError as error:
-        return refusal(error)
     query = composed(query or "").strip()
     if not query:
         return {"error": "query required"}

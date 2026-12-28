@@ -119,11 +119,15 @@ class MarkedNotes(TempVaultCase):
         self.assertGreater(not_read, 0)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            doctor._check_privacy_markers(self.vault)
-        self.assertIn(f"{marked} note(s) carry a privacy marker", said.getvalue())
-        self.assertIn(f"{not_read} note(s) have metadata in a form the toolkit does not read", said.getvalue())
+            doctor._check_left_out(self.vault)
+        # One mark is a word that nobody knows. That note is named, or its owner never learns
+        # why no assistant finds it.
+        self.assertIn(f"{marked - 1} note(s) carry a privacy marker", said.getvalue())
+        self.assertIn("Inbox/unknown.md  (privacy: team-only)", said.getvalue())
+        self.assertNotIn("Inbox/policy.md", said.getvalue())
+        self.assertIn(f"{not_read} not in memory: its metadata block has a form that is not read", said.getvalue())
         self.assertIn("ordinary", said.getvalue())
-        self.assertNotIn("Inbox/", said.getvalue())
+        self.assertEqual(said.getvalue().count("Inbox/"), 1 + not_read)
         self.assertNotIn("opperfield", said.getvalue())
 
     def test_the_block_is_read_in_forms_a_strict_reader_would_refuse(self):

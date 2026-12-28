@@ -291,7 +291,7 @@ def _self_summary(argv: list[str]) -> int:
 
     try:
         policy = RememberingPolicy(vault)
-        text = policy.read(path)
+        text, _left_out = policy.read_by_line(path)
         if text is None:
             raise PolicyError(EXCLUDED)
         frontmatter, body = split_frontmatter(text)
@@ -317,7 +317,7 @@ def _self_pending(argv: list[str]) -> int:
         all_props = list_open(vault)
         open_props = [item for item in all_props
                       if policy.read(vault / item["path"]) is not None]
-        policy.release(open_props)
+        open_props = policy.release(open_props)
     except PolicyError as error:
         print(str(error), file=sys.stderr)
         return 1
