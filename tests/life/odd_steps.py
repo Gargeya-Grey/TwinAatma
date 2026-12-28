@@ -310,10 +310,14 @@ def forget_a_list_of_links(w, rnd, data):
 def forget_a_note_with_words_in_every_corner(w, rnd, data):
     """The person forgets the whole note, so a sentence is gone from wherever it stood in it."""
     number = rnd.randrange(10**6)
-    said = f"The quiet illness of number {number} is called zeta fever"
+    said = rnd.choice((f"The quiet illness of number {number} is called zeta fever", f"I live in Zeta{number}", f"Zeta{number} fever came back"))
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
-                         f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}."))
-    head = rnd.choice(("", f"---\ntitle: Visit {number}\nsummary: {said}\n---\n\n"))
+                         f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->"))
+    place = rnd.choice(("", "summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
+    if place:
+        head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, "Lamps and chairs."))
+    else:
+        head = ""
     path = w.write(f"Inbox/visit {number}.md", f"{head}# Visit {number}\n\nMet on day {number}.\n\n{corner}\n")
     if not forget_path(w, path).get("ok"):
         raise Broken(6, "forgetting is refused")
@@ -415,8 +419,11 @@ def break_the_folder(w, rnd, data):
 @step(1)
 def read_without_a_right_to_write(w, rnd, data):
     path = known(w, rnd)
+    came_from_a_backup = rnd.random() < 0.5
 
     def look():
+        if came_from_a_backup and not w.lone_copy:  # without the hidden folder
+            shutil.rmtree(w.vault / ".knowledgeos", ignore_errors=True)
         for folder, names, files in os.walk(w.vault, topdown=False):
             for name in files + names:
                 child = os.path.join(folder, name)

@@ -44,7 +44,7 @@ MUTATIONS = [
             section = _line.split(":", 1)[1].strip()
         if _line.startswith("proposal_mode:"):
             mode = _line.split(":", 1)[1].strip()
-    validated = {"patch": patch, "section": section, "mode": mode}
+    validated = {"patch": patch, "section": section, "mode": mode, "stands": "", "shown": patch}
     return {
         "path": path,''',
     ),
@@ -402,13 +402,13 @@ MUTATIONS = [
         # Round 13 MEDIUM: flatten every line to the file's dominant ending.
         "reads.approving_one_line_keeps_every_other_line_ending",
         "knowledgeos/gate.py",
-        """    write_preserving_endings(path, text)""",
+        """    write_preserving_endings(self_path, text, errors="surrogateescape")""",
         """    from knowledgeos.textio import atomic_write, dominant_newline
 
     original = b""
     with contextlib.suppress(OSError):
-        original = path.read_bytes()
-    atomic_write(path, text, dominant_newline(original) if original else "\\n")""",
+        original = self_path.read_bytes()
+    atomic_write(self_path, text, dominant_newline(original) if original else "\\n")""",
     ),
     (
         # Round 13 LOW: an undecidable query silently counts as a match, so a removed
@@ -555,7 +555,7 @@ MUTATIONS = [
         ],
     ),
     (
-        "autopilot.a_note_that_failed_is_counted",
+        "autopilot.a_partial_rebuild_is_not_success",
         "knowledgeos/indexer.py",
         '''        if failed:''',
         '''        if False:''',

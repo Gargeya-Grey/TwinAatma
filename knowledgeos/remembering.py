@@ -464,11 +464,39 @@ def _flat_reading_excludes(lines: list[str]) -> bool:
     return _pairs_exclude(parse_frontmatter_block("\n".join(lines)).items())
 
 
-def _names_a_mark(line: str) -> bool:
-    """Whether a key of privacy stands on the line, in any place and also when it is written with codes."""
-    line = re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))", lambda code: chr(int(code[1] or code[2], 16)), line)
-    line = re.sub(r"(?<!\S)[&*!]\S*", ",", line)  # an anchor or a tag before the key
-    return any(marks.is_a_key(part) for part in re.split(r"[^\w\s-]+", line))
+_CODE = re.compile(r"\\(?:U([0-9a-fA-F]{8})|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))")
+_NODE_SIGN = re.compile(r"(?<![^\s\[{,])[&!*][^\s,\]}]*")  # a tag, an anchor or an alias
+
+
+_ENTRY_SIGN = re.compile(r"[\n{}\[\],:]")
+# `[a, b]`, one text, a list below, or a text on the next line. The sizes are limited, because every request asks this.
+_ENTRY_VALUE = re.compile(r"[ \t]*\[([^\]]{0,2000})|[ \t]*([^\s,}\]#][^\n,}\]]{0,300})|[ \t]*((?:\n[ \t]*-[^\n]{0,300}){1,50})|[ \t]*\n[ \t]+([^\n]{1,300})")
+
+
+def _says_private(lines) -> bool:
+    """Whether an entry that closes a note stands anywhere in these lines, also in a form that is not read.
+
+    For lines of which nobody can say whether they are metadata or ordinary words. So the
+    value has to be a known word: `Private: call mom` is no mark.
+    """
+    def sign(code):
+        number = int(code[1] or code[2] or code[3], 16)
+        return chr(number) if number < 0x110000 else ""
+
+    said = _CODE.sub(sign, "\n".join(line for line in lines if line.strip()))
+    named = dict(re.findall(r"&([^\s,\[\]{}&]{1,100})[ \t]+([^\n,{}\[\]]{1,200})", said))
+    said = re.sub(r"\*([^\s,\[\]{}:]{1,100})", lambda alias: named.get(alias[1], alias[0]), said)
+    said = re.sub(r"\n[ \t]*:(?=\s)", ":", _NODE_SIGN.sub("", said))  # `? key`, and its value on the next line
+    start = 0
+    for end in _ENTRY_SIGN.finditer(said):
+        key, start = said[start:end.start()].strip().lstrip("?- "), end.end()
+        if end[0] != ":" or len(key) > 100 or not marks.is_a_key(key):
+            continue
+        value = _ENTRY_VALUE.match(said, start)
+        words = next(filter(None, value.groups()), "") if value else ""
+        if marks.clearly_closes(key, [_YAML_COMMENT.sub("", label).strip(" \t-\"'[]") for label in re.split(r"[,\n]", words)]):
+            return True
+    return False
 
 
 def _reason_below_an_empty_block(below: list[str]):
@@ -485,13 +513,48 @@ def _reason_below_an_empty_block(below: list[str]):
         return "not_understood"
     opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
     reason = metadata_reason("\n".join(rest if opened else ["---", *rest]))
-    if opened or above[-1].strip():
-        return reason
-    # Below an empty line an ordinary text can begin. There a block has an end, and only a mark counts.
-    inside, closing = _to_the_closing(rest)
-    if reason is None or not closing or opens_as_prose(inside):
+    inside, closing = _to_the_closing([rest[0][3:], *rest[1:]] if opened else rest)
+    together = not above or above[-1].strip()
+    if reason is None or together and (opened or closing and all(map(str.strip, inside))):
+        return reason  # it stands below the rule line, with an end and no empty line: a block like any other
+    # An ordinary text can begin here (`Date: 2026-12-28`, and then a sentence). Only a mark counts.
+    if not closing:
+        inside = inside[:next((number for number, line in enumerate(inside) if not line.strip()), len(inside))]
+    if opens_as_prose(inside):
         return None
-    return reason if reason == "marked" or any(map(_names_a_mark, inside)) else None
+    return "marked" if closing and reason == "marked" and _is_read(inside) or _says_private(inside) else None
+
+
+def _is_read(lines) -> bool:
+    try:
+        _entries(_plain_lines(lines))
+    except _NotUnderstood:
+        return False
+    return True
+
+
+def _plain_lines(lines) -> list[str]:
+    """The lines of a block as the reader takes them. A sign that is odd here raises."""
+    # Before the comment lines are set aside: a full parser ends a comment at a
+    # character that is odd here, and reads a key after it.
+    if _ODD_CONTROL.search("\n".join(lines)):
+        raise _NotUnderstood("a control character")
+    lines = [_ODD_SPACE.sub("_", line) for line in lines]
+    if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
+        raise _NotUnderstood("a tab before a line")
+    return lines
+
+
+def _entries(lines) -> _Mapping:
+    """The entries of a block. A form that the reader does not take apart raises."""
+    reader = _BlockReader(lines)
+    start = reader.peek()
+    if start is None or _DASH.match(start.strip()):
+        raise _NotUnderstood("a list where the keys should be")
+    pairs = reader.mapping(_indent(start))
+    if reader.peek() is not None:
+        raise _NotUnderstood("a line that stands outside the block")
+    return pairs
 
 
 def metadata_reason(text: str = ""):
@@ -510,26 +573,11 @@ def metadata_reason(text: str = ""):
         return "marked"
     if not plain:
         return "not_understood"
-    # Before the comment lines are set aside: a full parser ends a comment at a
-    # character that is odd here, and reads a key after it.
-    if _ODD_CONTROL.search("\n".join(lines)):
-        return "not_understood"
-    lines = [_ODD_SPACE.sub("_", line) for line in lines]
-    if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
-        return "not_understood"
-    if opens_as_prose(lines):
-        return None
-    reader = _BlockReader(lines)
     try:
-        start = reader.peek()
-        if _DASH.match(start.strip()):
-            raise _NotUnderstood("a list where the keys should be")
-        pairs = reader.mapping(_indent(start))
-        if reader.peek() is not None:
-            raise _NotUnderstood("a line that stands outside the block")
+        lines = _plain_lines(lines)
+        return None if opens_as_prose(lines) else "marked" if _tree_excludes(_entries(lines)) else None
     except _NotUnderstood:
         return "not_understood"
-    return "marked" if _tree_excludes(pairs) else None
 
 
 def marked_excluded(text: str = "", metadata=None) -> bool:
@@ -713,45 +761,95 @@ def _note_names(line):
 
 
 # A line that the toolkit writes into a note by itself says nothing about the person.
-_OWN_LINE = re.compile(r"\s*_Captured via Memory API\._\s*\Z")
+_OWN_LINE = re.compile(r"\s*(?:_Captured via Memory API\._|Manual apply: review and edit `[^\n]*` \(auto-apply not enabled[^\n]*"
+                       r"|This is a scratch draft you review; it is not a Self proposal and grants no access\.)\s*\Z")
 _ORIGIN = re.compile(r"\s*Imported from [^\n]{1,300}\.\s*\Z")
-_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)")
-
-
+_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.S)
 # Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
-_OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture|Note proposal) — |Proposed update for )?(?:Session \d{4}-\d\d-\d\d\Z)?")
+_OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture — )?(?:Session \d{4}-\d\d-\d\d\Z)?|(?:Note proposal — |Proposed update for ).*)")
 
-
+_FIRST_LINK = re.compile(r"[^\w\[]*(?:" + _LINK.pattern + ")")
 _HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
-
-
-# Metadata keys whose value says where a note belongs. The next note of the same project has it too.
-_GROUPS = frozenset("project area source author owner category categories tags topic related".split())
 _TAG_LINE = re.compile(r"\s*(?:#[^\s#]+\s*)+\Z")
+# When a note was written: `**Date:** 2026-12-28 10:30`.
+_WRITTEN = re.compile(r"\W*(?:(?:date|day|time|week(?: of)?|(?:last )?(?:updated|modified|edited)|created|written)(?: on| at)?\W+)?"
+                      r"\d{4}-\d\d-\d\d(?:[T ,]*\d\d:\d\d(?::\d\d)?Z?)?\W*\Z", re.I)
+_TABLE_RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*\Z")
+# Metadata keys whose value says where a note belongs. The next note of the same project has it too.
+_GROUPS = frozenset("""project projects area source sources author authors owner category categories tags topic topics related aliases
+    company organisation organization client customer team course class series location place venue channel attendees participants
+    people type status schema priority stage phase proposal_target""".split())
+_KEY_BEFORE = re.compile(r"\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
+_METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
+
+
+def _metadata_texts(text):
+    """The texts in the metadata block, also in a list, a mapping, a comment or on several lines.
+
+    It is read as it stands. A reader of values does not see every place where words can be.
+    """
+    block, entries, group = _metadata_lines(text), [], False
+    for line in block[0] if block else ():
+        key = _KEY_BEFORE.match(line)
+        if line.strip() and not line[0].isspace() and not _DASH.match(line):
+            group = bool(key) and marks.plain(key[0].strip().rstrip(":")) in _GROUPS
+            entries.append([])
+        said = " ".join(_YAML_COMMENT.findall(line)) if group else _KEY_BEFORE.sub("", line, count=1).strip()
+        if said:
+            entries = entries or [[]]
+            entries[-1].append(said)
+    for lines in entries:
+        for words in {*lines, " ".join(lines)}:
+            for piece in (words.strip("\"'"), *(_KEY_BEFORE.sub("", part, count=1) for part in _METADATA_SIGN.split(words))):
+                piece = _OWN_WORDS.sub("", piece.strip())
+                yield from {piece, *SENTENCE_END.split(piece)}
+
+
+def _body_lines(text):
+    """``(line, whether it is the head of a table)``: the lines of the body that a person wrote, without comments."""
+    frontmatter, body = split_frontmatter(text)
+    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]
+    lines = _COMMENT.sub("", body).splitlines()
+    for line, following in zip(lines, [*lines[1:], ""]):
+        if line.strip() and not any(form.match(line) for form in (*own, _TAG_LINE, _WRITTEN, _TABLE_RULE)):
+            yield line, "|" in line and "|" in following and _TABLE_RULE.match(following) is not None
 
 
 def _heads(text):
-    """``(words, level)`` of the title, of each other metadata text, each heading and each comment of a note.
+    """``(words, fewest)`` of each text in a note that is no sentence of its body.
 
-    These are the words that several notes can have in common: a project, a heading, the
-    comment of a template.
+    The title, the other metadata, the headings, the cells of tables and the comments. Several
+    notes can have them in common. ``fewest`` is how many words such a text needs to say
+    something about one note.
     """
-    frontmatter, body = split_frontmatter(text)
-    for key, value in frontmatter.items():
-        if key in ("title", "description"):
-            if isinstance(value, str):
-                yield _OWN_WORDS.sub("", value), 1
-        elif key not in _GROUPS:
-            for words in value if isinstance(value, list) else [value]:
-                # A date, an id and an address are no sentence, and the next note can have the same.
-                if isinstance(words, str) and (len(words.split()) > 4 or BY_LETTER.search(words)):
-                    yield words, 2
-    for line in body.splitlines():
+    for words in _metadata_texts(text):
+        # A date, an id and an address are no sentence, and the next note can have the same.
+        if not _WRITTEN.match(words) and (len(words.split()) > 1 or BY_LETTER.search(words)):
+            yield words, 3
+    for line, heads_a_table in _body_lines(text):
         heading = _HEADING.match(line)
         if heading:
-            yield _OWN_WORDS.sub("", heading[2]), len(heading[1])
-        for comment in _COMMENT.finditer(line):
-            yield comment[1], 2
+            yield _OWN_WORDS.sub("", heading[2]), 3 if len(heading[1]) == 1 else 5
+        elif line.count("|") > 1:
+            yield from ((cell, 5 if heads_a_table else 4) for cell in _LINK.sub(r"\1\2", line).split("|"))
+    for comment in _COMMENT.finditer(split_frontmatter(text)[1]):
+        yield from ((words, 3) for line in comment[1].splitlines() for words in SENTENCE_END.split(line))
+
+
+def _sentences(text):
+    """``(sentence, prints)`` of the body, without the prints of the names of other notes in it."""
+    for line, heads_a_table in _body_lines(text):
+        if heads_a_table or _HEADING.match(line):
+            continue
+        names = _note_names(line)
+        if names and not re.search(r"\w", _LINK.sub("", line)):
+            continue  # an entry of an index: the name of another note, and nothing about this one
+        named = {found for name in names for found in _sentence_prints(name)}
+        said = [_LINK.sub(r"\1\2", line)]
+        if names and _FIRST_LINK.match(line):  # `- [[Clinic]] I moved to Pune`: the words behind the name say it alone
+            said.append(_LINK.sub(r"\1\2", _FIRST_LINK.sub("", line)))
+        for sentence in (sentence for words in said for sentence in SENTENCE_END.split(words)):
+            yield sentence, set(_sentence_prints(sentence)) - named
 
 
 def _length(sentence):
@@ -759,48 +857,37 @@ def _length(sentence):
     return max(len(_plain_words(sentence)), len(BY_LETTER.findall(sentence)) // 2)
 
 
-def _lines_of_templates(vault):
-    """The lines that every note made from a template holds. They say nothing about one of them."""
+def _prints_of_templates(vault):
+    """What every note made from a template holds. It says nothing about one of them."""
     from knowledgeos.resources import toolkit_root
 
-    lines = set()
+    found = set()
     for folder in (toolkit_root() / "Templates", Path(vault) / "Templates"):
         for path in folder.glob("*.md"):
             with contextlib.suppress(OSError):
-                lines.update(line.strip() for line in path.read_text(encoding="utf-8", errors="replace").splitlines())
-    return lines
+                text = path.read_text(encoding="utf-8", errors="replace")
+                found.update(*(_sentence_prints(words) for words, _fewest in _heads(text)), *(prints for _words, prints in _sentences(text)))
+    return found
 
 
 def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
     """What identifies a forgotten text: its sentences, its title, its long headings.
 
     Two words such as "Next steps" stand in many notes that have nothing to do with this
-    one. They count only when the text holds nothing longer. ``common`` are the lines of
-    the templates. A title or a heading that another note has too (``heads_elsewhere``)
+    one. They count only when the text holds nothing longer. ``common`` is what the
+    templates hold. A title or a heading that another note has too (``heads_elsewhere``)
     does not count either: forgetting one weekly review must not hide the other ones.
     """
-    frontmatter, body = split_frontmatter(text)
     heads, telling, short = set(), set(), set()
-    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]
-    for words, level in _heads(text):
-        if (_length(words) >= (3 if level == 1 else 5) and words.strip() not in common
-                and f"{'#' * level} {words.strip()}" not in common and tuple(_plain_words(words)) not in heads_elsewhere):
+    for words, fewest in _heads(text):
+        if _length(words) >= fewest and tuple(_plain_words(words)) not in heads_elsewhere:
             heads.update(_sentence_prints(words))
-    for line in body.splitlines():
-        if line.strip() in common:
-            continue
-        line = _COMMENT.sub("", line)
-        if not line.strip() or _HEADING.match(line) or _TAG_LINE.match(line) or any(form.match(line) for form in own):
-            continue
-        names = _note_names(line)
-        if names and not re.search(r"\w", _LINK.sub("", line)):
-            continue  # an entry of an index: the name of another note, and nothing about this one
-        named = {found for name in names for found in _sentence_prints(name)}
-        for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
-            long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
-            (telling if long else short).update(set(_sentence_prints(sentence)) - named)
-    found = heads | (telling or short)
+    for sentence, prints in _sentences(text):
+        long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
+        (telling if long else short).update(prints)
+    found = heads - common | (telling - common or short - common)
     if not found:
+        frontmatter, body = split_frontmatter(text)
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
         found = set(_sentence_prints(str(title)))
     return [{kind: width, "sha256": digest} for kind, width, digest in sorted(found)]
@@ -1376,7 +1463,7 @@ class RememberingPolicy:
         for path in iter_notes(self.vault):
             if path.relative_to(self.vault.resolve()).as_posix() != relative:
                 text = self.read(path)
-                found.update(tuple(_plain_words(words)) for words, _level in _heads(text or ""))
+                found.update(tuple(_plain_words(words)) for words, _fewest in _heads(text or ""))
         return found
 
     def forget(self, path, expected):
@@ -1389,7 +1476,7 @@ class RememberingPolicy:
                 return
             record = {
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "fingerprints": _fingerprints(text, _lines_of_templates(self.vault), self._heads_elsewhere(relative)),
+                "fingerprints": _fingerprints(text, _prints_of_templates(self.vault), self._heads_elsewhere(relative)),
             }
             self._publish("forgotten", relative, record)
 

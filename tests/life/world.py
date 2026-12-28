@@ -305,6 +305,8 @@ class World:
             for where, text in (("doctor", doctor), ("the start of a chat", json.dumps(start, ensure_ascii=False)), ("the hook", opened),
                                 ("`memory_get_note`", json.dumps(by_name, ensure_ascii=False)),
                                 ("`self summary`", self.cli("self", "summary", "--vault", self.vault)[1])):
+                if where == "`memory_get_note`" and "error" in by_name:
+                    continue  # one line of it was forgotten, so by its name nothing of it is given
                 if not re.search(r"(?i)(profile|self\.md)[^\n]*(changed|not approved|differs|did not approve)", text):
                     raise Broken(7, f"the profile was changed without a yes, and {where} does not say so")
 

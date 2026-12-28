@@ -47,27 +47,99 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(all(token.encode() not in path.read_bytes() for path in self.vault.rglob("*") if path.is_file()), "capture persisted excluded material")
 
     def test_a_sentence_of_a_forgotten_note_is_withheld_wherever_it_stood(self):
-        said = "My rare illness is called the zeta fever"
+        for said in ("My rare illness is called the zeta fever", "I live in zeta", "zeta fever came back"):
+            self.forget_and_say_again(said)
+
+    def forget_and_say_again(self, said):
         places = {
             "below the links": f"# Visit\n\nMet on Tuesday.\n\n## Links\n- [[Clinic]]\n\n## Private\n{said}.\n",
             "among the links": f"# Visit\n\nMet on Tuesday.\n\n## Links\n- [[Clinic]] {said}.\n",
             "in a comment": f"# Visit\n\nMet on Tuesday.\n\n<!-- {said} -->\n",
             "behind a comment": f"# Visit\n\nMet on Tuesday.\n\n<!-- later --> {said}.\n",
             "in the metadata": f"---\ntitle: Visit\nsummary: {said}\n---\n\nMet on Tuesday.\n",
+            "under a key of their own": f"---\ntitle: Visit\nmy_state: {said}\n---\n\nMet on Tuesday.\n",
+            **{f"in the metadata, as {form!r}": f"---\ntitle: Visit\n{form.format(said, *said.split(' ', 1))}\n---\n\nMet on Tuesday.\n" for form in (
+                "remarks:\n  - all fine\n  - {0}", "remarks: [fine, '{0}', x]", "remarks: {{a: {0}, b: c}}", "summary: |\n  {0}", "summary: >-\n  {1}\n  {2}",
+                "summary: {1}\n  {2}", "log:\n  - on: monday\n    text: \"{0}\"", "# {0}", "project: x  # {0}", "summary: All fine. {0}.")},
+            "in a comment of two lines": f"# Visit\n\nMet on Tuesday.\n\n<!-- later\n{said}\n-->\n",
             "in a link to a page": f"# Visit\n\nMet on Tuesday.\n\n- [{said}](https://example.org/z)\n",
             "behind words of an import": f"# Visit\n\nMet on Tuesday.\n\nImported from Italy. {said}.\n",
             "in a list": f"# Visit\n\n- Met on Tuesday.\n- [ ] {said}\n",
             "in a table": f"# Visit\n\n| a | b |\n|---|---|\n| {said} | x |\n",
         }
         for number, (place, text) in enumerate(places.items()):
-            with self.subTest(place=place):
-                word = f"zeta{number}"
-                note = self.vault / f"Inbox/visit-{number}.md"
+            with self.subTest(place=place, said=said):
+                word = f"zeta{len(said)}x{number}"
+                name = f"Inbox/visit-{word}.md"
+                note = self.vault / name
                 note.parent.mkdir(exist_ok=True)
                 note.write_text(text.replace("zeta", word), encoding="utf-8")
-                self.assertTrue(self.api.forget(f"Inbox/visit-{number}.md", hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
+                self.assertTrue(self.api.forget(name, hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
                 again = self.api.capture("Copy", said.replace("zeta", word) + ".")
                 self.assertFalse(again.get("ok"), again)
+
+    def forget_one_of_two(self, first, second, *, later):
+        """Two notes of one kind. The first is forgotten, before or after the second is written."""
+        self.tearDown()
+        self.setUp()
+        paths = [self.vault / "Inbox" / name for name in ("one of a kind.md", "another one.md")]
+        paths[0].parent.mkdir(exist_ok=True)
+        for path, text in zip(paths, (first, second) if not later else (first,)):
+            path.write_text(text, encoding="utf-8")
+        self.assertTrue(self.api.forget("Inbox/one of a kind.md", hashlib.sha256(paths[0].read_bytes()).hexdigest()).get("ok"))
+        paths[1].write_text(second, encoding="utf-8")
+        answer = MemoryAPI(self.vault).get_note("Inbox/another one.md")
+        self.assertNotIn("error", answer)
+
+    def test_forgetting_a_note_from_a_template_hides_no_other_note_from_it(self):
+        from knowledgeos.resources import toolkit_root
+
+        templates = sorted((toolkit_root() / "Templates").glob("[!.]*.md"))
+        self.assertGreater(len(templates), 20)
+        for template in templates:
+            text = template.read_text(encoding="utf-8")
+            first, second = (text.replace("{{title}}", title).replace("{{date}}", date) + f"\n{fact}\n" for title, date, fact in (
+                ("Alpha One", "2026-12-27", "The first fact stands here."), ("Beta Two", "2026-12-28", "Another thing was said.")))
+            for later in (True, False):
+                with self.subTest(template=template.name, later=later):
+                    self.forget_one_of_two(first, second, later=later)
+
+    def test_forgetting_a_note_hides_no_other_note_of_the_same_form(self):
+        forms = {
+            "a table": "| Date | Topic | Status of it |\n|---|:--:|---|\n| 1 | {0} | open |\n",
+            "rows of a table": "| Task | State |\n|---|---|\n| {0} | waiting for review |\n",
+            "a date": "**Date:** 2026-12-28\n{0}.\n",
+            "a date and a time": "Last updated: 2026-12-28 10:30\n\n{0}.\n",
+            "a date in the metadata": "---\ncreated: 2026-12-28 10:30\nproject: The long way home\nauthor: Asha R K\n---\n{0}.\n",
+        }
+        for name, form in forms.items():
+            for later in (True, False):
+                with self.subTest(form=name, later=later):
+                    self.forget_one_of_two(form.format("The clinic called about results"), form.format("Bring lamps to the party"), later=later)
+
+    def test_forgetting_a_note_of_the_toolkit_hides_no_other_one(self):
+        kinds = {
+            "a proposal for a note": lambda word: self.api.propose_note_update(f"Concepts/{word}.md", f"Correct {word}", f"New {word} words.")["proposal_path"],
+            "a saved fact": lambda word: self.api.capture(f"About {word}", f"The {word} heron stands in the pond.")["path"],
+            "the summary of a chat": lambda word: self.summary_of_a_chat(f"We spoke about {word} today."),
+        }
+        for name, write in kinds.items():
+            for later in (True, False):
+                with self.subTest(kind=name, later=later):
+                    self.tearDown()
+                    self.setUp()
+                    for word in ("alpha", "beta"):
+                        (self.vault / "Concepts").mkdir(exist_ok=True)
+                        (self.vault / f"Concepts/{word}.md").write_text(f"# {word}\n\nWords about {word}.\n", encoding="utf-8")
+                    first = write("alpha")
+                    second = None if later else write("beta")
+                    self.assertTrue(self.api.forget(first, hashlib.sha256((self.vault / first).read_bytes()).hexdigest()).get("ok"))
+                    self.assertNotIn("error", MemoryAPI(self.vault).get_note(second or write("beta")))
+                    self.assertNotIn("error", MemoryAPI(self.vault).get_note("Concepts/alpha.md"))
+
+    def summary_of_a_chat(self, summary):
+        session = self.api.session_start(task_hint="")["session_id"]
+        return self.api.session_end(summary, session_id=session)["captured"]["path"]
 
     def test_forgetting_a_note_hides_no_note_that_it_names(self):
         title = "We moved the long garden party to the big hall in Pune"

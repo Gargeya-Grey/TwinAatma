@@ -231,10 +231,17 @@ def write_notes_from_a_template(w, rnd, data):
     if not names:
         raise Skip
     text = (w.vault / "Templates" / rnd.choice(names)).read_text(encoding="utf-8")
-    for _ in range(2):
+    text += rnd.choice(("", "\n**Date:** 2026-12-28\n", "\n| Date | Topic | State of it |\n|---|---|---|\n"))
+    forgotten = rnd.random() < 0.4
+    for turn in range(2):
         ask = f"Plan {rnd.randrange(10**6)}"
         body = re.sub(r"(?m)^title:.*$", f"title: {ask}", text, count=1) + f"\nThis one is about {ask}.\n"
-        by_hand(w, f"Projects/{ask}.md", body, ask)
+        name = f"Projects/{ask}.md"
+        by_hand(w, name, body, ask)
+        if forgotten and not turn:  # the next note from the same template has nothing to do with it
+            if not forget_path(w, name).get("ok"):
+                raise Broken(6, "forgetting is refused")
+            is_gone(w, f"This one is about {ask}")
 
 
 @step(4)
@@ -340,8 +347,12 @@ def write_a_private_note(w, rnd, data):
     if was_open:
         w.write(name, f"---\ntitle: Matter {number}\n---\n\n{line}\n")
         w.keep_promises(rnd, data)
-    above = rnd.choice(("",) * 5 + ("---\n---\n\n", "---\n# mine\n---\n", "---\n...\n", "---\n\n--- # two\n\n")) or "---\n"
-    w.write(name, f"{above}title: Matter {number}\n{mark['meta']}\n---\n\n{line}\n")
+    odd = rnd.choice(("",) * 6 + ("{access: restricted}", "tags: &x [restricted]", '"\\U00000070rivacy": private', "privacy: private\nnote: x"))
+    if odd:  # below an empty block, in a form that is not read, and sometimes without an end
+        mark = {"meta": odd}
+    above = "---\n---\n\n" if odd else rnd.choice(("",) * 5 + ("---\n---\n\n", "---\n# mine\n---\n", "---\n...\n", "---\n\n--- # two\n\n")) or "---\n"
+    head = "" if odd else f"title: Matter {number}\n"
+    w.write(name, f"{above}{head}{mark['meta']}\n{'' if odd and rnd.random() < 0.5 else '---'}\n\n{line}\n")
     w.closed[name] = line
     try:
         w.tool("memory_get_note", path_or_id=name, _scan=False)
@@ -362,6 +373,16 @@ def write_an_open_note(w, rnd, data):
     ask = f"Open matter {rnd.randrange(10**6)}"
     meta = mark["meta"] if re.search(r"(?m)^title:", mark["meta"]) else f"title: {ask}\n{mark['meta']}"
     by_hand(w, f"Projects/{ask}.md", f"---\n{meta}\n---\n\n{ask} is for all.\n", ask)
+
+
+@step(1)
+def write_below_a_framed_title(w, rnd, data):
+    """Two rule lines around a title, or a rule line drawn twice, and then ordinary words."""
+    ask = f"Framed matter {rnd.randrange(10**6)}"
+    above = rnd.choice((f"---\n# {ask}\n---\n", "---\n---\n\n", "---\n\n---\n"))
+    said = rnd.choice(("Date: 2026-12-28\nWe discussed launch.", "- **Step 1**: buy milk\n- **Step 2**: call mom", "**Summary**: all went fine.",
+                       "Private: call mom\nThen the shop."))
+    by_hand(w, f"Projects/{ask}.md", f"{above}{said}\n\n{ask} is for all.\n", ask)
 
 
 def forget_path(w: World, path: str) -> dict:

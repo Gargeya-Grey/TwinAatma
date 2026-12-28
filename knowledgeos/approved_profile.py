@@ -58,6 +58,7 @@ class Change(NamedTuple):
 
 
 def _cut(line: str) -> str:
+    line = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", line)  # one such sign takes six bytes in an answer
     return line.encode("utf-8", "replace")[:NAMED_BYTES].decode("utf-8", "ignore")
 
 

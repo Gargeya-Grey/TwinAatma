@@ -201,6 +201,14 @@ class InstallTheHooks(TempVaultCase):
         self.settings.write_bytes(payload)
         return payload
 
+    def test_the_first_settings_file_is_made_on_a_disk_without_links(self):
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch("os.link", side_effect=OSError(45, "Operation not supported")):
+            done, message = self.install()
+        self.assertTrue(done, message)
+        self.assertIn("hooks", self.held())
+        self.assertEqual([path.name for path in self.settings.parent.iterdir()], ["settings.json"])
+
     def test_a_number_that_a_rewrite_would_change_leaves_the_file_alone(self):
         for text in ('{"precise": 1.234567890123456789}', '{"huge": 1e999}', '{"deep": [{"n": -1e999}]}',
                      '{"zero": -0}', '{"deep": [{"zero": -0}]}'):

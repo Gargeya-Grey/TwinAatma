@@ -1178,7 +1178,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             for key, value in identity.get("sections", {}).items():
                 if len(value.encode("utf-8")) <= budget:
                     continue
-                excerpt, start = _excerpt_in_bytes(value, ctx.get("task_hint", ""), budget)
+                excerpt, start = _task_excerpt(value, ctx.get("task_hint", ""), budget)
                 ranges = identity.setdefault("section_excerpt_ranges", {})
                 previous = ranges.get(key, {"start": 0, "total_chars": len(value)})
                 ranges[key] = {"start": previous["start"] + start,
@@ -1205,7 +1205,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             if room < 200:
                 ranked.pop()
             else:
-                excerpt, start = _excerpt_in_bytes(ranked[0]["excerpt"], ctx.get("task_hint", ""), room)
+                excerpt, start = _task_excerpt(ranked[0]["excerpt"], ctx.get("task_hint", ""), room)
                 begin = int(ranked[0].get("excerpt_start") or 0) + start
                 ranked[0].update(excerpt=excerpt, excerpt_truncated=True, excerpt_start=begin, excerpt_end=begin + len(excerpt))
             _partial_context(ctx, "relevant.ranked")
@@ -1695,18 +1695,8 @@ def _refresh_display_fields(
         row[key] = rendered
 
 
-def _excerpt_in_bytes(body: str, task_hint: str, max_bytes: int) -> tuple[str, int]:
-    """An excerpt whose UTF-8 form fits. A sign takes one to four bytes, so characters say little."""
-    chars = len(body)
-    while True:
-        excerpt, start = _task_excerpt(body, task_hint, chars)
-        size = len(excerpt.encode("utf-8"))
-        if size <= max_bytes or chars <= 1:
-            return excerpt, start
-        chars = max(1, min(chars - 1, len(excerpt) * max_bytes // size))
-
-
 def _task_excerpt(body: str, task_hint: str, max_chars: int) -> tuple[str, int]:
+    """A passage of at most ``max_chars`` signs, and of as many bytes: a sign takes one to four."""
     matcher = _FtsMatcher(task_hint, context=True)
     try:
         return matcher.excerpt(body, max_chars)

@@ -443,10 +443,14 @@ class BelowAnEmptyBlock(unittest.TestCase):
     def test_the_first_block_that_holds_something_decides(self):
         rng, judged = random.Random(28122026), 0
         for _ in range(12000):
-            block = rng.choice(MARKED)
+            block, empty = rng.choice(MARKED), rng.randint(0, 2)
             if rng.random() < 0.3:
-                block = changed(rng, block)
-            above = ["---", *rng.choices(self.LINES, k=rng.randint(0, 4)), rng.choice(["---", "--- # c", "..."]), *[""] * rng.randint(0, 2)]
+                # Below or around an empty line there can be ordinary writing. There a word that nobody
+                # knows (`privacy: prvate`) is no mark. `test_privacy_marks.py` has the known ones.
+                block, empty = changed(rng, block), 0
+                if not all(map(str.strip, re.split(r"\r\n|\r|\n", block))):
+                    continue
+            above = ["---", *rng.choices(self.LINES, k=rng.randint(0, 4)), rng.choice(["---", "--- # c", "..."]), *[""] * empty]
             text = "\n".join([*above, block, rng.choice(["---", "--- # end", "...", "... "]), "The body.", ""])
             try:
                 document = first_document_with_content(text)

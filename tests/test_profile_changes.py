@@ -70,6 +70,9 @@ class AProfileThatWasEditedAsAFile(ProfileCase):
         for command in ("doctor", "self pending", "self summary"):
             code, out, _err, _ = self.run_cli(*command.split(), "--vault", str(self.vault))
             self.assertIn("changed outside", out, command)
+        for name in ("People/Self.md", "People/../People/Self.md", *(["people/self.md"] if (self.vault / "people/self.md").exists() else [])):
+            code, out, _err, _ = self.run_cli("self", "summary", "--vault", str(self.vault), "--path", name)
+            self.assertIn("changed outside", out, name)
         for name in ("People/Self.md", "people/self.md"):
             self.assertEqual(self.api().get_note(name)["changed_outside_approval"]["not_approved"], [PLANTED])
         found = self.api().search(PLANTED.strip("*- ."))

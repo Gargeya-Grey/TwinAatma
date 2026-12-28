@@ -297,7 +297,7 @@ def _self_summary(argv: list[str]) -> int:
             raise PolicyError(EXCLUDED)
         frontmatter, body = split_frontmatter(text)
         model = SelfModel(path, frontmatter, body, _split_sections(body))
-        changed = approved_profile.change(vault, path) if path == vault / "People" / "Self.md" else None
+        changed = approved_profile.change(vault, path) if (vault / "People/Self.md").exists() and path.samefile(vault / "People/Self.md") else None
         told = {"changed_outside_approval": changed.for_assistant(text)} if changed else {}
         summary = policy.release({**model.summary(), **told})
     except PolicyError as error:

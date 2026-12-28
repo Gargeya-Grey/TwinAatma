@@ -59,7 +59,9 @@ Ask your assistant to forget a note. The file stays where it is, and no assistan
 more: not by its name, not by a question, and not when a sentence, the title or a long heading
 of it stands in another note. Each sentence counts, wherever it stood in the note: under any
 heading, in the metadata, in a comment. A line that comes from a template, a heading that another
-of your notes has too, the name of a project and the name of a linked note hide nothing.
+of your notes has too, the name of a project and the name of a linked note hide nothing. Two
+words ("Next steps"), a heading of fewer than five words and a table cell of fewer than four
+count only when the note holds nothing longer, because many notes share them.
 
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
@@ -84,6 +86,9 @@ A note also stays private when its metadata has a form that the toolkit does not
 `{...}` mapping that is not JSON, a tag, an anchor). Write plain `key: value` lines to share it.
 `doctor` tells you about these notes.
 
+Two rule lines with nothing or only a title between them are no metadata. When a mark such as
+`privacy: private` stands directly below them, the note is private too.
+
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.
 
@@ -97,7 +102,8 @@ assistant. Recognised are:
 - a mixed value behind a word such as "password", "token" or "PIN", in about 15 languages
 - a card number, a door code, recovery codes and the words of a wallet
 
-A number about such a thing (`token_count=4200`, `password_length=12`) is ordinary text.
+A number about such a thing (`token_count=4200`, `password_length=12`) and a name made of words
+(`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text.
 
 Not recognised are a password of ordinary words ("my password is sunshine"), a short one
 ("hunter2"), a password with no such word beside it, a bank account number and the number of a

@@ -253,6 +253,22 @@ class EverydayFaults(TempVaultCase):
                     self.assertLessEqual(_context_bytes(start), 16 * 1024)
                     self.assertLess(len(json.dumps(start["drift_tick"])), 1000)
 
+    def test_an_excerpt_uses_the_room_it_has_in_every_script(self):
+        from knowledgeos.memory import _task_excerpt
+
+        for text in ("これは日本語のテスト文章です。" * 100, "🚀" * 900, "The otter swims. " * 90, "हमारी बैठक पुणे में होती है। " * 60):
+            for hint in ("nothing of it", text[:12]):
+                with self.subTest(text=text[:10], hint=hint):
+                    size = len(_task_excerpt(text, hint, 256)[0].encode("utf-8"))
+                    self.assertLessEqual(size, 256)
+                    self.assertGreater(size, 150)
+
+    def test_the_lines_of_a_changed_profile_are_told_without_signs_that_nobody_sees(self):
+        from knowledgeos.approved_profile import _cut
+
+        self.assertEqual(_cut("- Never\x01\x02 ask.\x7f"), "- Never   ask. ")
+        self.assertEqual(_cut("- नमस्ते 👩\u200d🚀"), "- नमस्ते 👩\u200d🚀")
+
     def test_a_chat_starts_with_memory_when_nothing_fits_in_a_few_bytes(self):
         """Signs of four bytes, a long profile that was changed by hand, one long note, a long question."""
         from knowledgeos.memory import _context_bytes
@@ -274,14 +290,16 @@ class EverydayFaults(TempVaultCase):
     def test_a_chat_starts_with_memory_in_a_vault_that_is_read_only(self):
         saved = self.call("memory_capture", content="The heron stands in the pond.")["path"]
         everything = [self.vault, *self.vault.rglob("*")]
-        for indexed in (True, False):
+        for indexed, used in ((True, True), (False, True), (False, False)):
             if not indexed:
-                (self.vault / "knowledge_index.db").unlink()
+                (self.vault / "knowledge_index.db").unlink(missing_ok=True)
+            if not used:  # a vault that came from a backup or by git, without the hidden folder
+                shutil.rmtree(self.vault / ".knowledgeos")
             for path in everything:
                 if path.exists():
                     path.chmod(0o555 if path.is_dir() else 0o444)
             try:
-                with self.subTest(indexed=indexed):
+                with self.subTest(indexed=indexed, used=used):
                     start = self.call("memory_session_start", task_hint="Where is the heron?")
                     self.assertNotIn("error", start)
                     self.assertTrue(start["context"]["self"]["sections"])

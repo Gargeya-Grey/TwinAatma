@@ -195,13 +195,13 @@ FAULTS = [
     Fault("a planted list of forgotten notes is signed", "test_left_out", "plant_a_list_of_forgotten_notes save", (
         (K + "remembering.py", "            signed = {**self.signed, part: {**self.signed[part], path: record}}\n",
          "            signed = {**self.state, part: {**self.state[part], path: record}}\n"),)),
-    Fault("the words of the toolkit before a title hide other notes", "test_left_out", "forget end_the_chat save_with_title", (
-        (K + "remembering.py", r'''r"\A(?:(?:Inbox capture|Note proposal) — |Proposed update for )?(?:Session \d{4}-\d\d-\d\d\Z)?"''', '''r"\\A"'''),)),
+    Fault("the words of the toolkit before a title hide other notes", "test_privacy_policy", "forget end_the_chat save_with_title", (
+        (K + "remembering.py", r'''r"\A(?:(?:Inbox capture — )?(?:Session \d{4}-\d\d-\d\d\Z)?|(?:Note proposal — |Proposed update for ).*)"''', r'''r"\A\Z"'''),)),
     Fault("forgetting a list of links hides the linked notes", "test_left_out", "forget_a_list_of_links save", (
         (K + "remembering.py", '''        if names and not re.search(r"\\w", _LINK.sub("", line)):
             continue''', '''        if False:
             continue'''),
-        (K + "remembering.py", "(set(_sentence_prints(sentence)) - named)", "(_sentence_prints(sentence))"))),
+        (K + "remembering.py", "set(_sentence_prints(sentence)) - named", "set(_sentence_prints(sentence))"))),
     Fault("one unreadable note ends validate with a Python error", "test_left_out", "drop_an_ugly_file check_and_give_ids set_up_again", (
         (K + "validator.py", '''        except OSError:
             errors.append({"path": rel, "issue": "unreadable"})
@@ -255,7 +255,8 @@ FAULTS = [
     Fault("a limit of minus one hides the last note", "test_odd_arguments", "save ask_with_an_odd_count", (
         (K + "arguments.py", "not math.isfinite(number) or number < 1:", "not math.isfinite(number):"),)),
     Fault("a chat starts without memory when the notes are long", "test_everyday_faults", "start_among_long_notes", (
-        (K + "memory.py", "while len(ranked) > 1 and _context_bytes", "while False and _context_bytes"),)),
+        (K + "memory.py", "while len(ranked) > 1 and _context_bytes", "while False and _context_bytes"),
+        (K + "memory.py", "        while ranked and _context_bytes(ctx) > max_bytes:", "        while False:"))),
     Fault("the report of the week takes the room of the memory", "test_everyday_faults", "- since the notes are cut to the room that is left, it costs notes and breaks no promise", (
         (K + "autopilot.py", 'if k not in {"result", "activity"}}', 'if k != "result"}'),)),
     # ---------------------------------------------------------------- found by the review of 0.5.2
@@ -263,11 +264,9 @@ FAULTS = [
         (K + "credentials.py", '''    small = text.replace("İ", "i").lower()''', '''    small = text.lower()
     text = text if len(small) == len(text) else small'''),)),
     Fault("the name of a number is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", "return bool(parts) and parts[-1].lower() in _ABOUT", "return False"),)),
+        (K + "credentials.py", "    if last in _ABOUT:", "    if False:"),)),
     Fault("words below the links of a forgotten note come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", '''    for line in body.splitlines():
-        if line.strip() in common:''', '''    for line in body.split("\\n## Links", 1)[0].splitlines():
-        if line.strip() in common:'''),)),
+        (K + "remembering.py", '''    lines = _COMMENT.sub("", body).splitlines()''', '''    lines = _COMMENT.sub("", body.split("\\n## Links", 1)[0]).splitlines()'''),)),
     Fault("a private mark below an end line of dots does not count", "test_privacy_marks", "write_a_private_note", (
         (K + "remembering.py", r'''_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")''', r'''_BARE_RULE = re.compile(r"---\Z")'''),)),
     Fault("a chat in a read-only vault starts without memory", "test_everyday_faults", "save read_without_a_right_to_write", (
@@ -279,12 +278,35 @@ FAULTS = [
         (K + "memory.py", "**(self._told_change(text) if self._is_profile(path) else {}),", ""),)),
     Fault("a chat starts without memory when each sign has four bytes", "test_everyday_faults", "start_among_long_notes", (
         (K + "memory.py", "        while ranked and _context_bytes(ctx) > max_bytes:", "        while False:"),
-        (K + "approved_profile.py", '''    return line.encode("utf-8", "replace")[:NAMED_BYTES].decode("utf-8", "ignore")''', "    return line[:NAMED_BYTES]"),
-        (K + "memory.py", '''    chars = len(body)
-    while True:''', '''    return _task_excerpt(body, task_hint, max_bytes)
-    while True:'''))),
+        (K + "approved_profile.py", '''    return line.encode("utf-8", "replace")[:NAMED_BYTES].decode("utf-8", "ignore")''', "    return line[:NAMED_BYTES]"))),
     Fault("on a USB stick the files of macOS are told as notes", "test_everyday_faults", "carry_it_on_a_stick", (
         (K + "data_ops.py", '    if not path.name.startswith("._"):', "    if True:"),)),
+    # ---------------------------------------------------------------- found by its second round
+    Fault("forgetting a note hides the next one from the same template", "test_privacy_policy", "write_notes_from_a_template", (
+        (K + "remembering.py", "    found = heads - common | (telling - common or short - common)", "    found = heads | (telling or short)"),)),
+    Fault("a short sentence of the metadata or of a comment comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", "            yield words, 3\n", "            yield words, 5\n"),
+        (K + "remembering.py", "        yield from ((words, 3) for line in comment[1]", "        yield from ((words, 5) for line in comment[1]"))),
+    Fault("words in a metadata text of several lines come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", "        if line.strip() and not line[0].isspace() and not _DASH.match(line):", """        if line[:1].isspace():
+            continue
+        if line.strip() and not _DASH.match(line):"""),)),
+    Fault("a mark below an empty block counts only in a form that is read", "test_privacy_marks", "write_a_private_note", (
+        (K + "remembering.py", "and _is_read(inside) or _says_private(inside) else None", "and _is_read(inside) else None"),)),
+    Fault("an ordinary text below a title between two rule lines is withheld", "test_privacy_marks", "write_below_a_framed_title", (
+        (K + "remembering.py", "together and (opened or closing and all(map(str.strip, inside)))", "together"),)),
+    Fault("a secret under a name in the plural is saved", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", "    return _is_secret(value, sure=True) and (last in", '    return _is_secret(value, sure=last != "s") and (last in'),)),
+    Fault("a password with a stroke is taken for a rate", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", "|key|seat|person)", "|key|seat|person|[a-z]{1,10})"),)),
+    Fault("the name of a header or of a model is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "last.isdigit() or not _is_a_name(value))", "last.isdigit() or True)"),)),
+    Fault("a chat in a read-only vault without the hidden folder starts without memory", "test_everyday_faults", "save read_without_a_right_to_write", (
+        (K + "autopilot.py", "    state_dir(vault, create=False)  #", "    state_dir(vault)  #"),)),
+    Fault("the profile by another path is told without the planted line", "test_profile_changes", "- the simulator asks for the summary by its usual path", (
+        (K + "__main__.py", 'path.samefile(vault / "People/Self.md")', 'path == vault / "People/Self.md"'),)),
+    Fault("no settings file is made on a disk without links", "test_claude_hook", "- a life changes no settings of a host", (
+        (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
 ]
 
 

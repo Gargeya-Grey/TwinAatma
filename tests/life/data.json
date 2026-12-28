@@ -2168,6 +2168,42 @@
   {
    "text": "Пароль от рабочего роутера и панели админа: Baikal#4920!North",
    "shape": "natural_sentence_ru"
+  },
+  {
+   "text": "pass¦word: 99a/sec¦ret",
+   "shape": "named_value"
+  },
+  {
+   "text": "tokens=aBc1¦2345",
+   "shape": "named_value"
+  },
+  {
+   "text": "auth_tokens=AbCd¦123456",
+   "shape": "named_value"
+  },
+  {
+   "text": "secrets: Blue¦Sky!Moun¦tain",
+   "shape": "named_value"
+  },
+  {
+   "text": "api_key_id=Xy9!¦kLm2¦Pq",
+   "shape": "named_value"
+  },
+  {
+   "text": "PASS¦WORD_PROD=Correct-Hor¦se-7",
+   "shape": "named_value"
+  },
+  {
+   "text": "password_wifi=Sun¦flower12",
+   "shape": "named_value"
+  },
+  {
+   "text": "tokenValue: Xk29¦vLm4¦Qp8s",
+   "shape": "named_value"
+  },
+  {
+   "text": "password: 12ab/min¦ute!Q",
+   "shape": "named_value"
   }
  ],
  "not_credentials": [
@@ -2240,7 +2276,25 @@
   "Coor¦dina¦tes of the trai¦lhea¦d parking lot: 47.3769, 8.5417.",
   "Time¦stam¦p epoch 1761¦2345¦6789¦0 corr¦espo¦nds to October 2026 in UTC.",
   "मेरा सुझाव है कि पासवर्ड मैनेजर का इस्तेमाल करें और दो-चरणीय सत्यापन चालू रखें।",
-  "Erin¦neru¦ng: Passwörter regelmäßig über den Pass¦wort¦mana¦ger prüfen und 2FA akti¦vier¦en."
+  "Erin¦neru¦ng: Passwörter regelmäßig über den Pass¦wort¦mana¦ger prüfen und 2FA akti¦vier¦en.",
+  "token_header=X-Auth-Token",
+  "api_key_header=X-Api-Key",
+  "token_provider=OpenAI-API",
+  "token_model=gpt-4o-mini",
+  "password_hash=argon2id",
+  "The token parser supports UTF-8/Base64 encoding.",
+  "We check password rules in src/Auth/V2.",
+  "The key limit is 5000/hour and the token budget is 128k/request.",
+  "secret_backend=Vault-V2 and token_issuer=Auth0-EU",
+  "tokens: GPT-4 and Claude-3 count them in another way",
+  "passwordEncoder=BCrypt-V2",
+  "token usage=12000/day in the last week",
+  "token_expires=1761234567890",
+  "max_token_usage: 1200000000000",
+  "token_created=2026-12-28T10:30:00Z",
+  "private_key_path=C:\\keys\\id2.pem",
+  "secret_ref=projects/p1/secrets/db",
+  "api_key_owner=team-platform-2"
  ],
  "imports": [
   {

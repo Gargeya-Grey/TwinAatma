@@ -51,6 +51,10 @@ _NAME_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _ABOUT = frozenset("""count counts counter limit limits length len size budget version ttl retry retries expiry expires expiration
     in at by age policy type kind name field url uri endpoint path file folder dir id ids min max format algo algorithm usage used
     cost price window rate per threshold quota status enabled required strength rotation""".split())
+# These say which one it is, so the value is a secret also when it is made of words.
+_WHICH = frozenset("""prod production dev development test testing staging stage live local admin root user guest db database old new value val
+    base main primary secondary backup default current temp tmp wifi v""".split())
+_STRONG = re.compile(r"[!#$%&*@^?+~=]")
 _BEARER = re.compile(r"\bbearer\s+([\w.~+/=-]{12,})", re.I)
 _PIN = re.compile(
     r"(?<!\w)(?:(pin)|pin(?:[ -]?code)?|cvv2?|cvc|security code|geheimzahl|code secret|código secreto|暗証番号|पिन"
@@ -68,7 +72,9 @@ _BACK_WORD = re.compile(r"recovery|backup|2fa|two-factor|rescue|wiederherst|réc
 
 
 _DIGIT = re.compile(r"\d")
-_RATE = re.compile(r"\d[\d.,_]*[a-zA-Z]{0,2}/[a-z]{1,10}")  # 128000/day
+_RATE = re.compile(r"\d[\d.,_]*[a-zA-Z]{0,2}/(?:m?s|sec(?:ond)?|min(?:ute)?|h|hr|hour|d|day|w|week|mo|month|y|yr|year|req(?:uest)?|user|call|token|login"
+                   r"|chat|session|message|run|query|page|key|seat|person)")  # 128000/day
+_WORD_PART = re.compile(r"[A-Za-z]*\d{0,3}[a-z]{0,2}")
 
 
 def _classes(value: str) -> tuple[bool, bool, bool, bool]:
@@ -90,8 +96,8 @@ def _is_secret(value: str, sure: bool) -> bool:
         return False  # the cheap question first: no rule below takes a word in one case for a secret
     if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
         return False
-    if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|\d{4}-\d\d-\d\d\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
-        return False  # a call, a field of an object, an address, a date
+    if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|[A-Za-z]:\\|\d{4}-\d\d-\d\d(?:T[\d:.Z+-]+)?\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
+        return False  # a call, a field of an object, an address, a path, a date
     digit, upper, lower, sign = _classes(value)
     if digit and (upper or lower) and sign and len(value) >= 8:
         return True
@@ -113,9 +119,20 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
-def _about(name: str) -> bool:
+def _is_a_name(value: str) -> bool:
+    """Whether a value is made of words, as `gpt-4o-mini`, `X-Auth-Token` and `argon2id` are."""
+    parts = re.split(r"[-_./]", value.strip(".,;:?)]}(\"'`*"))
+    return all(map(_WORD_PART.fullmatch, parts)) and (len(parts) > 1 or sum(map(str.isdigit, value)) < 2)
+
+
+def _is_secret_of(name: str, value: str) -> bool:
+    """Whether ``value`` is a secret when the label goes on as ``name``: `_PROD`, `Count`, `s`."""
     parts = _NAME_PART.findall(name)
-    return bool(parts) and parts[-1].lower() in _ABOUT
+    last = parts[-1].lower() if parts else ""
+    if last in _ABOUT:  # a number or a name. Only what cannot be one is a secret.
+        digit, upper, lower, _sign = _classes(value)
+        return digit and upper and lower and (bool(_STRONG.search(value)) or _turns(value) >= 5) and _is_secret(value, sure=True)
+    return _is_secret(value, sure=True) and (last in _WHICH or last.isdigit() or not _is_a_name(value))
 
 
 def _labelled(text: str, small: str) -> bool:
@@ -126,7 +143,7 @@ def _labelled(text: str, small: str) -> bool:
             continue  # `tokenized`, `secretary`: another word
         longer = _REST_OF_NAME.match(text, end)
         if longer:
-            if not _about(longer[1]) and _is_secret(longer[2], sure=not word_goes_on):
+            if _is_secret_of(longer[1], longer[2]):
                 return True
         else:
             beside = _BESIDE.match(text, end)
@@ -136,7 +153,7 @@ def _labelled(text: str, small: str) -> bool:
                 joined = between == "_" or not between and beside[1][0] == "-"  # a file name: `wifi-password-reset-on-Monday.md`
                 sure = bool(between.strip(" \"'`*_")) or max(label[0]) >= "\u0370"
                 other = _OTHER_NAME.match(beside[1])  # `token usage=12000/day`
-                if not joined and not (other and _about(other[1])) and _is_secret(beside[1], sure):
+                if not joined and (_is_secret_of(other[1], beside[1][other.end():]) if other else _is_secret(beside[1], sure)):
                     return True
         # The value can stand further on in the sentence: "the password for the router is ...".
         further = text[end:end + 90].split("\n", 1)[0]
@@ -144,7 +161,7 @@ def _labelled(text: str, small: str) -> bool:
             continue
         for word in further.split()[:14]:
             digit, upper, lower, sign = _classes(word.strip(".,;:()\"'`"))
-            if digit and upper and lower and sign and not re.search(r"://|=|\A[#@]", word) and _is_secret(word, sure=False):
+            if digit and upper and lower and sign and not re.search(r"://|=|\A[#@]", word) and not _is_a_name(word) and _is_secret(word, sure=False):
                 return True
     return False
 

@@ -59,7 +59,11 @@ CLOSED = CLOSED_FLAGS - _set("personal nda secret_santa") | _set("""restricted p
 KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medium moderate critical strict very_high max team
     family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
     高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च true yes on 1""")
+_KEYS = LEVELS | CLOSED_FLAGS | OPEN_FLAGS | GENERAL
 _NO = _set("false no off 0 null none ~ nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
+
+
+_YES = _set("true yes y on 1 ja oui sí si sim да はい 是 예 네 نعم हाँ ใช่")
 
 
 def _is_no(value) -> bool:
@@ -103,8 +107,16 @@ def unknown_level(entries: dict) -> str | None:
 
 
 def is_a_key(key) -> bool:
-    """Whether a metadata key of this name says something about privacy."""
-    return plain(key) in LEVELS | CLOSED_FLAGS | OPEN_FLAGS
+    """Whether an entry of this name can say something about privacy."""
+    return plain(key) in _KEYS
+
+
+def clearly_closes(key, labels: list) -> bool:
+    """Whether `key: labels` keeps a note private with a known word, for a text that can be ordinary writing."""
+    name = plain(key)
+    known = KNOWN_LEVELS - OPEN if name in LEVELS else _YES if name in CLOSED_FLAGS else _NO if name in OPEN_FLAGS else (
+        CLOSED if name in GENERAL else frozenset())
+    return any(plain(label) in known for label in labels)
 
 
 def closes(key, labels: list) -> bool:

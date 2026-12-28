@@ -40,8 +40,8 @@ class SessionRepairTests(TempVaultCase):
         original = b'{recovery storage unavailable'
         path.write_bytes(original)
         with mock.patch('knowledgeos.textio.atomic_create_bytes', side_effect=OSError('recovery copy unavailable')):
-            with self.assertRaisesRegex(OSError, 'recovery copy unavailable'):
-                api.session_start('Do not reset', session_id='blocked')
+            answer = api.session_start('Do not reset', session_id='blocked')
+        self.assertIn('nothing from this chat is kept', answer['not_saved'])
         self.assertEqual(path.read_bytes(), original)
 
     def test_failed_capture_keeps_session_recoverable(self):

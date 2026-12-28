@@ -29,18 +29,18 @@ DRIFT_MIN_SESSIONS = 3
 DRIFT_MIN_AGE_SECONDS = 3 * 86400
 
 
-def state_dir(vault: Path) -> Path:
+def state_dir(vault: Path, *, create: bool = True) -> Path:
     """The vault's state folder. See ``knowledgeos.vaultstate.state_dir``."""
     from knowledgeos.vaultstate import state_dir as _state_dir
 
-    return _state_dir(vault)
+    return _state_dir(vault, create=create)
 
 
 def load_state(vault: Path) -> dict[str, Any]:
     from knowledgeos.data_ops import plain_vault_path
     from knowledgeos.remembering import RememberingPolicy
 
-    path = state_dir(vault) / STATE_FILE
+    path = state_dir(vault, create=False) / STATE_FILE
     plain_vault_path(vault, path)
     if not path.exists():
         return {}
@@ -341,7 +341,7 @@ def breathe(api: Any, task_hint: str = "", limit: int = 8, *,
 
 def _state_to_read(vault: Path) -> dict[str, Any]:
     """The state when nothing can be written. A state file that cannot be read is no reason to give no memory."""
-    state_dir(vault)  # refuses a folder that leads out of the vault
+    state_dir(vault, create=False)  # refuses a folder that leads out of the vault
     try:
         return load_state(vault)
     except OSError:
