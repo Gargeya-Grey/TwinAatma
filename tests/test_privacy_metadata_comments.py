@@ -252,6 +252,8 @@ class ANoteAboutPrivacy(TempVaultCase):
                 ("memory_capture", {"title": "Copy of marked note", "content": pasted}),
                 ("memory_capture", {"title": "Copy with a form nobody reads",
                                     "content": pasted.replace("privacy: private", "{privacy: private}")}),
+                ("memory_capture", {"title": "Quoted", "content": "Look at this:\n\n> " + pasted.replace("\n", "\n> ")}),
+                ("memory_capture", {"title": "Closed with dots", "content": "Look:\n\n" + pasted.replace("---\nThe", "...\nThe")}),
                 ("memory_propose_note_update", {"path_or_id": "Concepts/Target.md", "summary": "Add this",
                                                 "patch_markdown": pasted})):
             with self.subTest(tool=tool, title=arguments.get("title")):

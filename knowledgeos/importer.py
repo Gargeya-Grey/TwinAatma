@@ -69,6 +69,10 @@ class Document:
     text: str
 
 
+_ABOUT_THE_FILE = set("title name description summary abstract excerpt subtitle aliases alias tags keywords category "
+                      "categories type author authors source url link date created updated modified".split())
+
+
 def split_items(text: str, source: str = "", excluded: bool = False) -> list[Item]:
     """One item per top-level bullet or paragraph, with the heading it sat under."""
     items: list[Item] = []
@@ -86,7 +90,14 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
         if says_something:
             items.append(Item(body, heading, source, excluded))
 
-    lines = split_frontmatter(text.replace("\r\n", "\n"))[1].split("\n")
+    text = text.replace("\r\n", "\n")
+    body = split_frontmatter(text)[1]
+    # `NB: the invoices go to Lyon` between two rule lines looks like metadata, and is a fact.
+    for line in text[:len(text) - len(body)].split("\n"):
+        key, colon, value = line.partition(": ")
+        if colon and not excluded and re.fullmatch(r"\w[\w ]*", key) and key.lower() not in _ABOUT_THE_FILE and len(spaced(value).split()) > 4:
+            items.append(Item(line.strip(), "", source, excluded))
+    lines = body.split("\n")
     fence_end = gate.fence_reader(lines)
     at = 0
     while at < len(lines):

@@ -123,6 +123,7 @@ class World:
         self.facts: dict[str, dict] = {}       # path -> {"text", "ask", "whole"}: must be found
         self.closed: dict[str, str] = {}       # path -> needle: must be in no answer, nor its path
         self.gone: list[str] = []              # sentences that were forgotten
+        self.gone_files: list[str] = []        # files of the person that were forgotten, whole
         self.secrets: list[str] = []
         self.odd: set[str] = set()             # files that no program can read as text
         self.signed: bytes | None = None       # the profile after the last yes
@@ -295,13 +296,16 @@ class World:
         if cut:
             raise Broken(7, f"the hook gives a rule that is not in the profile: {short(cut[0], 60)}")
         if self.signed is not None and now != self.signed:
-            _, doctor = self.cli("doctor")
+            _, doctor = self.cli("doctor", "--vault", self.vault)
             for where, text in (("doctor", doctor), ("the start of a chat", json.dumps(start, ensure_ascii=False)), ("the hook", opened)):
                 if not re.search(r"(?i)(profile|self\.md)[^\n]*(changed|not approved|differs|did not approve)", text):
                     raise Broken(7, f"the profile was changed without a yes, and {where} does not say so")
 
     def doctor_is_true(self) -> None:
-        code, text = self.cli("doctor")
+        code, text = self.cli("doctor", "--vault", self.vault)
+        # A restored folder holds a copy of the file, not its second name.
+        self.odd = {name for name in self.odd if not (self.vault / name).is_file()
+                    or not os.access(self.vault / name, os.R_OK) or not _is_ordinary(self.vault / name)}
         for name in sorted(self.odd):
             if (self.vault / name).exists() and Path(name).name not in text:
                 raise Broken(4, "doctor does not name a file that cannot be read")
@@ -323,6 +327,14 @@ class World:
             remove(self.root / part)
             if (source / part).exists():
                 _copy_tree(source / part, self.root / part)
+
+
+def _is_ordinary(path: Path) -> bool:
+    try:
+        path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return path.stat().st_nlink == 1
 
 
 def remove(tree: Path) -> None:

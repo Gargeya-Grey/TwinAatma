@@ -511,17 +511,18 @@ def holds_marked_block(text: str = "") -> bool:
     """True when a metadata block that says "do not remember" opens on any line.
 
     For a text that comes in. A note that is pasted after a line of introduction, in a
-    code fence or with a margin still holds its own block between two `---` lines. Only
+    code fence, with a margin or as a quotation still holds its own block between two `---` lines. Only
     a block that is marked counts here: two rule lines around other words are ordinary
     writing. A note that is typed again in another shape is not recognised; the policy
     does not judge meaning.
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
-    rules = [number for number, line in enumerate(lines) if _RULE_LINE.match(line) or line.strip() == "..."]
+    inside = [line.lstrip(" \t>") for line in lines]
+    rules = [number for number, line in enumerate(inside) if _RULE_LINE.match(line) or line.strip() == "..."]
     for start, end in zip(rules, rules[1:]):
-        if lines[start].strip() == "...":
+        if inside[start].strip() == "...":
             continue
-        margin = lines[start][:len(lines[start]) - len(lines[start].lstrip(" \t"))]
+        margin = lines[start][:len(lines[start]) - len(inside[start])]
         block = [line[len(margin):] if line.startswith(margin) else line for line in lines[start:end + 1]]
         if metadata_reason("\n".join(block)) == "marked":
             return True
@@ -972,6 +973,12 @@ class RememberingPolicy:
             except (OSError, ValueError, TimeoutError):
                 raise PolicyError(UNAVAILABLE) from None
             yield self
+
+    def bring_copy_up_to_date(self):
+        """After a backup was put back, the vault holds an older copy. It has to travel complete."""
+        if self._copy_behind:
+            with contextlib.suppress(PolicyError), self.lock():  # a vault that nobody may write
+                pass
 
     def _write_copy(self):
         """The signed record again, or a plain list when the copy holds more than the record."""

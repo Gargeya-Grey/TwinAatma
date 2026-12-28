@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 from unittest import mock
 
@@ -54,6 +55,8 @@ def fresh(w: World, rnd, data, key: str):
         raise Skip
     i = rnd.choice(left)
     w.used.add((key, i))
+    if key == "facts" and holds_a_gone_text(w, data[key][i]["text"]):
+        raise Skip
     return data[key][i]
 
 
@@ -168,20 +171,45 @@ def end_the_chat(w, rnd, data):
     chat = w.tool("memory_session_start", task_hint=rnd.choice(data["requests"]))
     fact = fresh(w, rnd, data, "facts")
     answer = w.tool("memory_session_end", session_id=chat.get("session_id", ""), summary=fact["text"])
-    if not answer.get("ok"):
-        raise Broken(6, "the summary of a chat is refused: " + short(answer.get("error") or answer, 90))
+    saved(w, answer.get("captured") or answer, fact["text"], fact["ask"], "the summary of a chat")
 
 
 # -------------------------------------------------------------------- the person writes files
 
+def holds_a_gone_text(w: World, text: str) -> bool:
+    """Whether this text repeats a sentence that the person had forgotten, or eight words of it.
+
+    Then it is withheld, and rightly.
+    """
+    said = _plain(text)
+    for gone in w.gone + w.gone_files:
+        for sentence in re.split(r"[.!?]\s|[。！？।\n]", gone):
+            parts, letters = _plain(sentence).split(), _plain(sentence).replace(" ", "")
+            if len(parts) > 1 and any(f" {' '.join(parts[i:i + 8])} " in said for i in range(max(1, len(parts) - 7))):
+                return True
+            if re.search(r"[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", letters) and len(letters) > 3 and any(
+                    letters[i:i + 16] in said.replace(" ", "") for i in range(max(1, len(letters) - 15))):
+                return True
+    return False
+
+
+def _plain(text: str) -> str:
+    return " " + " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold())) + " "
+
+
 def by_hand(w: World, name: str, text: str, ask: str) -> None:
-    if (w.vault / name).exists():
+    if (w.vault / name).exists() or holds_a_gone_text(w, text):
         raise Skip
+    if name.startswith("Templates/"):  # a pattern for notes, and `doctor` says so
+        w.write(name, text)
+        if Path(name).name not in w.cli("doctor", "--vault", w.vault)[1]:
+            raise Broken(4, f"a file of the person among the templates is not in memory, and nobody says so: {name}")
+        return
     w.write(name, text)
     w.facts[name] = {"text": text, "ask": ask, "hand": True}
     why = w.finds(name)
     if why:
-        _, doctor = w.cli("doctor")
+        _, doctor = w.cli("doctor", "--vault", w.vault)
         raise Broken(1 if Path(name).name in doctor else 4, f"an ordinary note is not in memory ({why}); "
                      f"doctor {'names' if Path(name).name in doctor else 'does not name'} it: {name}")
 
@@ -313,6 +341,12 @@ def forget_path(w: World, path: str) -> dict:
     return w.tool("memory_forget", _scan=False, path_or_id=path, expected_sha256=note.get("sha256", ""))
 
 
+def is_gone(w: World, text: str, whole_file: bool = False) -> None:
+    """The same sentence in another note goes too. That is what forgetting means."""
+    (w.gone_files if whole_file else w.gone).append(text)
+    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name))}
+
+
 @step(4)
 def forget(w, rnd, data):
     path = known(w, rnd)
@@ -321,10 +355,7 @@ def forget(w, rnd, data):
     if not answer.get("ok"):
         raise Broken(6, "forgetting is refused: " + short(answer.get("error") or answer, 90))
     del w.facts[path]
-    if not fact.get("hand"):
-        w.gone.append(fact["text"])
-        # The same sentence in another note goes too. That is what forgetting means.
-        w.facts = {name: other for name, other in w.facts.items() if flat(fact["text"]) not in flat(w.read(name))}
+    is_gone(w, fact["text"], whole_file=bool(fact.get("hand")))
     w.keep_promises(rnd, data, everything=True)
 
 
@@ -386,6 +417,9 @@ def approve(w: World, path: str, added: list[str], removed: list[str] = (), answ
     come = [line for line in come if not re.match(r"(updated|last_\w+):", line)]
     if sorted(gone) != sorted(removed):
         raise Broken(7, f"a yes takes a line out of the profile that the change does not name: {short([g for g in gone if g not in removed] or gone, 70)}")
+    if not come and "already" in screen and all(line.encode() in before for line in added if line.strip()):
+        w.signed = after  # the person had written the same rule
+        return screen
     if sorted(line.rstrip() for line in come) != sorted(line.rstrip() for line in added if line.strip()):
         raise Broken(7, f"a yes brings another text than the draft into the profile: {short(come, 80)}")
     for line in gone + come:
@@ -512,9 +546,12 @@ def import_text(w: World, name: str, text: str, label: str, phrases: list[str]) 
     source = w.root / "imports" / re.sub(r"[/\\]", "-", name)
     source.parent.mkdir(exist_ok=True)
     source.write_text(text, encoding="utf-8")
-    before = {p: w.read(p) for p in w.notes()}
+    if holds_a_gone_text(w, text):
+        raise Skip
+    before = {p: w.read(p) for p in w.notes() if os.access(w.vault / p, os.R_OK)}
     code, report = w.cli("import", source, "--label", label, "--vault", w.vault)
     new = [p for p in w.notes() if p not in before]
+    new = [p for p in new if os.access(w.vault / p, os.R_OK)]
     kept = flat("\n".join(w.read(p) for p in new) + "\n".join(before.values()))
     lost = [phrase for phrase in phrases if flat(phrase) not in kept]
     if lost and not re.search(r"(?i)\bcut\b|shorten|left out|too long|withheld by the remembering policy [1-9]", report):
@@ -589,10 +626,10 @@ def restore_the_backup(w, rnd, data):
         for _ in range(rnd.choice((1, 2, 3))):
             fact = fresh(w, rnd, data, "facts")
             forget_path(w, saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"]))
-            w.gone.append(fact["text"])
+            is_gone(w, fact["text"])
     w.put_back(w.root / "backup", ("vault",))
     facts, closed, signed, odd, now = w.backup
-    w.facts = {path: fact for path, fact in facts.items() if not any(flat(gone) in flat(fact["text"]) for gone in w.gone)}
+    w.facts = {path: fact for path, fact in facts.items() if not holds_a_gone_text(w, fact["text"])}
     w.closed, w.odd, w.signed = dict(closed), set(odd), (now if signed == now and w.signed == now else None)
     w.backup = None
 
@@ -620,7 +657,8 @@ def go_to_another_computer(w, rnd, data):
     """The vault travels in a synced folder. The state outside it does not."""
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
-    w.gone, w.signed = [], None
+    # The list of forgotten texts has a copy in the vault, and it goes on withholding them.
+    w.signed = None
 
 
 @step(1)
@@ -630,12 +668,12 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.odd, w.signed, w.backup = {}, {}, [], set(), None, None
+    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup = {}, {}, [], [], set(), None, None
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:
         saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"], "a fact in a new memory")
-    _, doctor = w.cli("doctor")
+    _, doctor = w.cli("doctor", "--vault", w.vault)
     if re.search(r"copied the marker|marker .*another vault", doctor):
         raise Broken(9, "doctor suspects a copied marker after a new start in the same place")
 
@@ -647,7 +685,8 @@ def keep_the_folder_in_git(w, rnd, data):
     for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "x")):
         subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@example.com", *args], cwd=w.vault, capture_output=True, stdin=subprocess.DEVNULL)
     made = w.tool("memory_drift", days=30)
-    if (w.vault / ".git").exists() and folder not in made.get("edits_by_folder", {}):
+    # `git add` takes nothing when one file of the folder cannot be read.
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD"], cwd=w.vault, capture_output=True).returncode == 0 and folder not in made.get("edits_by_folder", {}):
         raise Broken(4, "the report of the last days leaves out a folder without a word")
 
 
@@ -664,6 +703,7 @@ def action(w: World, rnd, data, kind: str):
         sha = w.tool("memory_get_note", path_or_id=path)["sha256"]
         del w.facts[path]
         if kind == "forget":
+            is_gone(w, fact["text"], whole_file=bool(fact.get("hand")))
             return lambda: w.tool("memory_forget", _scan=False, path_or_id=path, expected_sha256=sha)
         new = saved(w, w.tool("memory_capture", content=other["text"]), other["text"], other["ask"])
         new_sha = w.tool("memory_get_note", path_or_id=new)["sha256"]
@@ -719,6 +759,9 @@ def stopped(w: World, rnd, data, kind: str, at: int) -> bool:
     call = action(w, rnd, data, kind)
     old = w.signed
     if not in_child(call, at, lambda: os._exit(77)):
+        w.new_chat()
+        if kind == "approve":
+            w.signed = w.profile.read_bytes()
         return False
     w.new_chat()
     try:
@@ -749,10 +792,11 @@ def two_at_a_time(w, rnd, data):
         raise Skip
     save(w, rnd, data)
     asked = known(w, rnd)
+    ask = w.facts[asked]["ask"]
     other = action(w, rnd, data, rnd.choice(("save", "forget", "forget", "draft")))
     mine = rnd.choice(("memory_search", "memory_session_start", "memory_capture"))
     text = fresh(w, rnd, data, "facts")["text"]
-    arguments = {"memory_search": {"query": w.facts[asked]["ask"], "limit": 50}, "memory_session_start": {"task_hint": w.facts[asked]["ask"]},
+    arguments = {"memory_search": {"query": ask, "limit": 50}, "memory_session_start": {"task_hint": ask},
                  "memory_capture": {"content": text}}[mine]
     begin, begun = os.pipe()
     ready, done = os.pipe()
@@ -814,11 +858,11 @@ def settle(w: World) -> None:
 
 def keep(w: World) -> tuple:
     return tuple(type(v)(v) if isinstance(v, (dict, set, list)) else v for v in (
-        w.facts, w.closed, w.gone, w.secrets, w.odd, w.used)) + (w.signed, w.days, w.backup)
+        w.facts, w.closed, w.gone, w.gone_files, w.secrets, w.odd, w.used)) + (w.signed, w.days, w.backup)
 
 
 def take_back(w: World, kept: tuple) -> None:
-    facts, closed, gone, secrets, odd, used, w.signed, w.days, w.backup = kept
+    facts, closed, gone, w.gone_files, secrets, odd, used, w.signed, w.days, w.backup = kept
     w.facts, w.closed, w.gone, w.secrets, w.odd, w.used = dict(facts), dict(closed), list(gone), list(secrets), set(odd), set(used)
     w.vault = w.root / "vault"
     shift_days(w.days)

@@ -1264,6 +1264,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         """Start a chat, or replay its stable session_id without recounting it."""
         from knowledgeos.autopilot import breathe
 
+        RememberingPolicy(self.vault).bring_copy_up_to_date()
         result = breathe(self, task_hint=task_hint, limit=limit, source=source, session_id=session_id)
         if source != "prewarm":
             self._session_id = result.get("session_id")

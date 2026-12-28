@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import subprocess
 import sys
@@ -34,7 +35,10 @@ class SetupAgain(TempVaultCase):
 
     def test_a_later_day_changes_nothing(self):
         self.init(1)
-        marker = (self.vault / ".knowledgeos-vault.json").read_bytes()
+        path = self.vault / ".knowledgeos-vault.json"
+        path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "mine": 1}, indent=2) + "\n",
+                        encoding="utf-8")
+        marker = path.read_bytes()
         profile = self.vault / "People" / "Self.md"
         profile.write_text(profile.read_text(encoding="utf-8").replace(
             "Unknown. No owner-confirmed heuristics recorded yet.", "* Say the hard thing first"), encoding="utf-8")
@@ -42,7 +46,7 @@ class SetupAgain(TempVaultCase):
             again = self.init(number, name)
             self.assertTrue(again["ok"], again["post_init"])
             self.assertEqual((again["conflicts"], self.copies()), ([], []))
-        self.assertEqual((self.vault / ".knowledgeos-vault.json").read_bytes(), marker)
+        self.assertEqual(path.read_bytes(), marker)
         self.assertIn("Say the hard thing first", profile.read_text(encoding="utf-8"))
 
     def test_with_force_the_date_alone_is_no_difference(self):

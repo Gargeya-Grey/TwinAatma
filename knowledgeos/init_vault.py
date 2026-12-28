@@ -505,6 +505,7 @@ def init_vault(
     first_day = str(existing.get("created") or "")
 
     marker = {
+        **existing,
         "vault": "twinaatma",
         "schema": "knowledgeos-v0.3",
         "toolkit_min_version": _toolkit_version,

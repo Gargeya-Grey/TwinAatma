@@ -66,6 +66,13 @@ class SplitItems(unittest.TestCase):
         items = importer.split_items("Setup:\n\n```\nnote one\n\n" + "\n".join(f"- Fact number {i}." for i in range(50)))
         self.assertEqual(sum(item.text.startswith("Fact number") for item in items), 50)
 
+    def test_a_fact_that_looks_like_metadata_is_kept_as_it_is_written(self):
+        text = "---\n\nNB: invoices for Meridian must cite the PO number.\n\n---\n\nGamma fact is here.\n"
+        self.assertEqual([item.text for item in importer.split_items(text)],
+                         ["NB: invoices for Meridian must cite the PO number.", "Gamma fact is here."])
+        about = "---\ntitle: The old plan for the house in Lyon\nstatus: draft\n---\n\nGamma fact is here.\n"
+        self.assertEqual([item.text for item in importer.split_items(about)], ["Gamma fact is here."])
+
     def test_frontmatter_is_not_an_item(self):
         items = importer.split_items("---\ntitle: secret title words\n---\n\nOne real fact lives here.\n")
         self.assertEqual([item.text for item in items], ["One real fact lives here."])

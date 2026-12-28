@@ -97,6 +97,19 @@ class LeftOut(TempVaultCase):
         self.assertIn(str(record), said)
         self.assertIn("Environment check FAILED", said)
 
+    def test_an_old_backup_gets_the_whole_list_at_the_next_chat(self):
+        """The restored folder travels to another computer, and only the list inside it goes along."""
+        for name, text in (("one", "We sell the house in May."), ("two", "Dana leaves the company in June.")):
+            self.write(f"Concepts/{name}.md", f"# {name}\n\n{text}\n")
+        self.forget("Concepts/one.md")
+        copy = self.vault / ".knowledgeos/remembering-policy.json"
+        backup = copy.read_bytes()
+        self.forget("Concepts/two.md")
+        whole = copy.read_bytes()
+        copy.write_bytes(backup)
+        dispatch(self.api(), "memory_session_start", {"task_hint": "a plan"})
+        self.assertEqual(copy.read_bytes(), whole)
+
     def test_one_excluded_line_takes_nothing_else_from_an_answer(self):
         profile = self.vault / "People/Self.md"
         text = profile.read_text(encoding="utf-8")
