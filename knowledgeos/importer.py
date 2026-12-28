@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from knowledgeos import gate
+from knowledgeos.data_ops import is_side_file
 from knowledgeos.parser import split_frontmatter
 from knowledgeos.words import spaced
 
@@ -264,7 +265,7 @@ def _plain_files(folder: Path, problems: list[str]) -> list[Path]:
                 problems.append(f"{kind}, skipped: {shown}")
             elif entry.is_dir():
                 pending.append(entry)
-            elif entry.is_file():
+            elif entry.is_file() and not is_side_file(entry):
                 found.append(entry)
     return sorted(found)
 

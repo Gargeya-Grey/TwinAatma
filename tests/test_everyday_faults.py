@@ -235,6 +235,30 @@ class EverydayFaults(TempVaultCase):
             search = self.call("memory_search", query="Self")
             self.assertEqual(self.doctor()[0], 1 if search.get("error") else 0)
 
+    def test_the_side_files_of_a_mac_are_no_notes(self):
+        # On a USB stick macOS keeps the attributes of `x.md` in `._x.md`. That is no text of the person.
+        from knowledgeos.importer import import_path
+
+        self.assertTrue(self.call("memory_propose_self_update", section="heuristics", proposed_markdown="* Be brief",
+                                  summary="s", rationale="r", mode="append")["ok"])
+        files = [*self.vault.rglob("*.md"), self.vault / "gone.md"]
+        for path in files:
+            path.with_name(f"._{path.name}").write_bytes(b"\0\5\x16\7\0\2\0\0Mac OS X        \0\2\xff\xfe")
+        _, screen = self.doctor()
+        self.assertNotIn("._", screen)
+        self.assertIn("No note is left out of memory", screen)
+        self.assertNotIn("._", json.dumps(self.call("memory_ops_status")) + json.dumps(self.call("memory_list_self_proposals")))
+        folder = self.vault.parent / "stick"
+        folder.mkdir()
+        (folder / "facts.md").write_text("- The heron stands in Pune.\n", encoding="utf-8")
+        shutil.copy(self.vault / "._gone.md", folder / "._facts.md")
+        self.assertNotIn("._facts", str(import_path(MemoryAPI(self.vault), folder, dry_run=True)))
+        # A text that somebody gave such a name is a note like any other.
+        (self.vault / "Inbox/._otter.md").write_text("# Otter\n\nThe otter swims in Goa.\n", encoding="utf-8")
+        shutil.copy(self.vault / "People/Self.md", self.vault / "People/Self 2.md")  # what iCloud makes of a conflict
+        self.assertRegex(self.doctor()[1], r"People/Self 2\.md")
+        self.assertIn("Inbox/._otter.md", [row["path"] for row in self.call("memory_search", query="otter Goa")["ranked"]])
+
     def test_doctor_names_a_linked_folder(self):
         other = Path(self._tmp.name) / "elsewhere"
         other.mkdir()

@@ -61,6 +61,22 @@ def plain_vault_path(vault: Path, path: Path) -> Path:
     return path
 
 
+def is_side_file(path: Path) -> bool:
+    """True for `._x.md`, where macOS keeps the attributes of `x.md` on a USB stick or a network disk.
+
+    The first bytes decide. A text that a person gave such a name is a note like any other.
+    """
+    if not path.name.startswith("._"):
+        return False
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+        with open(path, "rb") as handle:
+            return handle.read(4) == b"\x00\x05\x16\x07"
+    except OSError:
+        return False
+
+
 def personal_note_paths(vault: Path, paths: list[Path]) -> list[Path]:
     """Exclude unchanged owned reports; untrusted receipts never hide a note."""
     try:

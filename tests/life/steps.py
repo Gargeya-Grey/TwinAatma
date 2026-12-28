@@ -287,6 +287,17 @@ def _is_text(raw: bytes) -> bool:
 
 
 @step(1)
+def carry_it_on_a_stick(w, rnd, data):
+    # On such a disk macOS keeps the attributes of `x.md` in `._x.md`. No person ever sees that file.
+    for path in [*w.vault.rglob("*.md")]:
+        if path.is_file() and not path.is_symlink() and not path.name.startswith("._") and os.access(path.parent, os.W_OK):
+            path.with_name(f"._{path.name}").write_bytes(b"\0\5\x16\7\0\2\0\0Mac OS X        " + bytes(range(256)))
+    told = w.cli("doctor", "--vault", w.vault)[1] + str(w.tool("memory_list_self_proposals")) + str(w.tool("memory_ops_status"))
+    if "._" in told:
+        raise Broken(9, "a file that macOS wrote for itself is told as a note of the person: " + short(told[told.index("._") - 60:], 120))
+
+
+@step(1)
 def keep_a_long_log(w, rnd, data):
     line = rnd.choice(["2026-12-{d:02d} 10:{m:02d} worker {i} error timeout on ledger", "| {i} | Asha | paid | {m} |", "- [ ] call number {i} back"])
     body = "\n".join(line.format(i=i, d=i % 28 + 1, m=i % 60) for i in range(rnd.choice((2_000, 16_000))))

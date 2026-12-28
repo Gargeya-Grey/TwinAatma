@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterator
 
-from knowledgeos.data_ops import personal_note_paths
+from knowledgeos.data_ops import is_side_file, personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
@@ -268,7 +268,7 @@ def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None) -> 
             # resolve to `People/Self.new.md` and turns search into a coin flip. Match
             # the exact shape `init` produces — a plain substring test also hid
             # legitimate notes called `thing.new.md` from search entirely.
-            if _is_conflict_copy(current / name):
+            if _is_conflict_copy(current / name) or is_side_file(current / name):
                 continue
             # The walk starts at the real vault folder and enters no link, so a plain file
             # it meets is inside the vault.

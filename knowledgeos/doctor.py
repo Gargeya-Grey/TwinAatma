@@ -246,6 +246,7 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     the person in the root ``Templates/``) and ``hidden_name`` (the name itself is withheld).
     """
     from knowledgeos import marks
+    from knowledgeos.data_ops import is_side_file
     from knowledgeos.indexer import _markdown_inventory
     from knowledgeos.parser import split_frontmatter
     from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource
@@ -271,7 +272,7 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
         found.setdefault(reason, []).append((rel, detail))
     shipped = {item.name for item in (toolkit_root() / "Templates").glob("*.md")}
     folder = vault / "Templates"
-    own = sorted(item.name for item in folder.glob("*.md") if item.name not in shipped) if folder.is_dir() else []
+    own = sorted(item.name for item in folder.glob("*.md") if item.name not in shipped and not is_side_file(item)) if folder.is_dir() else []
     if own:
         found["template"] = [(f"Templates/{name}", "") for name in own]
     return {reason: sorted(rows) for reason, rows in found.items()}

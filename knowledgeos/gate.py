@@ -42,7 +42,7 @@ from html import unescape
 from pathlib import Path
 from typing import Any, Callable, Iterator, NamedTuple
 
-from knowledgeos.data_ops import follow_parents
+from knowledgeos.data_ops import follow_parents, is_side_file
 from knowledgeos.self_model import SECTION_ALIASES
 from knowledgeos.textio import read_keeping_bytes
 
@@ -1694,7 +1694,7 @@ The agent cannot approve its own proposal; that is the point.
                 if _rejected:
                     return {"error": "proposal history could not be verified; refusing to repeat a learning suggestion"}
                 known = {str(row["proposal"]) for row in rows}
-                if any(file.relative_to(vault).as_posix() not in known for file in proposals_dir.glob("*.md")):
+                if any(file.relative_to(vault).as_posix() not in known for file in _drafts_in(proposals_dir)):
                     return {"error": "proposal history is incomplete; refusing to repeat a learning suggestion"}
                 claim = learning_evidence["claim"]
                 for prior in rows:
@@ -2259,6 +2259,10 @@ def list_open(vault: Path) -> list[dict[str, Any]]:
     return sorted(out, key=lambda item: item["path"])
 
 
+def _drafts_in(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.glob("*.md") if not is_side_file(path))
+
+
 def untrusted_proposals(vault: Path, proposals_dir: Path) -> list[str]:
     if not proposals_dir.exists():
         return []
@@ -2266,7 +2270,7 @@ def untrusted_proposals(vault: Path, proposals_dir: Path) -> list[str]:
     known = {str(row.get("proposal")) for row in rows}
     return [
         path.relative_to(vault).as_posix()
-        for path in sorted(proposals_dir.glob("*.md"))
+        for path in _drafts_in(proposals_dir)
         if path.relative_to(vault).as_posix() not in known
     ]
 

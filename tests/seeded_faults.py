@@ -254,6 +254,8 @@ FAULTS = [
     for name in ("Inbox"'''),)),
     Fault("a limit of minus one hides the last note", "test_odd_arguments", "save ask_with_an_odd_count", (
         (K + "arguments.py", "not math.isfinite(number) or number < 1:", "not math.isfinite(number):"),)),
+    Fault("on a USB stick the files of macOS are told as notes", "test_everyday_faults", "carry_it_on_a_stick", (
+        (K + "data_ops.py", '    if not path.name.startswith("._"):', "    if True:"),)),
 ]
 
 
