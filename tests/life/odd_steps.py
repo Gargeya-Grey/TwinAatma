@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import sqlite3
 import stat
@@ -226,11 +227,17 @@ def wipe_with_a_word_for_no(w, rnd, data):
 def hide_a_note_in_an_odd_block(w, rnd, data):
     """The person marked the note. How neatly the block is written does not matter."""
     number = rnd.randrange(10**6)
-    begin = rnd.choice(("---\n", "---\n---\n", "---\n\n---\n", "---\n---\n---\n", "\ufeff---\n", "--- \n", "---\t\n", "\n---\n"))
+    begin = rnd.choice(("---\n", "---\n---\n", "---\n\n---\n", "---\n---\n---\n", "\ufeff---\n", "--- \n", "---\t\n", "\n---\n",
+                        "---\nMy zoo\n---\n", "---\nMy zoo\n---\n\n", "---\nMy zoo\nand its birds\n---\n---\n", "---\nMy zoo\n", "--- "))
     inside = rnd.choice(("", "... soon\n", "# mine\n", "\n", "tags: [a]\n", "note: |\n  a\n  b\n", "- a\n", "title: W\n"))
     line = f"The secret zebra {number} stands here."
-    more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---"))
-    text = f"{begin}{inside}privacy: private\n{more}{end}\n{line}\n"
+    mark = rnd.choice(("privacy: private", "privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private",
+                       "privacy: # mine\n  private", "{privacy: # mine\n  private}", "privacy: |-\n  private", "tags: >\n  private",
+                       "tags:\n  - work\n# next\n  - private", "tags: |-\n  #private", "privacy: # mine\n\n  private"))
+    more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---", ""))
+    if begin == "--- ":
+        inside = ""
+    text = f"{begin}{inside}{mark}\n{more}{end}\n{line}\n"
     how = rnd.choice(("file", "file", "import", "paste"))
     shape = short(text.replace(line, "…"), 70)
     try:
@@ -606,6 +613,48 @@ def read_without_a_right_to_write(w, rnd, data):
             raise Broken(1, f"a chat in a folder that nobody may write starts without memory: {short(start.get('error', ''), 80)}")
         if w.tool("memory_capture", content="A line that cannot be written.").get("ok"):
             raise Broken(3, "a save into a folder that nobody may write says ok")
+    undone(w, look)
+
+
+@step(1)
+def ask_on_a_full_disk(w, rnd, data):
+    """Nothing can be written. What is there is still read, and it is there afterwards."""
+    path, index = known(w, rnd), w.vault / "knowledge_index.db"
+    w.tool("memory_search", query="any")
+
+    def look():
+        if rnd.random() < 0.3:  # a note changed too, so the index has work to do
+            w.write("Inbox/last line.md", "The last line before the disk was full.\n")
+        if rnd.random() < 0.3:
+            shutil.rmtree(w.vault / ".knowledgeos" / "index-manifest.json", ignore_errors=True)
+            (w.vault / ".knowledgeos" / "index-manifest.json").unlink(missing_ok=True)
+        before, limits = index.read_bytes(), resource.getrlimit(resource.RLIMIT_FSIZE)
+        new = "last line before the disk" if (w.vault / "Inbox/last line.md").exists() else ""
+        w.new_chat()
+        room = rnd.choice((1, 1, 4096))  # with a little room a small file can still be written
+        resource.setrlimit(resource.RLIMIT_FSIZE, (room, limits[1]))
+        try:
+            why = w.finds(path)
+            if new and "last line.md" not in json.dumps(w.tool("memory_search", query=new)):
+                why = "the newest note is not there"
+            start = w.tool("memory_session_start", task_hint=w.facts[path]["ask"])
+            capture = w.tool("memory_capture", content="A line that cannot be written. " * 200)
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        if why:
+            raise Broken(1, f"with a full disk a fact is not found: {why}")
+        if "error" in start or room == 1 and not start.get("not_saved"):
+            raise Broken(1, f"with a full disk a chat starts without memory: {short(start.get('error', ''), 80)}")
+        if capture.get("ok"):
+            raise Broken(3, "a save on a full disk says ok")
+        if index.read_bytes() != before or list(w.vault.glob("knowledge_index.db.corrupt-*")):
+            raise Broken(3, "a full disk takes the index away")
+        if room > 1:  # the disk has room again, and the index in memory is the older one from now on
+            number = rnd.randrange(10**6)
+            first, second = (w.tool("memory_capture", title=title, content=f"The lab server {number} listens on port {port}.")
+                             for title, port in ((f"Port of the lab server {number}", 8080), (f"Lab server {number} port", 9090)))
+            if first.get("path") not in [row["path"] for row in second.get("same_topic") or []]:
+                raise Broken(4, "after a full disk a save does not see the note that was saved before it")
     undone(w, look)
 
 

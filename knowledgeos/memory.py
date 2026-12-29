@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from knowledgeos import answers
-from knowledgeos.database import connect_database
+from knowledgeos.database import kept_in_memory, open_index
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.indexer import MOST_QUESTIONS
 from knowledgeos.remembering import (RememberingPolicy, PolicyError, EXCLUDED, SAVES, WHY_REFUSED, _ODD_CONTROL, metadata_reason,
@@ -254,8 +254,9 @@ class MemoryAPI:
         if self.index_blocked:
             payload["index_frozen"] = True
             payload["index_blocked"] = self.index_blocked
-            payload["index_frozen_note"] = (
-                f"The note index could not be refreshed ({self.index_blocked}). "
+            payload["index_frozen_note"] = f"The note index could not be refreshed ({self.index_blocked}). " + (
+                "This answer was read from the notes themselves, so nothing is missing. It takes longer."
+                if kept_in_memory(self.db_path) is not None else
                 "Results may be incomplete; an empty list does not establish that no notes match."
             )
         elif self.index_locked:
@@ -412,11 +413,9 @@ class MemoryAPI:
 
     def _conn(self) -> sqlite3.Connection:
         self._ensure_index()
-        if not self.db_path.exists():
-            raise FileNotFoundError(f"Index missing and could not be built at {self.db_path}")
         # A read timeout, not a write timeout. Thirty seconds of silence before failing
         # is indistinguishable from a hang, and the caller cannot act on it either way.
-        conn = connect_database(self.db_path, timeout=5.0)
+        conn = open_index(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
         return conn
 
@@ -1358,7 +1357,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         index_blocked = index_blocked or self.index_blocked
         if index_blocked:
             needs.append(
-                "The note index cannot be rebuilt, so search may quote older text. "
+                "The note index cannot be rebuilt, so each question takes longer. "
                 "This needs a one-time fix on the machine."
             )
 
@@ -2183,7 +2182,8 @@ _ABBREVIATION = re.compile(
 
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
-    words = " ".join(str(text or "").split())
+    # A line of `---` begins metadata, and a title that begins with it makes the whole note look like that.
+    words = " ".join(" ".join(line for line in str(text or "").splitlines() if not re.fullmatch(r"\s*(?:-{3,}|\.{3,})\s*", line)).split())
     end = next((end for end in SENTENCE_END.finditer(words) if not _ABBREVIATION.search(words[:end.end()])), None)
     first = words[:end.end()].rstrip() if end else words
     if len(first) > max_len:

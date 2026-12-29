@@ -3503,7 +3503,8 @@ class IsolationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             from knowledgeos.init_vault import init_vault
 
-            init_vault(Path(tmp) / "probe", source_root=ROOT)
+            with mock.patch.dict(os.environ, {"KNOWLEDGEOS_STATE_DIR": str(Path(tmp) / "state")}):
+                init_vault(Path(tmp) / "probe", source_root=ROOT)
         self.assertEqual(before, support.snapshot(watched))
 
         state_dir = os.environ.get("KNOWLEDGEOS_STATE_DIR")

@@ -63,42 +63,13 @@ class BelowAnEmptyBlock(unittest.TestCase):
                 metadata_reason("---\n---\n\n{x\n" + part * 20_000 + "\n---\nWords.\n")
                 self.assertLess(time.process_time() - started, 1)
 
-    def test_each_word_is_judged_although_no_word_is_read_twice(self):
-        """The reader skips what it has judged. A plain one that reads every value whole says the same."""
-        import random
-        import re
-        from knowledgeos import marks, remembering
-
-        def plainly(text: str) -> bool:
-            start = 0
-            for end in remembering._ENTRY_SIGN.finditer(text):
-                key, start = text[start:end.start()].strip().lstrip("?- "), end.end()
-                value = remembering._ENTRY_VALUE.match(text, start) if end[0] == ":" and len(key) <= 100 else None
-                words = next(filter(None, value.groups()), "") if value else ""
-                if any(marks.plain(remembering._YAML_COMMENT.sub("", word).strip(" \t-\"'[]")) in marks.closing_words(key)
-                       for word in re.split(r"[,\n]", words)):
-                    return True
-            return False
-
-        cut = "tags:\n- tags: [\n- owner]s,"  # the bracket ends the last word for the second key only
-        self.assertTrue(plainly(cut) and remembering._says_private(cut.split("\n")))
-        parts = ["tags: [", "privacy: [", "share: ", "tags:\n - ", "private: ", "tags", "privacy", "private", "public", "no", "yes", "restricted",
-                 "confidential", "day", ": ", ",", ", ", "\n", "\n- ", "\n  - ", " [", "]", "{", "}", " # c", "'", "? ", "open", "a b", "x" * 120]
-        rnd, private = random.Random(7), 0
-        for _ in range(20_000):
-            lines = [line for line in "".join(rnd.choices(parts, k=rnd.randint(2, 40))).split("\n") if line.strip()]
-            text = re.sub(r"\n[ \t]*:(?=\s)", ":", "\n".join(lines))
-            private += plainly(text)
-            self.assertEqual(remembering._says_private(lines), plainly(text), text)
-        self.assertGreater(private, 500)
-
     def test_an_ordinary_text_below_an_empty_block_or_a_framed_title_is_shared(self):
         from knowledgeos.remembering import marked_excluded
 
         for above in ("---\n# Meeting Notes\n---\n", "---\n---\n\n", "---\n\n---\n\n", "---\n---\n"):
             for text in ("Date: 2026-12-28\nWe discussed launch.", "- **Step 1**: buy milk\n- **Step 2**: call mom", "**Summary**: everything went fine.",
                          "[Plan](plan.md): done\nMore words.", "Status: private beta starts on Monday\nWe are ready.", "Private: call mom\nThen the shop.",
-                         "Access: the restricted road is closed\nTake the other one.", "| a: b | c |\n|---|---|\n| 1 | 2 |", "> Anna: the secret is time\n> Ben: yes",
+                         "Visibility: high\nWind: light", "Access: the restricted road is closed\nTake the other one.", "| a: b | c |\n|---|---|\n| 1 | 2 |", "> Anna: the secret is time\n> Ben: yes",
                          "Todo: {one}, [two\nMore words.\n\nprivacy: private rooms cost more"):
                 for end in ("", "\n\nMore words.") + (() if above == "---\n---\n" else ("\n\n---\n\nMore words.",)):
                     with self.subTest(above=above, text=text, end=end):

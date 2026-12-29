@@ -88,13 +88,47 @@ def _turns(value: str) -> int:
     return sum(a != b for a, b in zip(kinds, kinds[1:]))
 
 
+_REFERENCE = re.compile(r"\$\{\{?[^{}]*\}\}?|\{\{[^{}]*\}\}|\$\([^()]*\)|(?-i:\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*)|%\([^()]*\)s|<[a-z _.:-]*>|.*(?:\.\.\.|…|\*\*\*|\[[A-Za-z0-9_^-]*[Aa]-[Zz]).*", re.I | re.S)
+_PIECE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]")
+_SHORT_WORDS = frozenset("a an as at by db go id in is it jwt key my no of on or pw sk so the to uk us v wtf".split())
+
+
+def _is_a_word(piece: str) -> bool:
+    small = piece.lower()
+    vowels = sum(small.count(sign) for sign in "aeiouy")
+    return small in _SHORT_WORDS or len(small) >= 3 and vowels * 5 >= len(small) and not re.search(r"[^aeiouy]{5}", small)
+
+
+def _is_a_placeholder(value: str) -> bool:
+    """Whether a value only stands for a secret: `your-api-key`, `xxxxxxxx`, `<token>`.
+
+    A random key can hold `xxx` or `your` by chance. So such a word excuses a value only when
+    the rest is made of words too, or when the whole value is a reference (`${DB_PASSWORD}`).
+    """
+    if not _PLACEHOLDER.search(value):
+        return False
+    closers = "\"'`,;:.)]" + "*!" * (value[:2] in ("${", "{{"))  # `*` and `!` can be signs of a password in `$Gold!`
+    if _REFERENCE.fullmatch(value.strip("\"'`,;")) or _REFERENCE.fullmatch(value.strip(closers)):
+        return True
+    if value.startswith("eyJ") and value.count(".") == 2:
+        value = value.rpartition(".")[2]  # the first two parts of a web token are no secret
+    if value.startswith(("AKIA", "ASIA")):  # letters of one kind only, in which a word shows badly
+        return value.endswith("EXAMPLE") or "XXXXXX" in value
+    rest = _PLACEHOLDER.sub(" ", re.sub(r"\A[a-z]{2,6}[-_]", "", value))  # `ghp_` names the issuer
+    numbers = re.findall(r"\d+", rest)
+    odd = sum(len(piece) for piece in _PIECE.findall(rest) if not _is_a_word(piece)) + (sum(map(len, numbers)) if len(numbers) > 3 else 0)
+    if _STRONG.search(rest):  # `$Gold779!Mine`: nobody writes such signs into the name of a thing
+        return not numbers and all(len(piece) > 2 and _is_a_word(piece) for piece in _PIECE.findall(rest))
+    return odd <= max(1, len(value) * 0.15)
+
+
 def _is_secret(value: str, sure: bool) -> bool:
     """Whether a value beside a word such as "password" is one. ``sure``: `:`, `=` or "is" stands between."""
     written = value
     value = value.strip(".,;:!)]}(。、\"'`*").rstrip("です입니다है")
     if len(value) < 6 or not _DIGIT.search(value) and (value.islower() or value.isupper()):
         return False  # the cheap question first: no rule below takes a word in one case for a secret
-    if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
+    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(written) or not re.search(r"[A-Za-z0-9]", value):
         return False
     if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|[A-Za-z]:\\|\d{4}-\d\d-\d\d(?:T[\d:.Z+-]+)?\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
         return False  # a call, a field of an object, an address, a path, a date
@@ -192,14 +226,14 @@ def holds_credential(text: str) -> bool:
             text = "".join(sign for sign in text if unicodedata.category(sign) != "Cf")
     small = text.replace("İ", "i").lower()  # the one letter that gets longer: the places in both texts must agree
     # Each question starts with a cheap one, because every request reads every note.
-    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):
+    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):
         return True
     if "private key" in small and _PRIVATE_KEY.search(text):
         return True
-    if "://" in text and any(not _PLACEHOLDER.search(found[1]) and not re.fullmatch(r"[a-z_]+", found[1])
+    if "://" in text and any(not _is_a_placeholder(found[1]) and not re.fullmatch(r"[a-z_]+", found[1])
                              for found in _ADDRESS.finditer(text)):
         return True
-    if "bearer" in small and any(not _PLACEHOLDER.search(found[1]) and any(c.isdigit() for c in found[1])
+    if "bearer" in small and any(not _is_a_placeholder(found[1]) and any(c.isdigit() for c in found[1])
                                  for found in _BEARER.finditer(text)):
         return True
     if any(stem in small for stem in _STEMS) and _labelled(text, small):

@@ -428,6 +428,7 @@ def _check_left_out(vault: Path) -> None:
 
 
 def run_doctor(vault: Path) -> int:
+    from knowledgeos.database import takes_new_data
     from knowledgeos.indexer import index_schema_problem, is_of_an_older_version, index_state
     from knowledgeos.vault_resolve import is_vault_root
 
@@ -533,7 +534,10 @@ def run_doctor(vault: Path) -> int:
         state = "unsafe"
     if state == "unsafe":
         pass
-    elif state == "ok":
+    elif state in ("ok", "unwritable"):
+        if state == "unwritable":
+            print("  [WARNING] The index cannot be written: the disk is full, or the folder is read-only.")
+            print("          Questions are still answered, from the notes themselves. That takes longer.")
         # Shaped right is not the same as *holding the vault*. An index that is empty —
         # or missing most of its notes — answers every search with `[]`, which reads as
         # "nothing matches" and is the most confidently wrong answer the product can
@@ -554,7 +558,8 @@ def run_doctor(vault: Path) -> int:
         else:
             if coverage:
                 print(f"  [WARNING] Index is incomplete: {coverage}.")
-                print("          The next memory call will rebuild it.")
+                if state == "ok":
+                    print("          The next memory call brings it up to date, when the disk has room.")
             else:
                 print(f"  [OK] Index healthy ({db.stat().st_size} bytes).")
     elif state == "missing":
@@ -569,7 +574,8 @@ def run_doctor(vault: Path) -> int:
         # "Index healthy" for these, and the failure then surfaced as an empty search
         # (which reads as a real answer) or `no such column: type` out of a tool call.
         print(f"  [ERROR] Index database cannot answer a search: {problem}.")
-        print("          The next memory call will move it aside and rebuild from the notes.")
+        print("          The next memory call will move it aside and rebuild from the notes." if takes_new_data(vault, db.stat().st_size) else
+              "          The disk is full, or the folder is read-only. When it can be written again, it is rebuilt from the notes.")
         print(f"          Path: {db}")
         passed = False
     else:

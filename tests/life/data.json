@@ -1914,6 +1914,58 @@
  ],
  "credentials": [
   {
+   "text": "password: $Go¦ld77¦9!Mine",
+   "shape": "password_that_begins_like_a_variable"
+  },
+  {
+   "text": "password: Kxx¦x92¦!4#86",
+   "shape": "signs_and_xxx"
+  },
+  {
+   "text": "Connect to postg¦res://db:Wx¦xx82¦3!@db.local/app",
+   "shape": "address_with_xxx_in_it"
+  },
+  {
+   "text": "The bucket key is AKIA¦RJXX¦XRWM¦CEYH¦2TPZ",
+   "shape": "aws_key_with_xxx_in_it"
+  },
+  {
+   "text": "password: Qxxx¦8!rT",
+   "shape": "short_password_with_xxx_in_it"
+  },
+  {
+   "text": "postgres:¦//db:Wxxx¦8!rT@db.local/app",
+   "shape": "address_with_xxx_in_the_password"
+  },
+  {
+   "text": "The staging key is sk-p¦roj-¦Kx9m¦Pq2v¦RtxX¦xYz4¦bNc8¦fHj3¦dLs6¦gWn1¦eQu5¦a for now.",
+   "shape": "issued_token_with_xxx_in_it"
+  },
+  {
+   "text": "deploy with ghp_¦q7Rt¦Your¦B2mK¦z9Lp¦Wx4c¦Vn8s¦Hd3g¦Jf6T¦aE1o",
+   "shape": "issued_token_with_your_in_it"
+  },
+  {
+   "text": "xoxb¦-482¦1fAk¦E93K¦d-Zt¦7Qm2¦Rx9L¦p4Vb¦8Nc",
+   "shape": "issued_token_with_fake_in_it"
+  },
+  {
+   "text": "Session: eyJh¦bGci¦OiJI¦UzI1¦NiJ9¦.eyJ¦zdWI¦iOiI¦0MiJ¦9.Qm¦7xXx¦R2vK¦p9Lt¦Yz4W¦b8Nc¦3Hd6¦Jf1G¦s",
+   "shape": "web_token_with_xxx_in_it"
+  },
+  {
+   "text": "postgres:¦//app:q7Rf¦ake9¦Kd2L¦p4Zt@db.internal/main",
+   "shape": "address_with_fake_in_the_password"
+  },
+  {
+   "text": "password: T4xx¦x9Kd¦!Rq7",
+   "shape": "password_with_xxx_in_it"
+  },
+  {
+   "text": "Old one: sk-K¦x9mP¦q2v-¦samp¦le-R¦tYz4¦bNc8¦fHj3¦dLs6¦gWn",
+   "shape": "issued_token_around_a_word"
+  },
+  {
    "text": "The İstanbul office uses AKIA¦Q4W7¦Z9K2¦M5P8¦R3T6 for its files.",
    "shape": "aws_key_beside_a_turkish_letter"
   },
@@ -2207,6 +2259,23 @@
   }
  ],
  "not_credentials": [
+  "pass¦word: ${DB2¦_PWD}",
+  "pass¦word: ${PG_¦PWD_V2}",
+  "The key is in ${AWS_¦KMS_KEY_2}, api_¦key: ${AWS_¦KMS_KEY_2}.",
+  "pass\u00a6word: ${APP1_DB2_PASS\u00a6WORD}",
+  "Auth\u00a6orization: Bearer your-oauth2-token-v1-here",
+  "API_\u00a6KEY=insert-key-1-here",
+  "api_\u00a6key: 'sk-...4kQ2'",
+  "token: {{ secrets.GITHUB_TOKEN_2 }}",
+  "password: test-placeholder1",
+  "secret: your-256-bit-secret",
+  "Set it like sk_t¦e¦st_yourStripeKeyHere123 in the file.",
+  "The mock is sk-xxxx¦x¦xxxxxxxxxxxxxxxxxxxxxxxxxxx.",
+  "Write post¦gres://app:your_pass¦word@localhost/db there.",
+  "Put sk-ant-api03-your-key-here-1234¦5¦67890 in the example.",
+  "pass¦word: chan¦geMe123",
+  "Auth¦o¦rization: Bearer your-token-goes-here-123",
+  "A sample: glpat-¦your-docs-example-1234",
   "Fixed token_count=4200 in parser.",
   "Set token_limit=8192 and max_token_budget=4096.",
   "The password_length=12 check passed.",
@@ -2549,7 +2618,7 @@
   {
    "tool": "memory_capture",
    "arguments": {
-    "text": "User prefers dark mode",
+   "text": "User prefers dark mode",
     "note_title": "UI Pref",
     "folder": "Inbox"
    },

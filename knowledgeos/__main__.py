@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         from knowledgeos import __version__
 
         print(
-            f"TwinAatma CLI (knowledgeos {__version__})\n\n"
+            f"TwinAatma {__version__}\n\n"
             "Commands:\n"
             "  init <path>           Create a starter vault (--dry-run, --force)\n"
             "  mcp                   Start MCP Memory server (stdio)\n"
@@ -225,9 +225,9 @@ def _cmd_setup_host(argv: list[str], root: Path) -> int:
 
 def _cmd_ids(argv: list[str], root: Path) -> int:
     if not argv or argv[0] != "assign":
-        print("Usage: python -m knowledgeos ids assign [--write] [--vault PATH]", file=sys.stderr)
+        print("Usage: twinaatma ids assign [--write] [--vault PATH]", file=sys.stderr)
         return 1
-    parser = argparse.ArgumentParser(prog="knowledgeos ids assign")
+    parser = argparse.ArgumentParser(prog="twinaatma ids assign")
     parser.add_argument("--write", action="store_true", help="Write IDs into note frontmatter")
     parser.add_argument("--vault", type=Path, default=None, help="Vault root (default: resolved)")
     parser.add_argument("--include-existing", action="store_true", help="Also rewrite notes that already have ids")
@@ -276,7 +276,7 @@ def _cmd_self(argv: list[str], root: Path) -> int:
 
 
 def _self_summary(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="knowledgeos self summary")
+    parser = argparse.ArgumentParser(prog="twinaatma self summary")
     parser.add_argument("--path", type=Path, default=None)
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -308,7 +308,7 @@ def _self_summary(argv: list[str]) -> int:
 
 
 def _self_pending(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="knowledgeos self pending")
+    parser = argparse.ArgumentParser(prog="twinaatma self pending")
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
     from knowledgeos.approved_profile import ASK, change
@@ -357,7 +357,7 @@ def _self_review(argv: list[str]) -> int:
     Each decision is the same screen and the same gate as ``self approve``. This only
     saves the person from typing one command per proposal.
     """
-    parser = argparse.ArgumentParser(prog="knowledgeos self review")
+    parser = argparse.ArgumentParser(prog="twinaatma self review")
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
     from knowledgeos.gate import is_real_console, list_open
@@ -433,7 +433,7 @@ def _decide_changed_profile(vault: Path, self_path: Path) -> bool:
 
 def _self_approve(argv: list[str], *, offer_discard: bool = False) -> int:
     """Show one proposal and take the person's answer."""
-    parser = argparse.ArgumentParser(prog="knowledgeos self approve")
+    parser = argparse.ArgumentParser(prog="twinaatma self approve")
     parser.add_argument("proposal", help="Path or filename of a proposal in People/Self-Proposals")
     parser.add_argument("--vault", type=Path, default=None)
     parser.add_argument(
@@ -651,7 +651,7 @@ def _preview_diff(
 
 
 def _cmd_init(argv: list[str], root: Path) -> int:
-    parser = argparse.ArgumentParser(prog="knowledgeos init")
+    parser = argparse.ArgumentParser(prog="twinaatma init")
     parser.add_argument("target", type=Path, help="Directory for the new vault")
     parser.add_argument("--name", default="", help="Owner name for Self.md")
     parser.add_argument("--non-interactive", action="store_true")
@@ -709,6 +709,13 @@ def _cmd_import(argv: list[str], root: Path) -> int:
                          dry_run=args.dry_run, draft_profile=not args.no_profile_draft,
                          many_files=args.many_files)
     report.pop("paths", None)
+    if not args.dry_run:
+        from knowledgeos.indexer import ensure_index_fresh
+
+        fresh = ensure_index_fresh(vault)  # the draft came last, and `doctor` is often the next command
+        if fresh.get("blocked"):
+            report["problems"].append(f"The notes are saved, but the search index could not be written: {fresh['error']}. "
+                                      "`twinaatma doctor` names the cure")
     if args.as_json:
         print(json.dumps(report, indent=2))
     else:
@@ -746,12 +753,12 @@ def _cmd_memory(argv: list[str], root: Path) -> int:
         for t in TOOL_SPECS:
             print(f"  {t['name']}: {t['description']}")
         print("\nUsage:")
-        print('  python -m knowledgeos memory memory_search --args "{\"query\":\"Self\"}"')
-        print("  python -m knowledgeos memory memory_self_get")
-        print("  python -m knowledgeos memory memory_bootstrap_context --args \"{\\\"task_hint\\\":\\\"MCP\\\"}\"")
+        print('''  twinaatma memory memory_search --args '{"query": "Self"}' ''')
+        print("  twinaatma memory memory_self_get")
+        print('''  twinaatma memory memory_bootstrap_context --args '{"task_hint": "MCP"}' ''')
         return 0
 
-    parser = argparse.ArgumentParser(prog="knowledgeos memory")
+    parser = argparse.ArgumentParser(prog="twinaatma memory")
     parser.add_argument("tool")
     parser.add_argument("--vault", type=Path, default=None)
     parser.add_argument("--args", default="{}", help="JSON object of tool arguments")
@@ -823,7 +830,7 @@ def _cmd_memory(argv: list[str], root: Path) -> int:
 
 
 def _cmd_breathe(argv: list[str], root: Path) -> int:
-    parser = argparse.ArgumentParser(prog="knowledgeos breathe")
+    parser = argparse.ArgumentParser(prog="twinaatma breathe")
     parser.add_argument("--vault", type=Path, default=None)
     parser.add_argument("--task-hint", default="")
     parser.add_argument("--limit", type=int, default=8)
@@ -846,7 +853,7 @@ def _cmd_breathe(argv: list[str], root: Path) -> int:
 
 
 def _cmd_mcp(argv: list[str], root: Path) -> int:
-    parser = argparse.ArgumentParser(prog="knowledgeos mcp", allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="twinaatma mcp", allow_abbrev=False)
     parser.add_argument("--vault", type=Path, default=None)
     parser.add_argument("--host-vault-id", default=None,
                         help="Complete discovery ID recorded by setup-host (MCP only)")

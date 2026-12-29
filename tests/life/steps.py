@@ -381,7 +381,12 @@ def write_below_a_framed_title(w, rnd, data):
     ask = f"Framed matter {rnd.randrange(10**6)}"
     above = rnd.choice((f"---\n# {ask}\n---\n", "---\n---\n\n", "---\n\n---\n"))
     said = rnd.choice(("Date: 2026-12-28\nWe discussed launch.", "- **Step 1**: buy milk\n- **Step 2**: call mom", "**Summary**: all went fine.",
-                       "Private: call mom\nThen the shop."))
+                       "Private: call mom\nThen the shop.", "Status: active, owner: Ava", "Access: public, owner: Ava\n# next\nteam: core"))
+    if rnd.random() < 0.3:  # the same text said in a chat, without a title
+        made = w.tool("memory_capture", content=f"---\n{ask}\n---\n{said}\n\n{ask} is for all.\n")
+        if not made.get("ok"):
+            raise Broken(1, "an ordinary text with a title between two lines is not saved: " + short(made.get("error"), 90))
+        return
     by_hand(w, f"Projects/{ask}.md", f"{above}{said}\n\n{ask} is for all.\n", ask)
 
 

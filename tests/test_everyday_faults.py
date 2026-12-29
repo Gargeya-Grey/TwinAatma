@@ -56,6 +56,16 @@ class EverydayFaults(TempVaultCase):
                             ("It is late. I sleep.", "It is late"), ("Dr.", "Dr")):
             self.assertEqual(title_from_text(text), title)
 
+    def test_a_text_that_begins_with_a_line_is_saved_without_a_title(self):
+        """The title came from the first words, `--- Lunch ---`, and the text was refused for its own title."""
+        for content in ("---\nLunch\n---\nBring the sandwiches.", "---\n\nBring the sandwiches.", "...\nBring the sandwiches.", "---\ntitle: Lunch\n---\nBring the sandwiches."):
+            with self.subTest(content=content):
+                saved = self.call("memory_capture", content=content)
+                self.assertTrue(saved.get("ok"), saved)
+                found = self.call("memory_search", query="sandwiches")["ranked"]
+                self.assertIn(saved["path"], [row["path"] for row in found])
+                (self.vault / saved["path"]).unlink()
+
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_the_report_of_the_last_days_names_folders_in_every_script(self):
         folders = ("Büro", "कार्य", "会議", "My plans")
@@ -320,6 +330,117 @@ class EverydayFaults(TempVaultCase):
         self.assertNotIn("error", start)
         self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
         self.assertIn("nothing", start["not_saved"])
+
+    @unittest.skipIf(os.name == "nt", "needs a limit for the size of a file")
+    def test_a_disk_that_takes_no_byte_leaves_the_index_and_the_answers(self):
+        """The operating system refuses each write. A stand-in for one function of ours did not find this."""
+        import resource
+
+        saved = self.call("memory_capture", content="The heron stands in the pond.")["path"]
+        index = self.vault / "knowledge_index.db"
+        limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+        room = index.stat().st_size // 2
+        for case, size in (("the same notes", 1), ("a new note", 1), ("a new note", room), ("no list of files", room), ("a broken index", 1),
+                           ("no index", 1), ("no index", room)):
+            self.call("memory_search", query="heron")
+            crane = self.vault / "Inbox" / "crane.md"
+            crane.unlink(missing_ok=True)
+            for aside in self.vault.glob("knowledge_index.db.corrupt-*"):  # the broken one, when the disk had room again
+                aside.unlink()
+            if case == "a new note":
+                crane.write_text("The crane is new.\n", encoding="utf-8")
+            elif case == "no list of files":  # the whole index would be built again
+                (self.vault / ".knowledgeos" / "index-manifest.json").unlink()
+            elif case == "no index":
+                index.unlink()
+            elif case == "a broken index":
+                for side in ("-wal", "-shm"):
+                    Path(str(index) + side).unlink(missing_ok=True)
+                index.write_bytes(b"broken")
+            before = index.read_bytes() if index.exists() else None
+            resource.setrlimit(resource.RLIMIT_FSIZE, (size, limits[1]))
+            try:
+                start = self.call("memory_session_start", task_hint="Where is the heron?")
+                found = self.call("memory_search", query="heron")
+                new = self.call("memory_search", query="crane")
+                kept = self.call("memory_capture", content="One more line. " * 9000)
+                code, told = self.doctor()
+            finally:
+                resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+            with self.subTest(case=case, size=size):
+                self.assertNotIn("error", start)
+                self.assertTrue(start["context"]["self"]["sections"])
+                if size == 1:
+                    self.assertIn("nothing", start["not_saved"])
+                self.assertFalse(kept.get("ok"), kept)
+                self.assertEqual(list(self.vault.glob("knowledge_index.db.corrupt-*")), [])
+                self.assertEqual(index.read_bytes() if index.exists() else None, before)
+                self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
+                self.assertEqual([row["path"] for row in found["ranked"]], [saved])
+                self.assertEqual([row["path"] for row in new["ranked"]], ["Inbox/crane.md"] if case == "a new note" else [])
+                self.assertNotIn("incomplete", new.get("index_frozen_note", ""))
+                self.assertNotIn("quarantined", told)
+                self.assertNotIn("will rebuild", told)
+                self.assertNotIn("move it aside", told)
+        # The disk has room again. A save answers from the disk at once, and not from what was held in memory.
+        crane.write_text("The crane is new.\n", encoding="utf-8")
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1, limits[1]))
+        try:
+            self.call("memory_search", query="crane")
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        first = self.call("memory_capture", title="Port of the lab server", content="The lab server listens on port 8080.")
+        second = self.call("memory_capture", title="Lab server port", content="The lab server listens on port 9090.")
+        self.assertIn(first["path"], json.dumps(second.get("same_topic")), second)
+        self.assertEqual([row["path"] for row in self.call("memory_search", query="crane")["ranked"]], ["Inbox/crane.md"])
+        self.assertEqual(self.api()._check_index().get("blocked"), None)
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a folder without the right to write")
+    def test_what_a_program_that_crashed_left_beside_the_index_is_still_found(self):
+        """The newest rows stand in a second file until the last program closes the index."""
+        import sys
+
+        self.call("memory_capture", content="The heron stands in the pond.")
+        self.call("memory_search", query="heron")
+        write = ("import os, sqlite3, sys; from pathlib import Path; from knowledgeos.memory import MemoryAPI, dispatch\n"
+                 "vault = Path(sys.argv[1]); held = sqlite3.connect(vault / 'knowledge_index.db'); held.execute('SELECT count(*) FROM notes').fetchone()\n"
+                 "(vault / 'Inbox' / 'crane.md').write_text('The crane is new.\\n'); dispatch(MemoryAPI(vault), 'memory_search', {'query': 'crane'}); os._exit(0)")
+        subprocess.run([sys.executable, "-c", write, str(self.vault)], cwd=ROOT, check=True, timeout=60)
+        self.assertGreater((self.vault / "knowledge_index.db-wal").stat().st_size, 0)
+        self.vault.chmod(0o555)
+        try:
+            found = self.call("memory_search", query="crane")
+        finally:
+            self.vault.chmod(0o755)
+        self.assertEqual([row["path"] for row in found["ranked"]], ["Inbox/crane.md"])
+
+    def test_an_import_says_that_the_index_could_not_be_written_and_the_fact_is_found(self):
+        from knowledgeos.__main__ import main
+
+        source = self.vault.parent / "facts.md"
+        source.write_text("- My favourite fruit is tangerine.\n", encoding="utf-8")
+        lock = self.vault / ".knowledgeos" / "index-rebuild.lock"
+        lock.unlink(missing_ok=True)
+        lock.mkdir()
+        told, problems = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(told), contextlib.redirect_stderr(problems):
+            self.assertEqual(main(["import", str(source), "--vault", str(self.vault)]), 0)
+        self.assertIn("Imported 1", told.getvalue())
+        self.assertIn("the search index could not be written", problems.getvalue())
+        self.assertEqual(len(self.call("memory_search", query="tangerine")["ranked"]), 1)
+
+    def test_the_command_line_shows_examples_that_can_be_copied(self):
+        import shlex
+
+        from knowledgeos.__main__ import main
+
+        told = io.StringIO()
+        with contextlib.redirect_stdout(told):
+            main(["memory", "list"])
+        examples = [shlex.split(line) for line in told.getvalue().splitlines() if line.startswith("  twinaatma memory")]
+        self.assertEqual(len(examples), 3)
+        for words in examples:
+            self.assertIsInstance(json.loads(words[words.index("--args") + 1] if "--args" in words else "{}"), dict)
 
     def test_the_side_files_of_a_mac_are_no_notes(self):
         # On a USB stick macOS keeps the attributes of `x.md` in `._x.md`. That is no text of the person.

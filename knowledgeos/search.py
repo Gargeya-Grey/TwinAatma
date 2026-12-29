@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from knowledgeos.answers import current_of
-from knowledgeos.database import connect_database
+from knowledgeos.database import open_index
 from knowledgeos.indexer import MOST_QUESTIONS
 from knowledgeos.words import composed, other_words, pieces, spaced
 
@@ -294,8 +294,6 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
     other_words = [composed(words).strip() for words in other_words if words.strip()][:MOST_OTHER_WORDS]
     if not query:
         return {"error": "query required"}
-    if not db_path.exists():
-        return {"error": f"index missing: {db_path}"}
 
     limit = max(1, min(int(limit or 20), 200))
     results: dict[str, Any] = {"query": query, "mode": "task-context" if context else "metadata+fts5"}
@@ -307,7 +305,10 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
         policy = RememberingPolicy(db_path.parent)
     except PolicyError as error:
         return refusal(error)
-    conn = connect_database(db_path, timeout=2.0)
+    try:
+        conn = open_index(db_path, timeout=2.0)
+    except FileNotFoundError:
+        return {"error": f"index missing: {db_path}"}
     conn.row_factory = sqlite3.Row
     try:
         whole, by_words = _candidates(conn, query, other_words, limit, policy.state["superseded"], context)
@@ -397,7 +398,7 @@ def same_topic(api: Any, saved: str, words: str, questions: list[str]) -> list[d
     words = composed(words)[:1500]
     questions = [composed(question) for question in questions if question.strip()][:MOST_QUESTIONS]
     policy = RememberingPolicy(api.vault)
-    with contextlib.closing(connect_database(api.db_path, timeout=2.0)) as conn:
+    with contextlib.closing(open_index(api.db_path, timeout=2.0)) as conn:
         conn.row_factory = sqlite3.Row
         rows = _found_by_words(conn, words, questions, _MOST_SAME + _SCAFFOLD_POOL, policy.state["superseded"])
     itself = next((row["score"] for row in rows if row["path"] == saved), 0.0)
