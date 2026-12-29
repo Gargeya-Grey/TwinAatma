@@ -12,7 +12,7 @@ from pathlib import Path
 STATE_DIR_NAME = ".knowledgeos"
 
 
-def state_dir(vault: Path) -> Path:
+def state_dir(vault: Path, *, create: bool = True) -> Path:
     """The vault's state folder, refused if it is a link or lands outside the vault.
 
     ``mkdir(parents=True)`` follows a junction, so a junctioned ``.knowledgeos`` made
@@ -21,6 +21,8 @@ def state_dir(vault: Path) -> Path:
     state folder is the same class of write and had no check at all. A reparse point is
     refused even when it points *inside* the vault, because the gate refuses those for
     the same reason: the human cannot see where the bytes went.
+
+    Who only reads passes ``create=False``: a vault that is read-only may not have the folder.
     """
     from knowledgeos.gate import _is_reparse
 
@@ -39,7 +41,8 @@ def state_dir(vault: Path) -> Path:
             f"{STATE_DIR_NAME} exists but is not a folder; remove it so the twin can keep "
             "its state"
         )
-    folder.mkdir(parents=True, exist_ok=True)
+    if create:
+        folder.mkdir(parents=True, exist_ok=True)
     resolved = folder.resolve()
     resolved.relative_to(root)
     return resolved

@@ -10,6 +10,7 @@ import sqlite3
 from unittest import mock
 
 from support import TempVaultCase
+from knowledgeos.locking import file_lock
 from knowledgeos.memory import dispatch
 from knowledgeos.remembering import RememberingPolicy
 
@@ -137,14 +138,15 @@ class OutcomeRecordingTests(TempVaultCase):
         self.assertFalse(self.proposal_files())
 
     def test_serialization_is_lossless_or_refuses_without_any_changed_bytes(self):
-        values = ("A person's lesson", 'A "quoted" lesson', "C:\\Trips\\notes", "Keep [literal] brackets", " leading and trailing ")
+        values = ("A person's lesson", 'A "quoted" lesson', "C:\\Trips\\notes", "Keep [literal] brackets", " leading and trailing ",
+                  "true", "no", "[a, b]", "A person's \"quoted\" lesson")
         for index, value in enumerate(values):
             name = "valid" + str(index)
             self.decision(name)
             result = self.record(self.reviewed(name, lesson=value))
             self.assertTrue(result.get("recorded"), result)
             self.assertEqual(self.api().get_note("Decisions/" + name + ".md")["frontmatter"]["lesson"], value)
-        rejected = ("true", "no", "[a, b]", "A person's \"quoted\" lesson", "line\nsecond", "nul\x00value", "", "   ")
+        rejected = ("line\nsecond", "nul\x00value", "", "   ")
         for index, value in enumerate(rejected):
             name = "refused" + str(index)
             source = self.decision(name)
@@ -175,6 +177,16 @@ class OutcomeRecordingTests(TempVaultCase):
             request = dict(self.reviewed(), path=relative, expected_sha256=hashlib.sha256(target.read_bytes()).hexdigest())
             self.assert_refused_unchanged(request, target)
 
+    def another_writer_waits(self):
+        def take():
+            with file_lock(self.vault / ".knowledgeos/remembering-policy.lock", timeout=0):
+                return False
+        with ThreadPoolExecutor(1) as pool:
+            try:
+                return pool.submit(take).result(30)
+            except TimeoutError:
+                return True
+
     def test_policy_covers_the_complete_proposed_source_while_the_policy_lock_is_held(self):
         source = self.decision()
         request = self.reviewed()
@@ -182,7 +194,7 @@ class OutcomeRecordingTests(TempVaultCase):
         observed = []
         def require(policy, text, metadata=None):
             if "outcome_recording:" in text:
-                observed.append({"text": text, "locked": (self.vault / ".knowledgeos/remembering-policy.lock").is_file()})
+                observed.append({"text": text, "locked": self.another_writer_waits()})
             return real(policy, text, metadata)
         with mock.patch.object(RememberingPolicy, "require_text", require):
             result = self.record(request)

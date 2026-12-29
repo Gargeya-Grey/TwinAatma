@@ -33,7 +33,17 @@ def _split_keeping_endings(raw: bytes) -> list[bytes]:
     return [m.group() for m in re.finditer(rb"[^\r\n]*(?:\r\n|\r|\n|$)", raw) if m.group()]
 
 
-def write_preserving_endings(path: Path, text: str) -> None:
+def read_keeping_bytes(path: Path) -> str:
+    """The text of a file that is edited in place, with ``\\n`` line ends.
+
+    A byte that is no UTF-8 becomes a lone surrogate, so `write_preserving_endings` with
+    ``errors="surrogateescape"`` puts the same byte back.
+    """
+    text = path.read_bytes().decode("utf-8", errors="surrogateescape")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def write_preserving_endings(path: Path, text: str, errors: str = "strict") -> None:
     """Atomically write logical text, preserving all matched lines' original endings.
 
     New lines adopt the file's dominant ending. Whether the final line is terminated
@@ -46,7 +56,7 @@ def write_preserving_endings(path: Path, text: str) -> None:
         original = b""
     ending = dominant_newline(original).encode()
     old_lines = _split_keeping_endings(original)
-    new_lines = _split_keeping_endings(text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8"))
+    new_lines = _split_keeping_endings(text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8", errors))
 
     def logical(line: bytes) -> bytes:
         return line.rstrip(b"\r\n") + (b"\n" if line.endswith((b"\r", b"\n")) else b"")
@@ -123,25 +133,26 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
         # mkstemp already guarantees a fresh regular file; assert it rather than trust
         # it, because a hostile ACL or a filesystem filter driver is outside our control.
         info = os.fstat(handle_fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
             raise OSError("refusing to write through a temp file that is not a plain file")
         with os.fdopen(handle_fd, "wb") as handle:
             handle_fd = -1
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+            # Read here, not before the write: on exFAT and FAT32 a file gets another number
+            # with its first bytes.
+            info = os.fstat(handle.fileno())
         if mode is not None:
             os.chmod(tmp, mode)
         for attempt in range(6):
             named = os.lstat(tmp)
-            if (not stat.S_ISREG(named.st_mode) or named.st_nlink != 1
+            if (not stat.S_ISREG(named.st_mode) or named.st_nlink > 1
                     or (named.st_dev, named.st_ino) != (info.st_dev, info.st_ino)):
                 raise OSError("refusing to replace a target from an unexpected temp file")
             try:
                 if exclusive:
-                    # link is an atomic create-if-absent on the same filesystem. Unlike
-                    # replace, it cannot overwrite a hook another writer just installed.
-                    os.link(tmp, path)
+                    _create_from(tmp, path)
                 else:
                     os.replace(tmp, path)
                 break
@@ -158,6 +169,30 @@ def _atomic_file(path: Path, payload: bytes, *, exclusive: bool = False, mode: i
         with contextlib.suppress(OSError):
             if tmp.exists():
                 tmp.unlink()
+
+
+def _create_from(tmp: Path, path: Path) -> None:
+    """Give a finished file its name, unless the name is taken.
+
+    A link is an atomic create-if-absent on one disk, and it cannot replace a file that
+    another writer just made. exFAT, FAT32 and some network disks have no links. There the
+    name is claimed with an empty file first, and the finished file takes its place.
+    """
+    try:
+        os.link(tmp, path)
+        return
+    except FileExistsError:
+        raise
+    except OSError as error:
+        if getattr(error, "winerror", None) in {5, 32, 33}:
+            raise  # Windows refuses this name, or somebody holds it. That says nothing about links.
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            path.unlink()
+        raise
 
 
 def dominant_newline(original: bytes) -> str:

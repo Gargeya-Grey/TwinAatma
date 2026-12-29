@@ -285,18 +285,21 @@ def _self_summary(argv: list[str]) -> int:
     if not path.exists():
         print(f"Self note not found: {path}", file=sys.stderr)
         return 1
+    from knowledgeos import approved_profile
     from knowledgeos.self_model import SelfModel, _split_sections
     from knowledgeos.parser import split_frontmatter
     from knowledgeos.remembering import RememberingPolicy, PolicyError, EXCLUDED
 
     try:
         policy = RememberingPolicy(vault)
-        text = policy.read(path)
+        text, _left_out = policy.read_by_line(path)
         if text is None:
             raise PolicyError(EXCLUDED)
         frontmatter, body = split_frontmatter(text)
         model = SelfModel(path, frontmatter, body, _split_sections(body))
-        summary = policy.release(model.summary())
+        changed = approved_profile.change(vault, path) if (vault / "People/Self.md").exists() and path.samefile(vault / "People/Self.md") else None
+        told = {"changed_outside_approval": changed.for_assistant(text)} if changed else {}
+        summary = policy.release({**model.summary(), **told})
     except PolicyError as error:
         print(str(error), file=sys.stderr)
         return 1
@@ -308,6 +311,7 @@ def _self_pending(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="knowledgeos self pending")
     parser.add_argument("--vault", type=Path, default=None)
     args = parser.parse_args(argv)
+    from knowledgeos.approved_profile import ASK, change
     from knowledgeos.gate import ledger_health, list_open
     from knowledgeos.remembering import RememberingPolicy, PolicyError
 
@@ -317,7 +321,7 @@ def _self_pending(argv: list[str]) -> int:
         all_props = list_open(vault)
         open_props = [item for item in all_props
                       if policy.read(vault / item["path"]) is not None]
-        policy.release(open_props)
+        open_props = policy.release(open_props)
     except PolicyError as error:
         print(str(error), file=sys.stderr)
         return 1
@@ -326,6 +330,8 @@ def _self_pending(argv: list[str]) -> int:
         print("Some proposals are withheld by the remembering policy.")
     elif not open_props:
         print("No Self proposals waiting for you.")
+    if change(vault, vault / "People" / "Self.md"):
+        print(ASK)
     for item in open_props:
         print(f"{item['path']}  [{item['section']} / {item['mode']}]")
     if health["rejected_rows"]:
@@ -369,89 +375,64 @@ def _self_review(argv: list[str]) -> int:
     api = MemoryAPI(vault)
     seen: set[str] = set()
     counts = {0: 0, 1: 0, _DISCARDED: 0}
+    changed = _decide_changed_profile(vault, api.self_path)
     while True:
         waiting = [item for item in list_open(vault) if item["path"] not in seen]
         if not waiting:
             break
         current = waiting[0]
         seen.add(current["path"])
-        siblings = _same_section_drafts(vault, api, current)
         print(f"\n--- Proposal {len(seen)} ({len(waiting) - 1} more waiting) ---")
-        code, result = _decide_proposal([current["path"], "--vault", str(vault)], offer_discard=True)
+        code = _self_approve([current["path"], "--vault", str(vault)], offer_discard=True)
         counts[code if code in counts else 1] += 1
-        if code == 0:
-            _redraft_superseded(api, current["section"], siblings, result.get("superseded") or [])
     if not seen:
-        print("No Self proposals waiting for you.")
+        if not changed:
+            print("No Self proposals waiting for you.")
         return 0
     print(f"\nApplied {counts[0]}, discarded {counts[_DISCARDED]}, kept for later {counts[1]}.")
     return 0
 
 
-def _same_section_drafts(vault: Path, api, current: dict) -> dict[str, tuple[str, str] | None]:
-    """Other waiting drafts for the section of ``current``.
+def _decide_changed_profile(vault: Path, self_path: Path) -> bool:
+    """Show what was changed in the profile outside an approval, and take the answer. True when shown."""
+    import difflib
 
-    An addition maps to ``(title, added lines)``; a draft that replaces the section maps
-    to None. Applying one change closes every other draft for that section, because each
-    was written against the older text.
-    """
-    from knowledgeos import gate
-    from knowledgeos.parser import split_frontmatter
+    from knowledgeos import approved_profile, gate
 
-    found: dict[str, tuple[str, str] | None] = {}
-    for item in gate.list_open(vault):
-        if item["path"] == current["path"] or item["section"] != current["section"]:
-            continue
-        found[item["path"]] = None
-        if item["mode"] != "append":
-            continue
-        described = gate.describe(vault, api.proposals_dir, item["path"])
-        if described.get("error"):
-            continue
-        try:
-            text = (vault / item["path"]).read_text(encoding="utf-8", errors="replace")
-            title = str(split_frontmatter(text)[0].get("title") or "")
-        except OSError:
-            title = ""
-        found[item["path"]] = (title or f"Addition to {item['section']}", described["patch"])
-    return found
-
-
-def _redraft_superseded(api, section: str, siblings: dict[str, tuple[str, str] | None],
-                        superseded: list[str]) -> None:
-    """Draft again each addition that this approval closed, so the person still decides it.
-
-    Only the drafts the gate reports as superseded by this approval. A draft that someone
-    rejected while the screen was open stays rejected.
-    """
-    again = lost = 0
-    for path in superseded:
-        if path not in siblings:
-            lost += 1
-            continue
-        addition = siblings[path]
-        drafted = addition and api.propose_self_update(
-            addition[0], section, addition[1],
-            "Drafted again unchanged. Another change to this section was applied first.", "append",
-        )
-        if drafted and drafted.get("proposal_path"):
-            again += 1
-        else:
-            lost += 1
-    if again:
-        print(f"{again} other addition(s) to this section were drafted again against the new text. "
-              "They come next.")
-    if lost:
-        print(f"{lost} other draft(s) for this section were closed, because they were written against "
-              "the older text. Ask your assistant to propose them again.")
+    changed = approved_profile.change(vault, self_path)
+    if changed is None:
+        return False
+    print(f"\n{approved_profile.NOTICE}")
+    if changed.approved is None:
+        print("The record of what you approved cannot be verified, so the whole profile is shown:")
+        lines = changed.current.splitlines()
+    else:
+        print("Perhaps you edited the file yourself. This is the difference to what you approved:")
+        lines = list(difflib.unified_diff(changed.approved.splitlines(), changed.current.splitlines(),
+                                          lineterm="", n=2))[2:]
+    print("=" * 60)
+    for line in lines:
+        print(f"  {gate.on_screen(line)}")
+    print("=" * 60)
+    back = "" if changed.approved is None else ", r puts the approved text back"
+    try:
+        answer = input(f"Is this your profile now? [y/N{back}] ").strip().lower()
+    except EOFError:
+        print()
+        answer = ""
+    if answer not in {"y", "yes"} and not (back and answer == "r"):
+        print("Not decided. Your profile stays as it is, and your assistants are told which lines you did not approve.")
+        return True
+    problem = approved_profile.decide(vault, self_path, changed, keep=answer != "r")
+    if problem:
+        print(problem, file=sys.stderr)
+    else:
+        print("The approved text is back." if answer == "r" else "Approved. This is your profile now.")
+    return True
 
 
 def _self_approve(argv: list[str], *, offer_discard: bool = False) -> int:
-    return _decide_proposal(argv, offer_discard=offer_discard)[0]
-
-
-def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[int, dict]:
-    """Show one proposal and take the person's answer. ``(exit code, the gate's result)``."""
+    """Show one proposal and take the person's answer."""
     parser = argparse.ArgumentParser(prog="knowledgeos self approve")
     parser.add_argument("proposal", help="Path or filename of a proposal in People/Self-Proposals")
     parser.add_argument("--vault", type=Path, default=None)
@@ -468,7 +449,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
             "Re-run without --yes.",
             file=sys.stderr,
         )
-        return 2, {}
+        return 2
     from knowledgeos.gate import is_real_console
 
     # `isatty()` is true for the NUL device on Windows; the stream must be a real console.
@@ -478,9 +459,9 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
             "Run this command yourself in a terminal window.",
             file=sys.stderr,
         )
-        return 2, {}
+        return 2
 
-    from knowledgeos import gate
+    from knowledgeos import approved_profile, gate
     from knowledgeos.memory import MemoryAPI
 
     vault = require_vault(args.vault)
@@ -494,7 +475,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
             candidate = matches[0] if len(matches) == 1 else candidate
     if not candidate.exists():
         print(f"Proposal not found: {args.proposal}", file=sys.stderr)
-        return 1, {}
+        return 1
 
     # Everything below comes from the ledger row that `_apply` will act on. The screen
     # used to parse the section and mode out of the proposal file with a scan over the
@@ -507,7 +488,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
         hint = described.get("hint")
         if hint:
             print(hint, file=sys.stderr)
-        return 1, {}
+        return 1
     section = described["section"]
     mode = described["mode"]
     patch = described["patch"]
@@ -516,6 +497,7 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
     diff, removals, additions, _section = _preview_diff(
         api, candidate, patch, section=section, mode=mode
     )
+    changed = approved_profile.change(vault, api.self_path)
 
     print(f"Proposal: {candidate.name}")
     print(f"Section : {section}")
@@ -524,12 +506,19 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
         print()
         print("  DESTRUCTIVE: the agent waived the section-retention floor for this change.")
         print("  Read the '-' lines below carefully: most of this section may be deleted.")
+    if changed:
+        print()
+        print(f"  {approved_profile.NOTICE} Your answer here is not about that change.")
+        print("  Decide it with: twinaatma self review")
+    if described["stands"]:
+        print()
+        print("  Your profile already holds this. A yes only closes the draft.")
     print()
     print("What this replaces in People/Self.md:")
     print("=" * 60)
     shown = 0
     for line in diff:
-        print(f"  {line}")
+        print(f"  {gate.on_screen(line)}")
         shown += 1
     if shown == 0:
         print("  (identical to the current section)")
@@ -571,26 +560,32 @@ def _decide_proposal(argv: list[str], *, offer_discard: bool = False) -> tuple[i
     except EOFError:
         print()
         print("No answer possible (stdin is closed); nothing applied.")
-        return 1, {}
+        return 1
     if offer_discard and answer in {"d", "discard"}:
         result = gate.reject(vault, api.proposals_dir, str(candidate), "Discarded by the owner during review.")
         if result.get("error"):
             print(result["error"], file=sys.stderr)
-            return 1, {}
+            return 1
         print("Discarded. People/Self.md is unchanged.")
-        return _DISCARDED, {}
+        return _DISCARDED
     if answer not in accepted:
         print("Not applied.")
-        return 1, {}
+        return 1
 
-    result = gate.approve_interactive(vault, api.self_path, api.proposals_dir, str(candidate))
+    result = gate.approve_interactive(vault, api.self_path, api.proposals_dir, str(candidate),
+                                      shown=described["shown"])
     if not result.get("ok"):
         print(result.get("error") or "The change was not applied.", file=sys.stderr)
         if result.get("hint"):
             print(result["hint"], file=sys.stderr)
-        return 1, result
-    print("Applied. Your profile (People/Self.md) holds this change now.")
-    return 0, result
+        return 1
+    print("Your profile already holds this. The draft is closed." if result["stands"] else
+          "Applied. Your profile (People/Self.md) holds this change now.")
+    closed = len(result["superseded"])
+    if closed:
+        print(f"{closed} other draft(s) wanted to replace the older text of this section and were closed. "
+              "Ask your assistant to propose them again if you still want them.")
+    return 0
 
 
 def _preview_diff(
@@ -612,6 +607,7 @@ def _preview_diff(
     import difflib
 
     from knowledgeos import gate
+    from knowledgeos.textio import read_keeping_bytes
 
     if section is None or mode is None:
         ledger = gate.describe(api.vault, api.proposals_dir, str(candidate))
@@ -621,7 +617,7 @@ def _preview_diff(
     after = patch
     try:
 
-        self_text = api.self_path.read_text(encoding="utf-8", errors="replace")
+        self_text = read_keeping_bytes(api.self_path)
         before = gate.section_body(self_text, section) or ""
         # Show the *merge*, not the patch pasted under the old text. Append mode keeps
         # only lines the section does not already contain and preserves existing bytes, so
@@ -644,13 +640,10 @@ def _preview_diff(
         after_rendered = _gate.rendered_text(after)
     except Exception:
         before_rendered, after_rendered = before, after
-    diff = [
-        line
-        for line in difflib.unified_diff(
-            before_rendered.splitlines(), after_rendered.splitlines(), lineterm="", n=2
-        )
-        if not line.startswith(("---", "+++"))
-    ]
+    # Without the two lines that name the files. A line of the profile can look like one.
+    diff = list(difflib.unified_diff(
+        before_rendered.splitlines(), after_rendered.splitlines(), lineterm="", n=2
+    ))[2:]
     removals = sum(1 for line in diff if line.startswith("-"))
     additions = sum(1 for line in diff if line.startswith("+"))
     return diff, removals, additions, section
@@ -849,7 +842,7 @@ def _cmd_breathe(argv: list[str], root: Path) -> int:
         source="prewarm" if args.prewarm else "agent",
     )
     print(json.dumps(result, indent=2, default=str))
-    return 0
+    return 1 if result.get("error") else 0
 
 
 def _cmd_mcp(argv: list[str], root: Path) -> int:

@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Collection, Iterator
 
-from knowledgeos.data_ops import personal_note_paths
+from knowledgeos.data_ops import is_side_file, personal_note_paths
 from knowledgeos.database import checked_database_path, connect_database
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
@@ -176,15 +176,6 @@ def _leads_elsewhere(info: os.stat_result) -> bool:
         getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
-def _is_link(path: Path, *, complete=False) -> bool:
-    try:
-        return _leads_elsewhere(os.lstat(path))
-    except OSError:
-        if complete:
-            raise
-        return True
-
-
 def iter_markdown(vault: Path) -> list[Path]:
     """All indexable markdown files, confined to the real vault directory.
 
@@ -206,55 +197,68 @@ def iter_notes(vault: Path) -> list[Path]:
             if not is_undecided_draft(path.relative_to(vault).as_posix())]
 
 
-def _complete_walk(root: str, skip_directory: Callable[[Path, str], bool]) -> Iterator[tuple[str, list[str], list[str]]]:
-    """Enumerate top down without suppressing directory-entry observation errors."""
-    pending = [root]
-    while pending:
-        current = pending.pop()
-        current_path = Path(current)
-        directories: list[str] = []
-        files: list[str] = []
-        with os.scandir(current) as entries:
-            for entry in entries:
-                # These names are excluded as directories and cannot be Markdown files.
-                if not entry.name.lower().endswith(".md") and skip_directory(current_path, entry.name):
-                    continue
-                target = directories if entry.is_dir(follow_symlinks=False) else files
-                target.append(entry.name)
-        yield current, directories, files
-        # The caller prunes this list. Recheck links after it yields control.
-        for name in reversed(directories):
-            child = os.path.join(current, name)
-            if not _is_link(Path(child), complete=True):
-                pending.append(child)
+def _is_link(path: Path) -> bool:
+    try:
+        return _leads_elsewhere(os.lstat(path))
+    except OSError:
+        return True
 
 
-def _markdown_inventory(vault: Path, *, complete=False) -> list[Path]:
+def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None) -> list[Path]:
+    """The Markdown files of the vault, without following a link.
+
+    ``left_out`` gets each file and folder that cannot be looked at, or that is a link,
+    with the reason (`remembering.WHY_WITHHELD`). The rest of the vault is not concerned.
+    """
     vault = vault.resolve()
-    root = str(vault)
     out: list[Path] = []
     toolkit_repo = _is_toolkit_repo(vault)
+    left_out = {} if left_out is None else left_out
 
     def skipped_directory(current: Path, name: str) -> bool:
         # Root templates are authoring instructions; nested Templates can hold notes.
         return (name in SKIP_DIRS or current == vault and name == "Templates"
                 or toolkit_repo and current == vault and name in TOOLKIT_ONLY_DIRS)
 
-    walk = _complete_walk(root, skipped_directory) if complete else os.walk(root, followlinks=False)
-    for dirpath, dirnames, filenames in walk:
-        current = Path(dirpath)
-        kept: list[str] = []
-        for name in dirnames:
-            if skipped_directory(current, name):
-                continue
-            child = current / name
-            if _is_link(child, complete=complete):
-                continue
-            kept.append(name)
-        dirnames[:] = kept
-        for name in filenames:
-            if not name.lower().endswith(".md"):
-                continue
+    def leave_out(path: Path, reason: str) -> None:
+        left_out[path.relative_to(vault).as_posix()] = reason
+
+    pending = [vault]
+    while pending:
+        current = pending.pop()
+        folders, files = [], []
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    note = entry.name.lower().endswith(".md")
+                    # These names are excluded as directories and cannot be Markdown files.
+                    if not note and skipped_directory(current, entry.name):
+                        continue
+                    try:
+                        folder = entry.is_dir(follow_symlinks=False)
+                        if (folder or not note) and not entry.is_symlink():
+                            leads_away = folder and _leads_elsewhere(entry.stat(follow_symlinks=False))
+                        else:
+                            leads_away = not note and entry.is_dir()
+                    except OSError:
+                        if note or not entry.name.count("."):
+                            leave_out(current / entry.name, "unreadable")
+                        continue
+                    if leads_away:
+                        leave_out(current / entry.name, "link")
+                    elif folder and not skipped_directory(current, entry.name):
+                        folders.append(entry.name)
+                    elif note and not folder:
+                        files.append(entry.name)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            if current == vault:
+                raise
+            leave_out(current, "unreadable")
+            continue
+        pending += [current / name for name in reversed(folders)]
+        for name in files:
             if name.lower() in PRODUCT_FILES:
                 continue
             if current == vault and _skip_root_name(vault, name):
@@ -264,40 +268,60 @@ def _markdown_inventory(vault: Path, *, complete=False) -> list[Path]:
             # resolve to `People/Self.new.md` and turns search into a coin flip. Match
             # the exact shape `init` produces — a plain substring test also hid
             # legitimate notes called `thing.new.md` from search entirely.
-            if _is_conflict_copy(current / name):
+            if _is_conflict_copy(current / name) or is_side_file(current / name):
                 continue
             # The walk starts at the real vault folder and enters no link, so a plain file
             # it meets is inside the vault.
             path = current / name
             try:
                 info = os.lstat(path)
-            except OSError:
-                if complete:
-                    raise
+            except FileNotFoundError:
                 continue
-            if stat.S_ISREG(info.st_mode) and not _leads_elsewhere(info):
+            except OSError:
+                leave_out(path, "unreadable")
+                continue
+            if _leads_elsewhere(info):
+                leave_out(path, "link")
+            elif stat.S_ISREG(info.st_mode):
                 out.append(path)
     return personal_note_paths(vault, out)
 
 
-def observe_sources(vault: Path) -> dict[Path, list[Any]]:
-    """Every note that may be remembered, with ``[size, mtime_ns, sha256]`` of what was read.
+class Sources(dict):
+    """The notes that may be remembered: ``{path: [size, mtime_ns, sha256]}`` of what was read.
+
+    ``left_out`` names each file and folder that is not in memory although nobody asked for
+    that, with the reason. The rest of the memory works without it. `doctor` tells the
+    person, and an answer to an assistant says how many there are.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.left_out: dict[str, str] = {}
+
+    @property
+    def unread(self) -> int:
+        """Without links: a linked folder is a choice of the person, and no question changes it."""
+        return sum(reason != "link" for reason in self.left_out.values())
+
+
+def observe_sources(vault: Path) -> Sources:
+    """Read and judge every note of the vault.
 
     The whole file is read and hashed. A same-size edit inside one filesystem timestamp
-    tick, or by a tool that keeps the time, is invisible to size and time alone. A note
-    that cannot be read is an error: a part of the vault is not the vault.
+    tick, or by a tool that keeps the time, is invisible to size and time alone.
     """
     from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource
 
     policy = RememberingPolicy(vault)
-    admitted: dict[Path, list[Any]] = {}
-    for path in _markdown_inventory(vault, complete=True):
+    sources = Sources()
+    for path in _markdown_inventory(vault, sources.left_out):
         observed = policy._observe_source(path)
-        if isinstance(observed, _UnavailableSource):
-            raise OSError("A memory source could not be completely observed")
-        if isinstance(observed, _AdmittedSource):
-            admitted[path] = list(observed.signature)
-    return admitted
+        if isinstance(observed, _UnavailableSource) and observed.reason != "gone":
+            sources.left_out[path.relative_to(vault).as_posix()] = observed.reason
+        elif isinstance(observed, _AdmittedSource):
+            sources[path] = list(observed.signature)
+    return sources
 
 
 def _relative_keys(vault: Path, sources: dict[Path, list[Any]]) -> dict[str, list[Any]]:
@@ -468,6 +492,9 @@ def save_manifest(vault: Path, manifest: dict[str, Any]) -> None:
 def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> tuple[bool, str]:
     """``(changed, reason)``: do the notes on disk and the index still agree with the manifest?
 
+    The reason names no note. It goes into the start of a chat, and the note that changed
+    may be the one that was just marked private or forgotten.
+
     ``sources`` is what this request read already, from `observe_sources`.
     """
     stored = load_manifest(vault)
@@ -479,7 +506,7 @@ def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> 
                           ("removed", indexed.keys() - disk.keys()),
                           ("modified", {path for path in disk if disk[path] != indexed.get(path)})):
         if paths:
-            return True, f"{reason}:{min(paths)}"
+            return True, reason
     # The files agree with the manifest. Do the index's rows?
     #
     # They are not the same question. A rewritten `notes_fts.body` leaves every file
@@ -516,8 +543,9 @@ def ensure_index_fresh(vault: Path) -> dict[str, Any]:
     ``rebuilt`` says that the index was written and ``reason`` why. A refresh that failed is
     reported, not raised, because the rows already indexed are still useful: each is read
     from its note again before it is returned. ``busy``: another process holds the index and
-    does the work. ``blocked``: a full disk, a lock that is a folder, a note that cannot be
-    read. Nobody else will finish this, so the person has to hear about it.
+    does the work. ``blocked``: a full disk, a lock that is a folder. Nobody else will finish
+    this, so the person has to hear about it. ``unread_notes``: so many notes could not be
+    read. They are left out, and the next request tries again.
     """
     out: dict[str, Any] = {"rebuilt": False, "reason": "index_locked"}
     # Never write to a database that another process holds: a write waits for the whole timeout.
@@ -525,14 +553,17 @@ def ensure_index_fresh(vault: Path) -> dict[str, Any]:
         return {**out, "busy": True, "error": "another process is using the note index"}
     try:
         sources = observe_sources(vault)
+        if sources.unread:
+            out["unread_notes"] = sources.unread
         changed, out["reason"] = manifest_diff(vault, sources)
         if not changed:
             return out
-        out["counts"] = rebuild_index(vault, sources)
-        if out["counts"].get("failed"):
-            return {**out, "blocked": True,
-                    "error": "Some notes could not be indexed: " + ", ".join(out["counts"]["failed"])}
-        return {**out, "rebuilt": True}
+        counts = rebuild_index(vault, sources)
+        # A note that changed between the two looks. Its name may be private by now.
+        failed = len(counts.pop("failed", ()))
+        if failed:
+            out["unread_notes"] = sources.unread + failed
+        return {**out, "counts": counts, "rebuilt": True}
     except TimeoutError as exc:  # `IndexBusyError`
         return {**out, "busy": True, "error": str(exc)}
     except Exception as exc:  # noqa: BLE001 - reported to the caller, see above
@@ -761,14 +792,17 @@ def _rebuild_lock(vault: Path) -> Iterator[None]:
     from knowledgeos.locking import file_lock
 
     _state_dir(vault)
-    try:
-        with file_lock(vault / LOCK_REL, timeout=LOCK_WAIT_SECONDS,
-                       message="the note index is being rebuilt by another process; try again in a moment"):
-            yield
-    except TimeoutError as exc:
-        raise IndexBusyError(str(exc)) from exc
-    except OSError as exc:
-        raise IndexLockUnusable(f"could not take {LOCK_REL}: {exc}") from exc
+    with contextlib.ExitStack() as held:
+        # Only the taking of the lock is judged here. What the work itself raises is no lock problem.
+        try:
+            held.enter_context(file_lock(
+                vault / LOCK_REL, timeout=LOCK_WAIT_SECONDS,
+                message="the note index is being rebuilt by another process; try again in a moment"))
+        except TimeoutError as exc:
+            raise IndexBusyError(str(exc)) from exc
+        except OSError as exc:
+            raise IndexLockUnusable(f"could not take {LOCK_REL}: {exc}") from exc
+        yield
 
 
 # --------------------------------------------------------------------------- #
@@ -1014,9 +1048,6 @@ def _upsert_files(
     else:
         with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as executor:
             read = list(executor.map(_process_file, work))
-    for rel, payload in read:
-        if isinstance(payload, Exception):
-            print(f"Error processing {rel}: {payload}", file=sys.stderr)
     failed = [rel for rel, payload in read if isinstance(payload, Exception)]
     written = {rel: payload for rel, payload in read if not isinstance(payload, Exception)}
     _delete_notes(cur, written)

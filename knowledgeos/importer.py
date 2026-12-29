@@ -18,8 +18,11 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
+from knowledgeos import gate
+from knowledgeos.data_ops import is_side_file
+from knowledgeos.parser import split_frontmatter
 from knowledgeos.words import spaced
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -27,13 +30,13 @@ MAX_FILES = 200
 # New notes written by one run. A larger source continues on the next run, because a
 # note that is already present does not count.
 MAX_ITEMS = 500
-MAX_ITEM_CHARS = 2000
 MAX_RULES = 12
 MAX_RULE_CHARS = 200
 SOURCE_SUFFIXES = {".md", ".mdc", ".txt", ".markdown"}
 
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
 _HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*\s*$")
+_RULE_LINE = re.compile(r"(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}")
 # A rule says so at its start: "Never …", "Prefers …", "I always …", "Use …". The same word
 # later in the line is mostly part of a fact: "Moved to Pune to write a book".
 _RULE = re.compile(
@@ -43,7 +46,6 @@ _RULE = re.compile(
     re.IGNORECASE,
 )
 _A_NAME_PREFERS = re.compile(r"(?:[A-Z][\w'-]+\s+){1,3}prefers\b")
-_MARKUP = re.compile(r"[<>`#|\[\]{}]")
 
 
 @dataclass(frozen=True)
@@ -68,12 +70,8 @@ class Document:
     text: str
 
 
-def _strip_frontmatter(text: str) -> str:
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            return text[end + 1:].partition("\n")[2]
-    return text
+_ABOUT_THE_FILE = set("title name description summary abstract excerpt subtitle aliases alias tags keywords category "
+                      "categories type author authors source url link date created updated modified".split())
 
 
 def split_items(text: str, source: str = "", excluded: bool = False) -> list[Item]:
@@ -82,7 +80,6 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
     heading = ""
     current: list[str] = []
     in_bullet = False
-    in_fence = False
 
     def flush() -> None:
         nonlocal current, in_bullet
@@ -92,22 +89,30 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
         says_something = re.search(r"\w", body) and (in_bullet or len(spaced(body).split()) > 1)
         current, in_bullet = [], False
         if says_something:
-            items.append(Item(body[:MAX_ITEM_CHARS], heading, source, excluded))
+            items.append(Item(body, heading, source, excluded))
 
-    for line in _strip_frontmatter(text.replace("\r\n", "\n")).split("\n"):
-        if line.lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
-            current.append(line)
-            continue
-        if in_fence:
-            current.append(line)
+    text = text.replace("\r\n", "\n")
+    body = split_frontmatter(text)[1]
+    # `NB: the invoices go to Lyon` between two rule lines looks like metadata, and is a fact.
+    for line in text[:len(text) - len(body)].split("\n"):
+        key, colon, value = line.partition(": ")
+        if colon and not excluded and re.fullmatch(r"\w[\w ]*", key) and key.lower() not in _ABOUT_THE_FILE and len(spaced(value).split()) > 4:
+            items.append(Item(line.strip(), "", source, excluded))
+    lines = body.split("\n")
+    fence_end = gate.fence_reader(lines)
+    at = 0
+    while at < len(lines):
+        line, start, at = lines[at], at, at + 1
+        if gate.opens_fence(line):
+            at = fence_end(start)
+            current.extend(lines[start:at])
             continue
         found = _HEADING.match(line)
         if found:
             flush()
             heading = found.group(1).strip()
             continue
-        if not line.strip():
+        if not line.strip() or _RULE_LINE.fullmatch(line.strip()):
             flush()
             continue
         bullet = _BULLET.match(line)
@@ -124,13 +129,47 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
 
 
 def _rule_line(item: Item) -> str | None:
-    """A single plain line that reads like a standing rule or preference, or nothing."""
-    line = " ".join(item.text.split("\n", 1)[0].split())
-    if not 3 <= len(line.split()) <= 40 or len(line) > MAX_RULE_CHARS:
+    """The item when it reads like a standing rule or preference, as it is written, or nothing.
+
+    A sentence that goes on in the next line is one line here, and a list below the rule
+    stays with it.
+    """
+    lines: list[str] = []
+    for line in item.text.split("\n"):
+        if line.startswith("  - ") or not lines:
+            lines.append(line)
+        else:
+            lines[-1] += " " + line
+    lines = [line[:4] + " ".join(line[4:].split()) if line.startswith("  - ") else " ".join(line.split())
+             for line in lines]
+    rule = "\n".join(lines)
+    if not 3 <= len(rule.split()) <= 40 or len(rule) > MAX_RULE_CHARS or "```" in rule or "~~~" in rule:
         return None
-    if not (_RULE.match(line) or _A_NAME_PREFERS.match(line)):
+    if not (_RULE.match(rule) or _A_NAME_PREFERS.match(rule)):
         return None
-    return _MARKUP.sub("", line).strip() or None
+    return rule
+
+
+def _in_code_form(rule: str) -> Iterator[str]:
+    """The rule as it is written, then with more and more of it as code.
+
+    The profile takes no HTML and no hidden comment. A type such as ``List<String>`` looks
+    like one, and as code it is what the person wrote.
+    """
+    yield rule
+    if "`" not in rule:
+        yield re.sub(r"\S+", lambda word: f"`{word[0]}`" if "<" in word[0] or "%%" in word[0] else word[0], rule)
+        yield "\n".join(re.sub(r"\A(  - )?(.*)\Z", r"\1`\2`", line) for line in rule.split("\n"))
+
+
+def _as_draft(rules: list[str]) -> tuple[list[str], int]:
+    """The rules in the form that a profile draft takes, and how many it does not take in any form."""
+    taken = []
+    for rule in rules:
+        form = next((form for form in _in_code_form(rule) if gate.validate_patch("* " + form) is None), None)
+        if form is not None:
+            taken.append(form)
+    return taken, len(rules) - len(taken)
 
 
 def _within(path: Path, root: Path) -> bool:
@@ -226,7 +265,7 @@ def _plain_files(folder: Path, problems: list[str]) -> list[Path]:
                 problems.append(f"{kind}, skipped: {shown}")
             elif entry.is_dir():
                 pending.append(entry)
-            elif entry.is_file():
+            elif entry.is_file() and not is_side_file(entry):
                 found.append(entry)
     return sorted(found)
 
@@ -270,8 +309,6 @@ def _asked_by_an_older_row(api: Any, row: dict[str, Any]) -> set[str] | None:
     The draft file is trusted only while its body still has the digest the row signed.
     ``None`` means the file is gone or was changed, so nobody can say what it asked.
     """
-    from knowledgeos import gate
-
     try:
         text = (Path(api.vault) / str(row.get("proposal") or "")).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -284,8 +321,6 @@ def _asked_by_an_older_row(api: Any, row: dict[str, Any]) -> set[str] | None:
 
 def _older_drafts_not_checked(api: Any) -> int:
     """The signed drafts from before 0.5 whose file is gone or was changed."""
-    from knowledgeos import gate
-
     return sum(1 for row in gate.read_ledger(api.vault)[0]
                if row.get("section") == "heuristics" and row.get("status") in _ASKED
                and not isinstance(row.get("asked_lines"), list)
@@ -304,9 +339,7 @@ def _undrafted(api: Any, rules: list[str]) -> tuple[list[str], str | None, int]:
     Returns the rules, the path of a waiting draft that already holds some of them, and
     the number of older drafts that could not be checked.
     """
-    from knowledgeos import gate
-
-    wanted = {gate.line_digest(rule) for rule in rules}
+    wanted = {digest for rule in rules for digest in gate.asked_lines(rule)}
     held = set(gate.asked_lines((api.self_get().get("sections") or {}).get("heuristics") or ""))
     waiting: str | None = None
     unchecked = 0
@@ -321,7 +354,7 @@ def _undrafted(api: Any, rules: list[str]) -> tuple[list[str], str | None, int]:
         if row.get("status") == "draft" and waiting is None and asked & wanted:
             waiting = str(row.get("proposal") or "")
         held |= asked
-    return [rule for rule in rules if gate.line_digest(rule) not in held], waiting, unchecked
+    return [rule for rule in rules if not held.issuperset(gate.asked_lines(rule))], waiting, unchecked
 
 
 def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool = False,
@@ -342,8 +375,6 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
     # restored without it) is history nobody can check. So is an older signed draft
     # whose file is gone or was changed. Both are counted on every run, a dry run and a
     # run with no rule too. Neither is trusted.
-    from knowledgeos import gate
-
     report["drafts_not_checked"] = (len(gate.untrusted_proposals(api.vault, api.proposals_dir))
                                     + _older_drafts_not_checked(api))
     rules: list[str] = []
@@ -388,7 +419,7 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
             report["withheld_by_policy"] += 1
         else:
             report["failed"] += 1
-    rules = list(dict.fromkeys(rules))
+    rules, report["rules_not_drafted"] = _as_draft(list(dict.fromkeys(rules)))
     report["rule_like_lines"] = len(rules)
     if rules and draft_profile and not dry_run:
         rules, waiting, _unchecked = _undrafted(api, rules)
@@ -399,10 +430,15 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
             # Importing the same source again must not stack a second draft.
             report["profile_draft"] = waiting
         else:
+            # A sign without its partner in one rule can change how the next one is read. An
+            # empty line between them ends that.
+            body = "\n".join(f"* {rule}" for rule in rules)
+            if gate.validate_patch(body):
+                body = "\n\n".join(f"* {rule}" for rule in rules)
             drafted = api.propose_self_update(
                 f"Rules and preferences imported from {label}",
                 "heuristics",
-                "\n".join(f"* {rule}" for rule in rules),
+                body,
                 f"Drafted from {len(rules)} imported lines that read like standing rules. "
                 "Approve only the ones that are yours.",
                 "append",
@@ -443,6 +479,9 @@ def import_path(api: Any, path: Path, label: str | None = None, *, dry_run: bool
         problems.append(f"{len(unread)} file(s) were withheld because their metadata has a form that is not "
                         f"read: {shown}. Write the metadata as plain `key: value` lines, without "
                         "`{...}`, tags or anchors, and run the import again")
+    if report["rules_not_drafted"]:
+        problems.append(f"{report['rules_not_drafted']} line(s) that read like rules hold signs that the profile "
+                        "does not take, so they are saved as notes and not drafted")
     if report["drafts_not_checked"]:
         problems.append(f"{report['drafts_not_checked']} earlier profile draft(s) could not be checked: the "
                         "draft file is gone or was changed, or the draft is not in the signed record. A rule "

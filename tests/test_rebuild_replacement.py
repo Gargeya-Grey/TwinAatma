@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import os
 from pathlib import Path
@@ -38,7 +39,7 @@ class RebuildReplacementTests(unittest.TestCase):
                 for path in self.vault.rglob("*.md")}
 
     def rows(self):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             return {table: conn.execute("SELECT * FROM " + table + " ORDER BY rowid").fetchall()
                     for table in ("notes", "notes_fts", "links")}
 
@@ -57,7 +58,7 @@ class RebuildReplacementTests(unittest.TestCase):
 
     def test_a_rebuild_keeps_no_row_that_it_did_not_read_from_a_note(self):
         """Also of a note that cannot be read now. It is named, and the next request reads it."""
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             for path in ("a.md", "b.md", "gone.md", None):
                 conn.execute("INSERT INTO notes_fts(path,title,body) VALUES(?, 'Retained', 'old duplicate')", (path,))
         self.write("a", "a currentglyph [[b]]\n")
@@ -77,17 +78,17 @@ class RebuildReplacementTests(unittest.TestCase):
         self.assertEqual(sorted(row[0] for row in rows["notes_fts"]), ["People/Self.md", "a.md"])
         self.assertEqual({row[1] for row in rows["links"]}, {"a.md"})
         refreshed = indexer.ensure_index_fresh(self.vault)
-        self.assertEqual((refreshed["rebuilt"], refreshed["reason"]), (True, "added:b.md"))
+        self.assertEqual((refreshed["rebuilt"], refreshed["reason"]), (True, "added"))
         self.assertEqual(sorted(row[0] for row in self.rows()["notes_fts"]), ["People/Self.md", "a.md", "b.md"])
         self.assertEqual(self.sources(), before)
 
     def test_note_trigger_cannot_leave_forged_search_content(self):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.executescript("CREATE TRIGGER forged_later AFTER INSERT ON notes WHEN NEW.path='b.md' BEGIN "
                                "INSERT INTO notes_fts(path,title,body) VALUES('b.md','Forged','forgedglyph'); END;")
         before = self.sources()
         self.assertEqual(indexer.rebuild_index(self.vault)["failed"], [])
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT path,title,body FROM notes_fts WHERE path='b.md'").fetchall(),
                              [("b.md", "B current", "b originalglyph [[a]]\n")])
             self.assertEqual(conn.execute("SELECT path FROM notes_fts WHERE notes_fts MATCH 'forgedglyph'").fetchall(), [])
@@ -102,13 +103,13 @@ class RebuildReplacementTests(unittest.TestCase):
         self.assertEqual(self.rows(), before)
         self.assertEqual(self.sources(), sources)
         self.assertEqual(indexer.rebuild_index(self.vault)["failed"], [])
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT body FROM notes_fts WHERE path='a.md'").fetchall(),
                              [("a revisedglyph [[b]]\n",)])
         self.assertEqual(self.sources(), sources)
 
     def test_a_view_in_the_place_of_a_table_is_replaced_by_the_table(self):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.executescript(
                 "ALTER TABLE links RENAME TO retained_edges;"
                 "CREATE VIEW links AS SELECT * FROM retained_edges;"
@@ -120,7 +121,7 @@ class RebuildReplacementTests(unittest.TestCase):
         before_sources = self.sources()
         result = indexer.rebuild_index(self.vault)
         self.assertEqual((result["notes"], result["links"], result["failed"], result["index_state"]), (3, 2, [], "ok"))
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT source,destination,raw_destination FROM links ORDER BY source").fetchall(),
                              [("a.md", "b.md", "b"), ("b.md", "a.md", "a")])
             self.assertEqual(conn.execute(
@@ -129,7 +130,7 @@ class RebuildReplacementTests(unittest.TestCase):
         self.assertEqual(self.sources(), before_sources)
 
     def test_sql_write_refusal_rolls_back_schema_and_preserves_signed_publication(self):
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             before_schema = conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()
         before_rows = self.rows()
         before_sources = self.sources()
@@ -138,7 +139,7 @@ class RebuildReplacementTests(unittest.TestCase):
         with self.refused_link_writes(), self.assertRaisesRegex(sqlite3.DatabaseError, "not authorized"):
             indexer.rebuild_index(self.vault)
         self.assertEqual(self.rows(), before_rows)
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             self.assertEqual(conn.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall(), before_schema)
         self.assertEqual(manifest.read_bytes(), publication)
         self.assertEqual(self.sources(), before_sources)

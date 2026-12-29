@@ -38,7 +38,7 @@ def _scalar(value: str) -> str:
     elif '"' not in value and "\\" not in value:
         encoded = json.dumps(value, ensure_ascii=False)
     else:
-        _refuse("This value cannot be stored losslessly in the supported note format")
+        encoded = "'" + value.replace("'", "''") + "'"
     if parse_frontmatter("---\nvalue: " + encoded + "\n---\n").get("value") != value:
         _refuse("This value cannot be stored losslessly in the supported note format")
     return encoded

@@ -54,6 +54,36 @@ class SplitItems(unittest.TestCase):
         for text in ("".join(f"- {line}\n" for line in said), "\n\n".join(said).replace("Vegetarian", "- Vegetarian")):
             self.assertEqual([item.text for item in importer.split_items(f"## Me\n\n{text}\n\n---\n\n* * *\n")], said)
 
+    def test_text_between_two_rule_lines_is_kept(self):
+        for between in ("Alpha fact is here.\n\nBeta fact is here.", "- Alpha fact is here.\n- Beta fact is here."):
+            items = importer.split_items(f"---\n{between}\n---\nGamma fact is here.\n")
+            self.assertEqual([item.text for item in items],
+                             ["Alpha fact is here.", "Beta fact is here.", "Gamma fact is here."])
+
+    def test_a_long_item_and_an_open_fence_lose_nothing(self):
+        long = "- " + " ".join(f"word{i}" for i in range(2000))
+        self.assertEqual([item.text for item in importer.split_items(long)], [long[2:]])
+        items = importer.split_items("Setup:\n\n```\nnote one\n\n" + "\n".join(f"- Fact number {i}." for i in range(50)))
+        self.assertEqual(sum(item.text.startswith("Fact number") for item in items), 50)
+
+    def test_a_fact_that_looks_like_metadata_is_kept_as_it_is_written(self):
+        text = "---\n\nNB: invoices for Meridian must cite the PO number.\n\n---\n\nGamma fact is here.\n"
+        self.assertEqual([item.text for item in importer.split_items(text)],
+                         ["NB: invoices for Meridian must cite the PO number.", "Gamma fact is here."])
+        about = "---\ntitle: The old plan for the house in Lyon\nstatus: draft\n---\n\nGamma fact is here.\n"
+        self.assertEqual([item.text for item in importer.split_items(about)], ["Gamma fact is here."])
+
+    def test_a_sentence_with_a_colon_between_rule_lines_is_no_metadata(self):
+        from knowledgeos.remembering import metadata_reason
+
+        for fact in ("The cluster uses nginx v1.11.2 with `proxy-body-size: 64m` for large uploads.",
+                     "Our team keeps every issue in Linear (workspace slug: `veridian`) and nothing else."):
+            text = f"---\n\n{fact}\n\n---\n\nThe rest is below.\n"
+            self.assertIn(fact, [item.text for item in importer.split_items(text)])
+            self.assertIsNone(metadata_reason(text))
+            self.assertIsNotNone(metadata_reason(text.replace(fact, fact + "\nprivacy: private")))
+            self.assertIsNotNone(metadata_reason(text.replace(fact, "one two three four five six: {privacy: private}")))
+
     def test_frontmatter_is_not_an_item(self):
         items = importer.split_items("---\ntitle: secret title words\n---\n\nOne real fact lives here.\n")
         self.assertEqual([item.text for item in items], ["One real fact lives here."])
@@ -86,6 +116,35 @@ class ImportMemory(ImportCase):
         draft = (self.vault / report["profile_draft"]).read_text(encoding="utf-8")
         self.assertIn("Prefers Postgres over MongoDB", draft)
         self.assertNotIn("Daughter Mira", draft)
+
+    def test_a_rule_is_drafted_as_it_is_written(self):
+        rules = {
+            "Always use C# for new services.": None,
+            "Never merge #random into {env}.{name} | main [x].": None,
+            "Always run `make <target>` first.": None,
+            "Always answer in one line,\n  and never in two.": "Always answer in one line, and never in two.",
+            "Prefer List<String> over arrays.": "Prefer `List<String>` over arrays.",
+            "Always escape %% in printf strings.": "Always escape `%%` in printf strings.",
+            "Always check before a release:\n  - the tests\n  - the notes": None,
+        }
+        source = self.vault.parent / "rules.md"
+        source.write_text("".join(f"- {rule}\n" for rule in rules), encoding="utf-8")
+        api = self.api()
+        report = importer.import_path(api, source, "Old notes")
+        self.assertIsNotNone(report["profile_draft"], report)
+        self.assertTrue(self.approve(report["profile_draft"]).get("ok"))
+        for rule, drafted in rules.items():
+            self.assertIn("* " + (drafted or rule) + "\n", self.self_text())
+        again = importer.import_path(api, source, "Old notes")
+        self.assertIsNone(again["profile_draft"], again)
+
+    def test_a_rule_that_no_profile_takes_does_not_stop_the_others(self):
+        source = self.vault.parent / "rules.md"
+        source.write_text("- Always hide this\u00ad word here.\n- Never deploy on a Friday.\n", encoding="utf-8")
+        report = importer.import_path(self.api(), source, "Old notes")
+        self.assertIsNotNone(report["profile_draft"], report)
+        self.assertEqual(report["rules_not_drafted"], 1)
+        self.assertTrue(any("not drafted" in line for line in report["problems"]))
 
     def test_the_draft_can_be_approved_by_the_person(self):
         report = importer.import_path(self.api(), self.source("assistant-memory.md", EXPORT), "Other assistant")
@@ -338,7 +397,8 @@ class ImportMemory(ImportCase):
                            ("flow", "--- {privacy: private}\n---\nThe cinnamon desk is upstairs.\n")):
             with self.subTest(form=name):
                 report = importer.import_path(self.api(), self.source(f"{name}.md", text), "Rare", draft_profile=False)
-                self.assertEqual((report["imported"], report["withheld_by_policy"]), (0, 1), report)
+                self.assertEqual(report["imported"], 0, report)
+                self.assertEqual(report["withheld_by_policy"], max(report["found"], 1), report)
         saved = [path.name for path in iter_markdown(self.vault)
                  if "cinnamon" in path.read_text(encoding="utf-8", errors="replace")]
         self.assertEqual(saved, [])

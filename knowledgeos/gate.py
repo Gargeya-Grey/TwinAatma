@@ -38,11 +38,13 @@ import stat
 import sys
 import time
 import unicodedata
+from html import unescape
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator, NamedTuple
 
-from knowledgeos.data_ops import follow_parents
+from knowledgeos.data_ops import follow_parents, is_side_file
 from knowledgeos.self_model import SECTION_ALIASES
+from knowledgeos.textio import read_keeping_bytes
 
 LEDGER_DIR_NAME = "self-proposals"
 LOCK_NAME = "self-gate.lock"
@@ -123,10 +125,36 @@ def _plain_file(path: Path) -> os.stat_result | None:
         info = path.lstat()
     except FileNotFoundError:
         return None
-    reparse = bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or reparse:
+    if not is_plain(info):
         raise OSError(f"Binding state is not a plain single-link file: {path}")
     return info
+
+
+def is_plain(info: os.stat_result) -> bool:
+    """A regular file with one name. macOS shows 0 names for a file that is being replaced."""
+    reparse = bool(getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    return stat.S_ISREG(info.st_mode) and info.st_nlink <= 1 and not reparse
+
+
+def read_plain(path: Path) -> bytes | None:
+    """The bytes of a state file, or ``None`` when there is none. Never read through a link.
+
+    Another process may replace the file between the look and the opening. That is ordinary
+    work of a second assistant, so the file is looked at again.
+    """
+    for pause in (0.002, 0.02, None):
+        expected = _binding_file(path)
+        if expected is None:
+            return None
+        with contextlib.suppress(FileNotFoundError):
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            with os.fdopen(descriptor, "rb") as handle:
+                actual = os.fstat(handle.fileno())
+                if is_plain(actual) and (actual.st_dev, actual.st_ino) == (expected.st_dev, expected.st_ino):
+                    return handle.read()
+        if pause is None:
+            raise OSError(f"Binding state changed while opening it: {path}")
+        time.sleep(pause)
 
 
 def _binding_object(pairs: list[tuple[str, Any]]) -> dict[str, str]:
@@ -140,16 +168,11 @@ def _binding_object(pairs: list[tuple[str, Any]]) -> dict[str, str]:
 
 def _read_bindings() -> dict[str, str]:
     path = _binding_path()
-    expected = _binding_file(path)
-    if expected is None:
+    raw = read_plain(path)
+    if raw is None:
         return {}
     try:
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-        with os.fdopen(descriptor, "rb") as handle:
-            actual = os.fstat(handle.fileno())
-            if (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino) or actual.st_nlink != 1:
-                raise OSError(f"Binding state changed while opening it: {path}")
-            data = json.loads(handle.read().decode("utf-8"), object_pairs_hook=_binding_object)
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_binding_object)
     except (ValueError, UnicodeError) as exc:
         raise OSError(f"Binding state is malformed; original bytes were preserved: {path}") from exc
     if not isinstance(data, dict):
@@ -157,7 +180,8 @@ def _read_bindings() -> dict[str, str]:
     return data
 
 
-def _remember_binding(path_key: str, key: str) -> str:
+def _remember_binding(path_key: str, key: str, *, replace: bool = False) -> str:
+    """Bind this path. ``replace``: a new vault begins there, in place of a deleted one."""
     from knowledgeos.locking import file_lock
     from knowledgeos.textio import atomic_write
 
@@ -168,8 +192,14 @@ def _remember_binding(path_key: str, key: str) -> str:
     with file_lock(path.with_suffix(".lock"), timeout=LOCK_WAIT_SECONDS,
                    message="Binding state is busy; try again in a moment"):
         bindings = _read_bindings()
-        if path_key in bindings:
+        if path_key in bindings and not replace:
             return bindings[path_key]
+        if replace:
+            # The deleted vault may have stood in other places before. When the new one moves
+            # there, it must not take up the state of the old one. A vault that still stands
+            # somewhere, or a copy of it, keeps its binding.
+            old = bindings.get(path_key)
+            bindings = {place: bound for place, bound in bindings.items() if bound != old or os.path.lexists(place)}
         bindings[path_key] = key
         _binding_file(path)
         atomic_write(path, json.dumps(bindings, indent=0, sort_keys=True), "\n")
@@ -225,6 +255,17 @@ def vault_key(vault: Path) -> str:
     return _remember_binding(resolved, key)
 
 
+def start_new_vault(vault: Path, new_id: str) -> None:
+    """Bind the folder of a vault that `init` makes now, where no vault stood, to its own state.
+
+    A vault that was deleted leaves its binding, its list of forgotten texts and its drafts
+    behind. They belong to that vault, not to the folder.
+    """
+    resolved = str(Path(vault).resolve())
+    if resolved in _read_bindings():
+        _remember_binding(resolved, new_id[:16], replace=True)
+
+
 def ledger_path(vault: Path) -> Path:
     return _state_home() / "vaults" / vault_key(vault) / f"{LEDGER_DIR_NAME}.jsonl"
 
@@ -253,25 +294,39 @@ def _signing_key() -> bytes | None:
     if override:
         return override.encode("utf-8")
     path = _key_path()
+
+    def stored() -> bytes | None:
+        if not path.exists():
+            return None
+        data = path.read_text(encoding="ascii", errors="replace").strip()
+        if len(data) < 32:
+            return None
+        try:
+            return bytes.fromhex(data)
+        except ValueError:
+            return data.encode("utf-8")
+
     try:
-        if path.exists():
-            data = path.read_text(encoding="ascii", errors="replace").strip()
-            if len(data) >= 32:
-                try:
-                    return bytes.fromhex(data)
-                except ValueError:
-                    return data.encode("utf-8")
+        key = stored()
+        if key:
+            return key
         path.parent.mkdir(parents=True, exist_ok=True)
         raw = secrets.token_bytes(32)
         # Through the shared writer: a predictable `.tmp` beside the signing key was one
         # more name an agent could pre-plant a hardlink at.
-        from knowledgeos.textio import atomic_write
+        from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes
 
-        atomic_write(path, raw.hex(), "\n")
+        payload = raw.hex().encode("ascii")
         try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+            atomic_create_bytes(path, payload, mode=0o600)
+        except FileExistsError:
+            # Another program made the key a moment ago, and what it signs must stay valid.
+            key = stored()
+            if key:
+                return key
+            atomic_write_bytes(path, payload)  # the file holds no key
+            with contextlib.suppress(OSError):
+                os.chmod(path, 0o600)
         return raw
     except OSError:
         return None
@@ -425,10 +480,19 @@ def _heading_rows(lines: list[str]) -> list[int]:
     return [i for i, line in enumerate(lines) if line.startswith("## ")]
 
 
+def _marker_row(lines: list[str], index: int) -> int | None:
+    """The line that holds the section mark of this heading: one of the next four, before the next heading."""
+    for row in range(index, min(index + 5, len(lines))):
+        if row > index and lines[row].startswith("## "):
+            return None
+        if _MARKER_RE.search(lines[row]):
+            return row
+    return None
+
+
 def _marker_key(lines: list[str], index: int) -> str | None:
-    window = "".join(lines[index : index + 5])
-    found = _MARKER_RE.search(window)
-    return found.group(1) if found else None
+    row = _marker_row(lines, index)
+    return None if row is None else _MARKER_RE.search(lines[row]).group(1)
 
 
 def section_index(text: str, section_key: str) -> int | None:
@@ -485,7 +549,7 @@ def section_digest(text: str, section_key: str) -> str:
     canonical = "\n".join(
         line.rstrip() for line in body.splitlines() if line.strip()
     )
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(canonical.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 
 # CommonMark's setext underline is *one or more* `=` or `-`, not three: a heading of
@@ -500,6 +564,10 @@ _SETEXT_UNDERLINE_RE = re.compile(r"\s*(?:=+|-+)\s*")
 _CONTAINER_PREFIX_RE = re.compile(
     r"[ \t]*(?:>[ \t]?|[-*+][ \t]+|\d{1,9}[.)][ \t]+)"
 )
+
+
+# `#` with nothing behind it is an empty heading. `#general` is a word.
+_HEADING_RE = re.compile(r"##|#(?:\s|$)")
 
 
 def _strip_container_prefix(line: str) -> str:
@@ -531,12 +599,12 @@ def document_shape(text: str) -> tuple[list[str], list[str]]:
         # Compare the *container-stripped* form, so `## X` and `> ## X` are both seen as
         # a heading and neither can be introduced without changing the shape.
         stripped = _strip_container_prefix(line).strip()
-        if stripped.startswith("#"):
+        if _HEADING_RE.match(stripped):
             headings.append(stripped.rstrip())
             continue
         if index > 0 and _SETEXT_UNDERLINE_RE.fullmatch(stripped):
             previous = _strip_container_prefix(lines[index - 1]).strip()
-            if previous and not previous.startswith(("-", "*", "|", ">")):
+            if previous:
                 headings.append(f"setext:{previous}")
     markers = _MARKER_RE.findall(text)
     return headings, markers
@@ -609,8 +677,27 @@ def _padding_heavy(text: str) -> str | None:
     return None
 
 
-def _stray_format(text: str) -> str | None:
-    """The first format (``Cf``) character that could hide text, or None.
+# What Unicode calls default ignorable: a screen draws nothing for it. Most of these are
+# category `Cf`; the variation selectors are marks and a few are not assigned.
+_IGNORABLE_RE = re.compile(
+    "[\u034f\u180b-\u180f\u2065\ufe00-\ufe0f\ufff0-\ufff8\U000e0000-\U000e0fff]"
+)
+
+
+def _is_wanted(text: str, index: int) -> bool:
+    """Whether the word or the picture around an ignorable sign needs it, here and once."""
+    ch, before, after = text[index], text[index - 1:index], text[index + 1:index + 2]
+    if ch in "\u200c\u200d":
+        return before not in {"\u200c", "\u200d"} and any(ord(near) > 127 for near in (before, after) if near)
+    if ch in "\ufe0e\ufe0f":  # text or picture form of a symbol, and the key signs 0 to 9, # and *
+        if before and before in "0123456789#*":
+            return after == "\u20e3"
+        return ord(before or "a") > 127 and unicodedata.category(before)[0] in "SP"
+    return "\u180b" <= ch <= "\u180d" and "\u1820" <= (before or "a") <= "\u18aa"
+
+
+def _stray_formats(text: str) -> Iterator[int]:
+    """Where a sign stands that no screen shows and that nothing beside it needs.
 
     Format characters are invisible by definition, which is the whole problem: a soft
     hyphen let a proposer store ``dep\u00adloy`` while the approval screen drew
@@ -625,64 +712,180 @@ def _stray_format(text: str) -> str | None:
     Both are harmless *in that role*, and both are equally invisible between two ASCII
     letters, which is the shape of the attack. So they are allowed only when a
     neighbour is outside ASCII — the character next to them is part of a non-Latin
-    grapheme cluster — and refused everywhere else. Every other ``Cf`` stays refused:
-    soft hyphen, the bidi controls, the tag characters and the fillers have no use in
-    a sentence, and a rule that names the two exceptions is easier to check than one
+    grapheme cluster — and refused everywhere else. The sign that chooses between the text
+    and the picture form of a symbol is allowed once behind a symbol, and a Mongolian
+    selector once behind a Mongolian letter. A row of them can spell a hidden sentence, so
+    a second one is refused. Everything else stays refused: soft hyphen, the bidi
+    controls, the tag characters, the other variation selectors and the fillers have no
+    use in a sentence, and a rule that names the exceptions is easier to check than one
     that names the attack.
     """
-    joiners = {"\u200c", "\u200d"}
     for index, ch in enumerate(text):
-        if unicodedata.category(ch) != "Cf":
+        if ch.isascii() or not (unicodedata.category(ch) == "Cf" or _IGNORABLE_RE.match(ch)):
             continue
-        if ch in joiners:
-            before = text[index - 1] if index else ""
-            after = text[index + 1] if index + 1 < len(text) else ""
-            if any(ord(neighbour) > 127 for neighbour in (before, after) if neighbour):
-                continue
-        return ch
-    return None
+        if not _is_wanted(text, index):
+            yield index
+
+
+def on_screen(line: str) -> str:
+    """The line as it may be printed: a sign that hides or moves text is named instead."""
+    hidden = set(_stray_formats(line))
+    return "".join(f"<U+{ord(ch):04X}>" if at in hidden or _CONTROL_RE.match(ch) or _BLANK_FILLER_RE.match(ch)
+                   else ch for at, ch in enumerate(line))
 
 
 # How the line starts that `init` writes into each empty section of a new profile.
 UNSET_SECTION = "Unknown. No owner-confirmed"
 
 
-def append_unique(old_body: str, new_body: str) -> tuple[str, bool]:
-    """Add only lines the section does not already contain. Returns ``(body, changed)``.
+class _Block(NamedTuple):
+    kind: str
+    lines: list[str]
+    gap: int
+    """Empty lines in front of it."""
 
-    The first addition takes the place of the line that says that nothing is known yet.
+    def same(self) -> list[str]:
+        return [line.rstrip() for line in self.lines]
 
-    Existing lines are preserved byte for byte: the previous implementation
-    ``rstrip()``-ed everything, so an "append" silently reformatted the human's
-    section and destroyed markdown hard breaks (two trailing spaces).
+
+_ITEM_RE = re.compile(r" {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)")
+_TABLE_RULE_RE = re.compile(r"\|?[ \t:|-]*-[ \t:|-]*")
+
+
+def opens_fence(line: str) -> bool:
+    return _FENCE_LINE_RE.match(line) is not None
+
+
+def fence_reader(lines: list[str]) -> Callable[[int], int]:
+    """A function that gives the line behind the code fence that opens on a line.
+
+    A fence that nobody closes is that one line, so it does not swallow the rest.
     """
-    old_lines = old_body.splitlines()
-    seen = {line.strip() for line in old_lines if line.strip()}
-    additions: list[str] = []
-    for line in new_body.splitlines():
-        stripped = line.strip()
-        if stripped and stripped not in seen:
-            # Stored verbatim, trailing spaces included: two trailing spaces are a markdown
-            # hard line break. `rstrip()` here silently joined lines, so the approval
-            # screen showed "* Handled by email  " and the file got "* Handled by email" —
-            # the one thing this function exists to prevent.
-            additions.append(line)
-            seen.add(stripped)
-    if not additions:
-        return old_body, False
-    has_table = any(line.strip().startswith("|") for line in old_lines)
-    has_header = any("shift observed" in line.lower() for line in additions)
-    if any(a.startswith("|") for a in additions) and not has_table and not has_header:
-        additions = [*TABLE_HEADER, *additions]
+    unclosed: set[str] = set()
 
-    said = [line for line in old_lines if line.strip()]
-    trimmed = [] if len(said) == 1 and said[0].startswith(UNSET_SECTION) else list(old_lines)
-    while trimmed and not trimmed[-1].strip():
-        trimmed.pop()
-    merged = [*trimmed, *additions]
-    # `rstrip("\n")` rather than `strip()`: the last added line may legitimately end in
-    # two spaces (a hard break), and stripping the body would eat them.
-    return "\n".join(merged).rstrip("\n") + "\n", True
+    def fence_end(start: int) -> int:
+        opening = _FENCE_LINE_RE.match(lines[start]).group(1)
+        if opening not in unclosed:  # looked for once: no later line closes it either
+            for end in range(start + 1, len(lines)):
+                if _closes_fence(opening, lines[end]):
+                    return end + 1
+            unclosed.add(opening)
+        return start + 1
+
+    return fence_end
+
+
+def _blocks(text: str) -> list[_Block]:
+    """The parts a reader sees as one: a list item with what is indented below it, a code
+    fence, a table, a quotation, a paragraph. What follows without an empty line belongs to it."""
+    lines, found, at, gap = text.splitlines(), [], 0, 0
+    fence_end = fence_reader(lines)
+
+    while at < len(lines):
+        start, line = at, lines[at]
+        if not line.strip():
+            gap, at = gap + 1, at + 1
+            continue
+        if _FENCE_LINE_RE.match(line):
+            kind, at = "fence", fence_end(at)
+        elif line.lstrip()[0] in "|>":
+            sign = line.lstrip()[0]
+            kind = "table" if sign == "|" else "quote"
+            while at < len(lines) and lines[at].lstrip()[:1] == sign:
+                at += 1
+        else:
+            kind, at = "item" if _ITEM_RE.match(line) else "text", at + 1
+            while at < len(lines):
+                line = lines[at]
+                if kind == "item" and not line.strip():
+                    below = next((n for n in range(at, len(lines)) if lines[n].strip()), None)
+                    if below is None or not re.match(r"  |\t", lines[below]):
+                        break
+                    at = below
+                elif kind == "item" and re.match(r"  |\t", line):
+                    at = fence_end(at) if _FENCE_LINE_RE.match(line) else at + 1
+                elif not line.strip() or _ITEM_RE.match(line) or _FENCE_LINE_RE.match(line) or line.lstrip()[0] in "|>":
+                    break
+                else:
+                    at += 1
+        if found and not gap and kind != "item":  # "Log like this:" and the fence below it
+            found[-1].lines.extend(lines[start:at])
+        else:
+            found.append(_Block(kind, lines[start:at], gap))
+        gap = 0
+    return found
+
+
+def _is_headed(table: _Block) -> bool:
+    return len(table.lines) > 1 and _TABLE_RULE_RE.fullmatch(table.lines[1].strip()) is not None
+
+
+def _rows_to_add(table: _Block, last: _Block | None, section_key: str) -> _Block | None:
+    """A table, or only its new rows when the section ends with the table they belong to."""
+    known: list[str] = []
+    if last is not None and last.kind == "table":
+        if _is_headed(table) and table.same()[:2] != last.same()[:2]:
+            return table
+        known = last.same()
+    elif not _is_headed(table) and section_key == "drift_log":
+        return table._replace(lines=[*TABLE_HEADER, *table.lines])
+    if not known:
+        return table
+    rows = [line for line in dict.fromkeys(table.lines) if line.rstrip() not in known]
+    return table._replace(kind="row", lines=rows, gap=0) if rows else None
+
+
+def append_unique(old_body: str, new_body: str, section_key: str = "drift_log") -> tuple[str, bool]:
+    """Add the blocks that the section does not hold yet. Returns ``(body, changed)``.
+
+    Whole blocks are compared, not lines: the closing line of a code fence and the second
+    "  - be brief" stand elsewhere in the section and belong here all the same. The first
+    addition takes the place of the line that says that nothing is known yet.
+
+    Existing lines and added ones are kept byte for byte. Two spaces at the end of a line
+    are a markdown line break.
+    """
+    said = [line for line in old_body.splitlines() if line.strip()]
+    unset = len(said) == 1 and said[0].startswith(UNSET_SECTION)
+    held = [] if unset else _blocks(old_body)
+    merged = [] if unset else old_body.splitlines()
+    while merged and not merged[-1].strip():
+        merged.pop()
+
+    by_first_line: dict[str, list[_Block]] = {}
+    for block in held:
+        by_first_line.setdefault(block.same()[0], []).append(block)
+
+    def stands_there(block: _Block) -> bool:
+        alike = by_first_line.get(block.same()[0], [])
+        return any(old.kind == block.kind and old.same()[:len(block.lines)] == block.same() for old in alike)
+
+    changed, beside = False, False  # beside: the block in front of it in the draft was added
+    added = _blocks(new_body)
+    for block, below in zip(added, [*added[1:], None]):
+        # "Format queries like this:" comes again with another example below it.
+        leads = below is not None and block.same()[-1].endswith((":", "：")) and not stands_there(below)
+        if stands_there(block) and not leads:
+            beside = False
+            continue
+        last = held[-1] if held else None
+        if block.kind == "table":
+            block = _rows_to_add(block, last, section_key)
+            if block is None:
+                beside = False
+                continue
+        gap = block.gap if beside else 0
+        if last is not None and block.kind != "row" and not gap and not beside:
+            gap = int(block.kind != "item" or last.kind != "item")
+        merged += [""] * gap + block.lines
+        if block.kind == "row":
+            held[-1] = last._replace(lines=[*last.lines, *block.lines])
+        else:
+            held.append(block)
+        changed = beside = True
+    if not changed:
+        return old_body, False
+    return "\n".join(merged) + "\n", True
 
 
 def replace_section(
@@ -695,20 +898,14 @@ def replace_section(
     headings = _heading_rows(lines)
     end = next((j for j in headings if j > index), len(lines))
 
-    # Keep the heading and its marker, even when a blank line sits between them.
-    keep_until = index + 1
-    probe = keep_until
-    while probe < end:
-        stripped = lines[probe].strip()
-        if stripped == "":
-            probe += 1
-            continue
-        if "kos:section=" in lines[probe]:
-            keep_until = probe + 1
-        break
+    # Keep the heading and its marker, and what the person wrote between them.
+    marker = _marker_row(lines, index)
+    keep_until = (index if marker is None else marker) + 1
 
     if mode == "append":
-        body, _changed = append_unique("".join(lines[keep_until:end]), new_body)
+        body, changed = append_unique("".join(lines[keep_until:end]), new_body, section_key)
+        if not changed:
+            return text, True
     else:
         body = new_body.strip() + "\n"
     return "".join(lines[:keep_until] + [body + "\n"] + lines[end:]), True
@@ -750,11 +947,11 @@ def validate_patch(patch: str) -> str | None:
             "proposed_markdown contains bidirectional control characters, which reorder "
             "what a human reads; refusing"
         )
-    stray = _stray_format(patch)
+    stray = next(_stray_formats(patch), None)
     if stray is not None:
         return (
             "proposed_markdown contains a format character "
-            f"(U+{ord(stray):04X}) that renders as nothing; refusing so the approved "
+            f"(U+{ord(patch[stray]):04X}) that renders as nothing; refusing so the approved "
             "text is the stored text"
         )
     # Raw HTML headings are invisible to every markdown reader of this file, so they let
@@ -778,7 +975,7 @@ def validate_patch(patch: str) -> str | None:
             )
         # `# ` is a heading too, and `document_shape` only looked for `##`, so an H1
         # slipped through and rendered as a new section in Obsidian.
-        if re.match(r"^#\s", stripped):
+        if _HEADING_RE.match(stripped):
             return (
                 "proposed_markdown must not contain '# ' headings: a proposal replaces one "
                 "section body and cannot create or hijack sections"
@@ -790,7 +987,7 @@ def validate_patch(patch: str) -> str | None:
         # stripped body on both lines.
         if _SETEXT_UNDERLINE_RE.fullmatch(body) and index > 0:
             previous = _strip_container_prefix(lines[index - 1]).strip()
-            if previous and not previous.startswith(("-", "*", "|", ">")):
+            if previous:
                 return (
                     "proposed_markdown must not contain setext headings (text underlined "
                     "with === or ---): a proposal cannot create sections"
@@ -814,7 +1011,7 @@ def validate_patch(patch: str) -> str | None:
             "the element can render as nothing while the text is still stored, so the "
             "file and the screen disagree. Use plain markdown."
         )
-    if "%%" in patch:
+    if "%%" in _outside_code_spans(patch):
         return (
             "proposed_markdown must not contain '%%' (an Obsidian comment); it is stored "
             "but never drawn"
@@ -831,6 +1028,12 @@ def validate_patch(patch: str) -> str | None:
 _FENCE_LINE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 
 
+def _closes_fence(opening: str, line: str) -> bool:
+    match = _FENCE_LINE_RE.match(line)
+    return bool(match and match.group(1)[0] == opening[0] and len(match.group(1)) >= len(opening)
+                and not match.group(2).strip())
+
+
 def _fence_error(patch: str) -> str | None:
     """Complaint about an unbalanced fence, else None.
 
@@ -842,13 +1045,10 @@ def _fence_error(patch: str) -> str | None:
     """
     open_run: str | None = None
     for line in patch.splitlines():
-        match = _FENCE_LINE_RE.match(line)
-        if not match:
-            continue
-        run, rest = match.group(1), match.group(2)
         if open_run is None:
-            open_run = run
-        elif run[0] == open_run[0] and len(run) >= len(open_run) and not rest.strip():
+            match = _FENCE_LINE_RE.match(line)
+            open_run = match.group(1) if match else None
+        elif _closes_fence(open_run, line):
             open_run = None
     if open_run is not None:
         return (
@@ -863,7 +1063,7 @@ def _fence_error(patch: str) -> str | None:
 # contain: tab, LF, and the two Unicode line separators are handled separately because
 # they change what a line even is.
 _CONTROL_RE = re.compile(
-    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x1b\u0080-\u009f\u2028\u2029]"
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x1b\u0080-\u009f\u2028\u2029\ud800-\udfff]"
 )
 
 
@@ -874,23 +1074,68 @@ _HTML_HEADING_RE = re.compile(r"<h[1-6](?:\s|/|>)", re.IGNORECASE)
 # with the trailing `:` deliberately excluded so an autolink (`<https://example.com>`) is
 # not mistaken for markup: after `https` the next character is `:`, which is not one of the
 # terminators, so the lookahead fails.
-_HTML_TAG_RE = re.compile(r"<(?:[!?][^>]*|[a-zA-Z][\w-]*(?=[\s/>]))")
+_HTML_TAG_RE = re.compile(r"<(?:[!?][^>]*|/?[a-zA-Z][\w-]*(?=[\s/>]|\Z))")
 
 
-_INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)+?\1", re.S)
-_FENCED_BLOCK_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.M | re.S)
+_FENCE_RE = re.compile(r"( {0,3})(`{3,}|~{3,})(.*)", re.S)
+_TICKS_RE = re.compile(r"`+")
+
+
+def _blank_code_spans(line: str) -> tuple[str, bool]:
+    """The line with its code spans blanked, and whether every backtick had its partner."""
+    runs = list(_TICKS_RE.finditer(line))
+    partner, seen = {}, {}
+    for number in range(len(runs) - 1, -1, -1):
+        width = len(runs[number].group())
+        partner[number], seen[width] = seen.get(width), number
+    out, done, number = [], 0, 0
+    while number < len(runs):
+        opening, closing = runs[number], partner[number]
+        if closing is None or line[opening.start() - 1:opening.start()] == "\\":
+            return "".join(out) + line[done:], False
+        out += [line[done:opening.start()], " " * (runs[closing].end() - opening.start())]
+        done, number = runs[closing].end(), closing + 1
+    return "".join(out) + line[done:], True
 
 
 def _outside_code_spans(patch: str) -> str:
-    """The patch with code spans and fenced blocks blanked out.
+    """The patch with code spans and fenced blocks blanked out, at the same length.
 
     ``<String>`` in a sentence is markup; inside backticks it is text a reader sees
     literally, and the HTML refusal must not make the ordinary act of quoting a type
-    name in a note about code impossible. The substitution keeps the string length, so
-    the error offset still points where it did.
+    name in a note about code impossible.
+
+    Only code that every renderer sees as code is blanked. A span ends in its own line,
+    a backtick without a partner excuses nothing more in its paragraph, and a fence that
+    is not closed, or that a less indented line ends, is no fence.
     """
-    text = _FENCED_BLOCK_RE.sub(lambda m: " " * len(m.group(0)), patch)
-    return _INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), text)
+    out: list[str] = []
+    fence, opened_at, original, all_paired = "", 0, [], True
+    indent = 0
+    for line in patch.split("\n"):
+        match = _FENCE_RE.match(line)
+        if fence:
+            if line.strip() and len(line) - len(line.lstrip(" ")) < indent:
+                out[opened_at:], fence, all_paired = original, "", False
+            else:
+                original.append(line)
+                out.append(" " * len(line))
+                if (match and match.group(2)[0] == fence[0] and len(match.group(2)) >= len(fence)
+                        and not match.group(3).strip()):
+                    fence = ""
+                continue
+        elif match and not (match.group(2)[0] == "`" and "`" in match.group(3)):
+            fence, indent, opened_at, original, all_paired = match.group(2), len(match.group(1)), len(out), [line], True
+            out.append(" " * len(line))
+            continue
+        if not line.strip():
+            all_paired = True
+        elif all_paired:
+            line, all_paired = _blank_code_spans(line)
+        out.append(line)
+    if fence:
+        out[opened_at:] = original
+    return "\n".join(out)
 
 
 # Invisible-but-rendered characters: bidi overrides reorder what a human reads, so a
@@ -920,45 +1165,68 @@ def rendered_text(markdown: str) -> str:
     they all go through here.
     """
     text = markdown.replace("\r\n", "\n")
-    # Elements whose *content* is never drawn. Removing the tag but keeping the text
-    # would still count a hidden rule as retained, which is the whole bug.
-    text = re.sub(
-        r"<(script|style|template|iframe|object|embed|noscript|svg|math)\b[^>]*>.*?</\1\s*>",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # An opener with no closer swallows the rest of the document for a renderer.
-    text = re.sub(
-        r"<(script|style|template|iframe|object|embed|noscript|svg|math)\b[^>]*>.*\Z",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # The same trick without a special tag: any element carrying `hidden` or a CSS rule
-    # that suppresses it. This is not an allow-list of safe elements (those lose to the
-    # next attribute chosen); it names the properties whose only effect is to stop text
-    # being drawn, and the proposal surface refuses raw HTML outright, so this exists to
-    # keep the *diff* honest rather than to be the boundary.
-    text = re.sub(
-        r"<([a-zA-Z][\w-]*)\b[^>]*?"
-        r"(?:\bhidden\b|style\s*=\s*\"[^\"]*?"
-        r"(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0"
-        r"|font-size\s*:\s*0|position\s*:\s*absolute\s*;\s*left\s*:\s*-))"
-        r"[^>]*>.*?</\1\s*>",
-        "",
-        text,
-        flags=re.S | re.I,
-    )
-    # HTML comments, possibly spanning lines. `re.S` because a comment that opens on one
-    # line and closes on another is still one comment.
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    text = re.sub(r"<!--.*\Z", "", text, flags=re.S)
-    # Obsidian comment syntax: two percent signs wrapping the hidden span.
-    text = re.sub(r"%%.*?%%", "", text, flags=re.S)
-    # Remaining inline tags (`<b>`, `<span>`) keep their text, so only the tag goes.
-    text = re.sub(r"</?[a-zA-Z][\w-]*(?:\s[^>]*)?/?>", "", text)
-    return text
+    drawn = _outside_code_spans(text)  # in code a tag and a %% are text, and a reader sees them
+    out: list[str] = []
+    at, quotes_close, tags_close = 0, True, True
+    while True:
+        found = _NOT_DRAWN_RE.search(drawn, at)
+        if found is None:
+            return "".join(out) + text[at:]
+        out.append(text[at:found.start()])
+        after = found.end()
+        if found.group() == "<!--":
+            closing = text.find("-->", after)
+            at = closing + 3 if closing >= 0 else len(text)
+        elif found.group() == "%%":  # Obsidian hides what stands between two of them
+            closing = text.find("%%", after)
+            if closing < 0:
+                out.append("%%")
+            at = closing + 2 if closing >= 0 else after
+        else:
+            end = _tag_end(text, after) if quotes_close and tags_close else -1
+            if end < 0:  # looked for once: no later tag finds it either
+                quotes_close = False
+                end = text.find(">", after) + 1 if tags_close else 0
+                tags_close = end > 0
+            if not tags_close:
+                out.append(found.group())
+                at = after
+                continue
+            at = end
+            name, inside = found.group("name"), text[after:end - 1]
+            if name and (name.lower() in _NEVER_DRAWN or _HIDDEN_RE.search(unescape(inside))):
+                # The tag goes with its text. Keeping the text would count a hidden rule as
+                # retained. An element that is never closed swallows the rest.
+                if name.lower() not in _WITHOUT_TEXT:
+                    closing = re.compile(rf"</{re.escape(name)}\s*>", re.I).search(text, end)
+                    at = closing.end() if closing else len(text)
+
+
+# Elements whose content no renderer draws, and those that have none.
+_NEVER_DRAWN = frozenset("script style template iframe object embed noscript svg math".split())
+_WITHOUT_TEXT = frozenset("area base br col embed hr img input link meta source track wbr".split())
+_NOT_DRAWN_RE = re.compile(r"<!--|%%|<(?:/[a-zA-Z][\w-]*|(?P<name>[a-zA-Z][\w-]*))(?=[\s/>])")
+# This is not an allow-list of safe elements (those lose to the next attribute chosen); it
+# names the properties whose only effect is to stop text being drawn. The proposal surface
+# refuses raw HTML outright, so this keeps the *diff* honest and is not the boundary.
+_HIDDEN_RE = re.compile(
+    r"\bhidden\b|display\s*:\s*none|opacity\s*:\s*0|font-size\s*:\s*0|\bleft\s*:\s*-", re.I)
+
+
+def _tag_end(text: str, at: int) -> int:
+    """Where the tag ends whose name ends at ``at``, or -1. A ``>`` in quotes does not end it."""
+    while True:
+        found = _TAG_SIGN_RE.search(text, at)
+        if found is None:
+            return -1
+        if found.group() == ">":
+            return found.end()
+        at = text.find(found.group(), found.end()) + 1
+        if not at:
+            return -1
+
+
+_TAG_SIGN_RE = re.compile(r"[>\"']")
 
 
 def _render_survivors(markdown: str) -> set[str]:
@@ -1055,7 +1323,7 @@ def _self_file_problem(self_path: Path) -> dict[str, Any] | None:
         self_info = os.lstat(self_path)
     except OSError as exc:
         return {"error": f"cannot inspect People/Self.md: {exc}"}
-    if self_info.st_nlink != 1:
+    if self_info.st_nlink > 1:
         return {
             "error": "People/Self.md is hard-linked; refusing to write identity through it",
             "hint": "A second name for this file would let another path change your identity.",
@@ -1119,18 +1387,24 @@ def _validated_proposal(
             "hint": "Create a new proposal; do not edit a proposal's metadata.",
         }
 
-    self_text = self_path.read_text(encoding="utf-8", errors="replace")
+    self_text = read_keeping_bytes(self_path)
     try:
-        current = section_digest(self_text, section)
+        shown = section_digest(self_text, section)
+        new_text, found = replace_section(self_text, section, patch, mode=mode)
+        stands = found and section_digest(new_text, section) == shown
     except ValueError as exc:
         return {"error": str(exc)}
-    if current != str(row.get("base_digest") or ""):
+    # An addition fits any text of the section. A replacement was written against one.
+    # What stands there already needs no text to fit: the yes was given and carried out, and
+    # the program stopped before it wrote that down.
+    if mode == "replace" and not stands and shown != str(row.get("base_digest") or ""):
         return {
             "error": "Self.md changed since this proposal was created",
             "hint": "Re-read Self.md and propose again; accepting now could undo a manual edit.",
         }
 
-    return {"patch": patch, "section": section, "mode": mode, "self_text": self_text}
+    return {"patch": patch, "section": section, "mode": mode, "self_text": self_text,
+            "new_text": new_text, "found": found, "stands": stands, "shown": shown}
 
 
 NOT_REGISTERED_HINT = (
@@ -1197,6 +1471,8 @@ def describe(vault: Path, proposals_dir: Path, proposal_path: str) -> dict[str, 
         "mode": validated["mode"],
         "patch": validated["patch"],
         "allow_destructive": bool(row.get("allow_destructive")),
+        "stands": validated["stands"],
+        "shown": validated["shown"],
     }
 
 
@@ -1234,9 +1510,9 @@ def _fenced(markdown: str) -> str:
 
 def learning_claim_key(markdown: str) -> str:
     text = rendered_text(markdown).casefold()
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", text)
-    text = re.sub(r"(?m)^\s*(?:#{1,6}\s+|\d+[.)]\s+|[-*+]\s+)", "", text)
+    text = re.sub(r"!?\[([^\[\]]*)\]\([^()]*\)", r"\1", text)
+    text = re.sub(r"\[\[([^\[\]|]+)\|([^\[\]]+)\]\]", r"\2", text)
+    text = re.sub(r"(?m)^[ \t]*(?:#{1,6}\s+|\d+[.)]\s+|[-*+]\s+)", "", text)
     return " ".join(re.findall(r"\w+|[<>=+/#]", text))
 
 
@@ -1302,7 +1578,7 @@ def propose(
     # did not, so a proposal could be created against a file that a later `capture` or
     # hook write would silently rewrite. Refuse at the first opportunity instead.
     try:
-        if os.lstat(self_path).st_nlink != 1:
+        if os.lstat(self_path).st_nlink > 1:
             return {
                 "error": "People/Self.md is hard-linked; refusing to treat it as identity",
                 "hint": (
@@ -1313,7 +1589,7 @@ def propose(
     except OSError as exc:
         return {"error": f"cannot inspect People/Self.md: {exc}"}
     try:
-        self_text = self_path.read_text(encoding="utf-8", errors="replace")
+        self_text = read_keeping_bytes(self_path)
     except OSError as exc:
         return {"error": f"People/Self.md could not be read: {exc}"}
     try:
@@ -1418,7 +1694,7 @@ The agent cannot approve its own proposal; that is the point.
                 if _rejected:
                     return {"error": "proposal history could not be verified; refusing to repeat a learning suggestion"}
                 known = {str(row["proposal"]) for row in rows}
-                if any(file.relative_to(vault).as_posix() not in known for file in proposals_dir.glob("*.md")):
+                if any(file.relative_to(vault).as_posix() not in known for file in _drafts_in(proposals_dir)):
                     return {"error": "proposal history is incomplete; refusing to repeat a learning suggestion"}
                 claim = learning_evidence["claim"]
                 for prior in rows:
@@ -1587,7 +1863,7 @@ def _resolve_proposal(
         info = os.lstat(resolved)
     except OSError as exc:
         return None, {"error": f"cannot inspect proposal: {exc}"}
-    if info.st_nlink != 1:
+    if info.st_nlink > 1:
         return None, {
             "error": "proposal is hard-linked; refusing to write through it",
             "hint": "A hardlink to People/Self.md would let a proposal file mutate your identity.",
@@ -1630,6 +1906,12 @@ def _write_file(path: Path, text: str) -> None:
     from knowledgeos.textio import write_preserving_endings
 
     write_preserving_endings(path, text)
+
+
+def write_profile(self_path: Path, text: str) -> None:
+    from knowledgeos.textio import write_preserving_endings
+
+    write_preserving_endings(self_path, text, errors="surrogateescape")
 
 
 def is_real_console(stream: Any) -> bool:
@@ -1693,6 +1975,7 @@ def _apply(
     proposal_path: str,
     *,
     authorized_by: str,
+    shown: str | None = None,
 ) -> dict[str, Any]:
     refusal = _require_human_terminal()
     if refusal:
@@ -1743,19 +2026,17 @@ def _apply(
             validated = _validated_proposal(self_path, text, row)
             if validated.get("error"):
                 return validated
-            patch = validated["patch"]
-            section = validated["section"]
-            mode = validated["mode"]
-            self_text = validated["self_text"]
-
-            try:
-                new_text, found = replace_section(self_text, section, patch, mode=mode)
-            except ValueError as exc:
-                return {"error": str(exc)}
-            if not found:
+            patch, section, mode = validated["patch"], validated["section"], validated["mode"]
+            self_text, new_text, stands = validated["self_text"], validated["new_text"], validated["stands"]
+            if not validated["found"]:
                 return {
                     "error": f"could not locate section '{section}' in Self.md",
                     "hint": "Use canonical keys: heuristics, values, mental_models, anti_goals, active_bets, drift_log",
+                }
+            if not stands and validated["shown"] != (shown or str(row.get("base_digest") or "")):
+                return {
+                    "error": "Self.md changed while this proposal was on the screen; nothing was applied",
+                    "hint": "Run the command again to see the change against the present text.",
                 }
             if not _shape_ok(self_text, new_text):
                 return {
@@ -1764,59 +2045,55 @@ def _apply(
                 }
             if visible_len(rendered_text(section_body(new_text, section) or "")) == 0:
                 return {"error": "proposal would leave the section empty; refusing"}
-            # Append mode adds only lines the section does not already contain, so a
-            # duplicate-only proposal produces byte-identical text. It used to be marked
-            # applied and reported success, which told the human their rule had been
-            # recorded when nothing had changed — and consumed the draft, so they could
-            # not tell it apart from a change that did land.
-            if (section_body(self_text, section) or "").strip() == (
-                section_body(new_text, section) or ""
-            ).strip():
-                return {
-                    "error": "this proposal would not change the section; nothing to apply",
-                    "hint": (
-                        "Every line in it is already there (or the replacement text is "
-                        "identical). The proposal is still open, so nothing was lost."
-                    ),
-                    "status": "draft",
-                }
 
-            # Rewrite the `updated:` *frontmatter* date only. `re.sub(..., count=1)` over
-            # the whole document rewrote the first line in the body that happened to
-            # start with `updated:`, which could be a rule the human wrote.
+            # The approved text gets the same change as the file, and not the file's text: a
+            # line that somebody put into the file by hand is not approved by this yes.
+            from knowledgeos import approved_profile
+
             today = datetime.date.today().isoformat()
-            new_text = _bump_frontmatter_date(new_text, today)
-            self_sha = hashlib.sha256(new_text.encode("utf-8")).hexdigest()
+            approved = approved_profile.approved_text(vault, self_text)
+            if approved is None and approved_profile.approved_texts(vault) == []:
+                approved = self_text
+            following = approved
+            if approved is not None:
+                with contextlib.suppress(ValueError):  # its sections cannot be told apart
+                    following = _bump_frontmatter_date(replace_section(approved, section, patch, mode=mode)[0], today)
+            if not stands:
+                new_text = _bump_frontmatter_date(new_text, today)
 
-            # Ledger first: a crash between the two leaves a recoverable marker
-            # rather than an unrecorded change to the human's identity.
+            # First the approved text, before and after; then the file; then the ledger; then
+            # the approved text alone. After a stop at any point the file equals an approved
+            # text, and the draft is open until its line in the ledger says "applied", so
+            # the same yes can be given again.
             rows, _ = read_ledger(vault)
-            snapshot = [dict(r) for r in rows]
             superseded: list[str] = []
             for other in rows:
                 if other.get("proposal") == rel:
                     other["status"] = "applied"
                     other["applied_at"] = datetime.datetime.now().isoformat(timespec="seconds")
-                    other["self_sha256"] = self_sha
+                    other["self_sha256"] = hashlib.sha256(new_text.encode("utf-8", "surrogateescape")).hexdigest()
                     other["authorized_by"] = authorized_by
                 elif (
-                    other.get("status") == "draft"
+                    not stands
+                    and other.get("status") == "draft"
                     and other.get("section") == section
-                    and other.get("proposal") != rel
+                    and str(other.get("mode") or "replace") == "replace"
                 ):
+                    # Written against the text that is gone now. An addition stays open.
                     other["status"] = "superseded"
                     other["superseded_by"] = row.get("id")
                     superseded.append(str(other.get("proposal")))
-            _write_ledger(vault, rows)
-
             try:
-                _write_file(self_path, new_text)
+                if approved is not None:
+                    approved_profile.record(vault, approved, following)
+                if not stands:
+                    write_profile(self_path, new_text)
+                _write_ledger(vault, rows)
+                if following is not None:
+                    approved_profile.record(vault, following)
             except OSError as exc:
-                # Put the ledger back exactly as it was: a half-applied bookkeeping
-                # change would make the proposal look applied while Self.md is not.
-                with contextlib.suppress(OSError):
-                    _write_ledger(vault, snapshot)
-                return {"error": f"could not write People/Self.md: {exc}"}
+                return {"error": f"the change could not be recorded completely: {exc}",
+                        "hint": "The proposal is still open. Repair the disk or the folder and approve it again."}
 
             accepted = re.sub(r"^status: draft\s*$", "status: accepted", text, count=1, flags=re.M)
             accepted += f"\n\n## Applied\nAccepted on {today} into People/Self.md.\n"
@@ -1848,6 +2125,7 @@ def _apply(
         "self_path": self_path.relative_to(vault).as_posix(),
         "proposal_path": rel,
         "section": section,
+        "stands": stands,
         "superseded": superseded,
         "authorized_by": authorized_by,
         "policy": "explicit_accept",
@@ -1885,14 +2163,20 @@ def approve_interactive(
     self_path: Path,
     proposals_dir: Path,
     proposal_path: str,
+    shown: str | None = None,
 ) -> dict[str, Any]:
-    """Terminal path: the human read the diff and pressed yes. Caller must verify TTY."""
+    """Terminal path: the human read the diff and pressed yes. Caller must verify TTY.
+
+    ``shown`` is the digest of the section on the screen, as `describe` gives it. Without
+    it the section must still be the one the draft was written against.
+    """
     return _apply(
         vault,
         self_path,
         proposals_dir,
         proposal_path,
         authorized_by="terminal",
+        shown=shown,
     )
 
 
@@ -1975,6 +2259,10 @@ def list_open(vault: Path) -> list[dict[str, Any]]:
     return sorted(out, key=lambda item: item["path"])
 
 
+def _drafts_in(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.glob("*.md") if not is_side_file(path))
+
+
 def untrusted_proposals(vault: Path, proposals_dir: Path) -> list[str]:
     if not proposals_dir.exists():
         return []
@@ -1982,7 +2270,7 @@ def untrusted_proposals(vault: Path, proposals_dir: Path) -> list[str]:
     known = {str(row.get("proposal")) for row in rows}
     return [
         path.relative_to(vault).as_posix()
-        for path in sorted(proposals_dir.glob("*.md"))
+        for path in _drafts_in(proposals_dir)
         if path.relative_to(vault).as_posix() not in known
     ]
 

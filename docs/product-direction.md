@@ -107,6 +107,18 @@ retired: see "The acceptance programme is removed" below.
 Rows 1 to 6 can all pass with no user. Row 0 cannot, and it decides what is built
 after 0.5.
 
+### The finish line, 28 December 2026
+
+"Finished" means that a person can use it, and pass it on, without the builder beside them. It
+rests on five points, all on the released version, installed by the line in the README:
+
+1. **Repaired.** Every fault of the bug hunt of 28 December stays repaired, and a stop at any
+   file operation leaves only harmless temporary files.
+2. **Watched.** The checks find such faults without help, measured by putting the old faults back.
+3. **Smarter,** measured against a folder of Markdown files and against plain page search.
+4. **Met by a stranger** who has only the README.
+5. **Two verdicts** that say yes: the builder's, and one of an independent reviewer of another vendor.
+
 ### State after the 0.5 work
 
 The column "13 Nov" above is the state before the work. This is the state after it.
@@ -448,7 +460,7 @@ earlier run is trusted. What changed:
 - One observation of the vault serves the whole request. The notes were read twice.
 - A changed vault writes only the notes that changed. One edit had cost a new index.
 - The privacy rule searches lower-case text by the start of a word, not each letter in two
-  cases. `tests/test_privacy_patterns.py` compares it with the plain patterns.
+  cases. (Replaced later by `knowledgeos/credentials.py`, checked by `tests/test_credentials.py`.)
 - When a note comes, goes or gets another name, the links of all notes are resolved again. A
   new note did not become the target of an older `[[link]]` until the next full build.
   `tests/test_index_update.py` compares an updated index with a new one after random changes.
@@ -524,6 +536,84 @@ order in front, in 12 of 12, and two chats with nothing to save stayed without a
 Claude Code reads the whole text. With the stronger order it saved a sentence that it was only
 asked to translate (2 of 12 such chats), so the next sentence says that such a text is not a fact
 about the person. After it: 0 of 24, and every stated fact was still saved (8 of 8). Small samples.
+
+## Decisions of 28 December 2026: one bad thing takes nothing else away
+
+A bug hunt through the real command line, server and hook found 32 faults that all checks had
+passed over, and a blind second hunt found 18 more. Behind most of them stood one design: a
+refusal was meant for one thing and stopped everything. Failing closed is right for the one
+thing and wrong for the rest.
+
+**Privacy**
+
+- The rule that judged words about other people is gone. It refused ordinary work ("the client
+  wants the test results") and protected little. The assistant is told in words what not to save.
+- A mark that nobody knows keeps a note private, and `doctor` names the note. Only an exactly
+  written opening word (`public` and the like) opens one.
+- The usual shapes of credentials are recognised. The reference says which are not.
+- Words or lists of words between `---` lines are writing. So is a line whose colon comes after
+  more than five words. A `key: value` line with a key that is not a usual one and five or more
+  words is a fact, and the import keeps it.
+
+**What is left out**
+
+- A note that cannot be read is left out and counted. It never blocks the others.
+- Questions are answered. Only saves are refused. One excluded line takes only itself out.
+- `validate` gives no name for a note that nobody may read, because it can be private. `doctor`,
+  which only the person runs, does.
+
+**Forgetting**
+
+- The signed record outside the vault decides. The copy inside may only add, and what it adds is
+  never signed. A record that cannot be verified still withholds what it lists. The start of a
+  chat completes an older copy, for example after a restored backup.
+- The title and the long headings of a forgotten note count, unless a template or another note
+  has them. So do eight words in a row of a forgotten sentence. Titles that share eight words
+  with a forgotten one stay withheld. The words that the toolkit writes by itself never count,
+  and neither does a line that holds only links to notes. No place in a note is left out of what
+  is forgotten: the text below `## Links`, metadata values, comments and the names of web pages
+  count. The metadata is read as it stands, line by line, because a reader of values does not see
+  each place where words can be. A project, an area or a tag does not count, because the next
+  note has it too. What a template holds is taken away as fingerprints, by the same function.
+- Below an empty metadata block the next block is the one that was meant. It is judged like any
+  other when it stands directly below the rule line, has an end and holds no empty line. Elsewhere
+  an ordinary text can begin, so only a privacy key with a known word counts, in any form.
+- The last word of a name and the form of the value say together what a value is.
+  `password_prod=` holds a secret, `token_count=` a number, and `gpt-4o-mini` is a name.
+- A chat in a folder that takes no writes starts with memory and says that nothing is kept. When
+  such a folder has no index either, the profile is given, and a search says that the index is missing.
+- Known limits: on Windows the rights of a folder (its access list) are not asked before a write,
+  so such a folder is noticed when the write fails. A line that two notes share, such as the same
+  entry of a checklist, is withheld in both when one is forgotten.
+- Forgetting has no undo. The fact comes back in other words.
+- Whether a text holds forgotten words is kept for the time of one process, under the digests of
+  the whole text and the whole list. Every request still reads every file. Marks and
+  credentials are judged again each time.
+
+**The profile**
+
+- A profile that was edited as a file is reported and asked about once. It is never blocked or put
+  back by itself, because the person may be the one who edited it.
+- One yes decides one draft. A rule is drafted as it is written, and in code form only when the
+  profile refuses it. A line that leads to a block ("Format it like this:") comes again when the
+  block below it is new. Lines with `#` in a code block stay refused, because the readers of the
+  profile do not agree on whether they are headings.
+
+**Setup and arguments**
+
+- `init` in a folder that held no vault starts new state, and forgets where the deleted vault once
+  stood. Starter notes belong to the person after the first setup.
+- A count that is no count means the usual one. A tool that saves refuses an argument that it does
+  not know.
+- A second summary of one chat is a second note.
+
+**How faults are found from now on.** A simulator lives random days of a person and checks nine
+promises after each step (`tests/life/`). Its measure is not how long it runs green but which old
+faults it finds when they are put back (`tests/seeded_faults.py`). A fault that is found in any
+other way first becomes a step or a line of data there, and is repaired then.
+
+**On purpose, or left for later.** A prompt of two words gets no context from the hook. The same
+fact told three times makes three notes, and "Mongo" does not find "MongoDB".
 
 ## Roadmap
 

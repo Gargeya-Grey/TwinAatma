@@ -119,11 +119,15 @@ class MarkedNotes(TempVaultCase):
         self.assertGreater(not_read, 0)
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
-            doctor._check_privacy_markers(self.vault)
-        self.assertIn(f"{marked} note(s) carry a privacy marker", said.getvalue())
-        self.assertIn(f"{not_read} note(s) have metadata in a form the toolkit does not read", said.getvalue())
+            doctor._check_left_out(self.vault)
+        # One mark is a word that nobody knows. That note is named, or its owner never learns
+        # why no assistant finds it.
+        self.assertIn(f"{marked - 1} note(s) carry a privacy marker", said.getvalue())
+        self.assertIn("Inbox/unknown.md  (privacy: team-only)", said.getvalue())
+        self.assertNotIn("Inbox/policy.md", said.getvalue())
+        self.assertIn(f"{not_read} not in memory: its metadata block has a form that is not read", said.getvalue())
         self.assertIn("ordinary", said.getvalue())
-        self.assertNotIn("Inbox/", said.getvalue())
+        self.assertEqual(said.getvalue().count("Inbox/"), 1 + not_read)
         self.assertNotIn("opperfield", said.getvalue())
 
     def test_the_block_is_read_in_forms_a_strict_reader_would_refuse(self):
@@ -239,6 +243,22 @@ class ANoteAboutPrivacy(TempVaultCase):
         started = dispatch(MemoryAPI(self.vault), "memory_session_start", {"task_hint": "harbour guide marker"})
         self.assertIn("Concepts/Marker-guide.md", repr(started["context"]["relevant"]))
 
+    def test_empty_lines_and_rule_lines_before_the_mark_change_nothing(self):
+        from knowledgeos.remembering import holds_marked_block, metadata_reason
+
+        for head in ("---\n---\n", "---\n\n---\n", "---\n---\n---\n", "---\n---\n\n", "---\n---\n \n---\n\n\n", "\ufeff---\n---\n\n"):
+            for end in ("---", "...", "--- "):
+                with self.subTest(head=head, end=end):
+                    note = f"{head}privacy: private\ntitle: D\n{end}\nThe zebra stands here.\n"
+                    self.assertIsNotNone(metadata_reason(note))
+                    self.assertTrue(holds_marked_block("Look at this:\n\n" + note))
+                    self.assertIsNotNone(metadata_reason(note.replace("title: D", "tags:\n  - a")))
+        # An empty block and an ordinary note below it, with a rule line in the middle.
+        for body in ("# Title\n\nWords: some more.\n\n---\n\nThe end.\n", "Words: some more.\n\n---\n\nThe end.\n",
+                     "The key is not here.\nprivacy: private\n---\n", "- a: b\n- c\n---\n", "{x\n---\n", "Private: no\n---\n"):
+            with self.subTest(body=body):
+                self.assertIsNone(metadata_reason("---\n---\n\n" + body))
+
     def test_a_private_note_that_is_pasted_in_is_not_saved_as_an_ordinary_note(self):
         from knowledgeos.memory import MemoryAPI, dispatch
 
@@ -248,6 +268,8 @@ class ANoteAboutPrivacy(TempVaultCase):
                 ("memory_capture", {"title": "Copy of marked note", "content": pasted}),
                 ("memory_capture", {"title": "Copy with a form nobody reads",
                                     "content": pasted.replace("privacy: private", "{privacy: private}")}),
+                ("memory_capture", {"title": "Quoted", "content": "Look at this:\n\n> " + pasted.replace("\n", "\n> ")}),
+                ("memory_capture", {"title": "Closed with dots", "content": "Look:\n\n" + pasted.replace("---\nThe", "...\nThe")}),
                 ("memory_propose_note_update", {"path_or_id": "Concepts/Target.md", "summary": "Add this",
                                                 "patch_markdown": pasted})):
             with self.subTest(tool=tool, title=arguments.get("title")):
@@ -326,7 +348,7 @@ class ANoteAboutPrivacy(TempVaultCase):
         from knowledgeos.remembering import EXCLUDED, UNREAD_BLOCK
 
         unread = dispatch(MemoryAPI(self.vault), "memory_capture",
-                          {"title": "A list", "content": "---\n- one\n- two\n---\nThe jasper words.\n"})
+                          {"title": "A list", "content": "---\n- one\n- two: [a\n---\nThe jasper words.\n"})
         self.assertEqual((unread.get("ok"), unread.get("error")), (False, UNREAD_BLOCK), unread)
         marked = dispatch(MemoryAPI(self.vault), "memory_capture",
                           {"title": "A marked note", "content": "---\nprivacy: private\n---\nThe jasper words.\n"})

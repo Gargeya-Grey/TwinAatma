@@ -102,12 +102,19 @@ the check first, so that it fails on the fault, then the code.
 | An updated index equals an index that was built new, and nothing that was put into the file stays | `tests/test_index_update.py`: random changes to a vault, then both are compared; six kinds of planted objects |
 | A sentence of a forgotten text is withheld in every script | `tests/test_privacy_policy.py`: a sentence in eleven scripts, and every sign of Unicode behind one. The end of a sentence is defined once, in `knowledgeos/words.py` |
 | A vault that was named is never replaced by another | `tests/test_any_folder.py`: commands, server and hooks, by option and by environment, and the lines that `init` writes for Cursor |
-| The fast privacy search finds what the plain patterns find | `tests/test_privacy_patterns.py` |
+| A note with a usual privacy mark stays private, in any language of the lists, and a note without one is in memory | `tests/test_privacy_marks.py` |
+| A credential is recognised, and no ordinary text is taken for one, as a sentence or as the name of a file | `tests/test_credentials.py`: lists written by somebody who had not seen the code |
 | A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
 | A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |
 | A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |
 | An assistant that reads only the start of the server's text knows when to save and when to look | `tests/test_what_a_host_sees.py`: both orders stand in the first 240 characters |
-| A seeded defect of the mutation check names code that exists | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` |
+| One note, row or line that is excluded or cannot be read takes nothing else away, and `doctor` names it | `tests/test_left_out.py` |
+| A change of the profile outside an approval is told and asked about, and a yes writes exactly what the screen showed | `tests/test_profile_changes.py` |
+| Setup runs again on any day and any disk, and a new vault takes nothing over from a deleted one | `tests/test_setup_again.py` |
+| An argument of another type is used in its one clear meaning or refused by name, and nothing is dropped | `tests/test_odd_arguments.py`: every tool, every argument, a list of odd values |
+| What a person meets in ordinary use works: odd titles, a second summary, a read-only vault | `tests/test_everyday_faults.py` |
+| The nine promises hold on random days | `tests/test_life.py` (short); `python tests/life/life.py --lives 300 --steps 40` before a release. A fault found in another way first becomes a step or a line of data there |
+| A seeded defect names code that exists, and its check still fails on it | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` and `python tests/seeded_faults.py` |
 
 Never run `setup-host --global` on the owner's machine without `--print`. It registers a
 server with the owner's hosts and, for Claude Code, changes `~/.claude/settings.json`.

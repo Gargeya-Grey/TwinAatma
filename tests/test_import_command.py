@@ -172,7 +172,7 @@ class ReviewInOneSitting(CommandCase):
 
 
 class DraftsForOneSection(CommandCase):
-    """Applying one change closes every other draft for that section. Review still shows them."""
+    """A yes decides one draft. The person still decides each other one in the same sitting."""
 
     def draft(self, summary: str, body: str, mode: str = "append") -> str:
         made = self.api().propose_self_update(summary, "heuristics", body, "Said so.", mode)
@@ -186,12 +186,11 @@ class DraftsForOneSection(CommandCase):
                                                 answers=lambda screen: "y")
         self.assertEqual(code, 0, out)
         self.assertEqual(len(prompts), 2, out)
-        self.assertIn("drafted again", out)
         self.assertIn("Prefers short answers.", self.self_text())
         self.assertIn("Never deploys on a Friday.", self.self_text())
         self.assertEqual(self.drafts(), [])
 
-    def test_a_redrafted_addition_can_still_be_declined(self):
+    def test_the_second_addition_can_still_be_declined(self):
         self.draft("Short answers", "* Prefers short answers.")
         self.draft("Friday rule", "* Never deploys on a Friday.")
         typed: list[str] = []
@@ -220,12 +219,11 @@ class DraftsForOneSection(CommandCase):
         code, out, _err, prompts = self.run_cli("self", "review", "--vault", str(self.vault), answers=decide)
         self.assertEqual(code, 0, out)
         self.assertEqual(len(prompts), 1, out)
-        self.assertNotIn("drafted again", out)
         self.assertEqual(self.drafts(), [])
         kept = [line for line in ("Prefers short answers.", "Never deploys on a Friday.") if line in self.self_text()]
         self.assertEqual(len(kept), 1, kept)
 
-    def test_a_closed_replacement_is_reported_and_not_drafted_again(self):
+    def test_a_closed_replacement_is_reported(self):
         current = self.section("## Operating Heuristics")
         lines = [line for line in current.splitlines() if line.startswith("* ")]
         self.draft("Short answers", "* Prefers short answers.")
@@ -234,7 +232,7 @@ class DraftsForOneSection(CommandCase):
             "self", "review", "--vault", str(self.vault),
             answers=lambda screen: "n" if "Changes : replace" in screen else "y")
         self.assertEqual(code, 0, out)
-        self.assertIn("written against", out)
+        self.assertIn("1 other draft(s) wanted to replace the older text", out)
         self.assertIn("Prefers short answers.", self.self_text())
         self.assertNotIn("One new rule.", self.self_text())
         self.assertEqual(self.drafts(), [])

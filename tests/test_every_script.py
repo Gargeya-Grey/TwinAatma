@@ -9,6 +9,7 @@ that names a file writes it in parts: "회" and "ガ" become two signs each.
 """
 from __future__ import annotations
 
+from contextlib import closing
 import io
 import json
 import sqlite3
@@ -209,7 +210,7 @@ class AnIndexOfAnEarlierVersion(ScriptCase):
     def test_it_is_built_again(self):
         path = self.note("place", "私は東京の事務所で会議をします")
         self.answer("東京")
-        with sqlite3.connect(self.vault / indexer.DB_NAME) as conn:
+        with closing(sqlite3.connect(self.vault / indexer.DB_NAME)) as conn, conn:
             conn.execute("UPDATE notes_fts SET body = '私は東京の事務所で会議をします' WHERE path = ?", (path,))
             digest = indexer.index_digest(conn)
         conn.close()

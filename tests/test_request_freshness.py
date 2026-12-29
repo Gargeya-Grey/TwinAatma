@@ -1,6 +1,7 @@
 """Source-authority and request-lifetime controls for the memory API."""
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -74,7 +75,7 @@ class RequestFreshnessTests(unittest.TestCase):
         self.assertEqual(self.paths(self.search("ambertoken")), [])
 
     def test_tampered_cache_is_repaired_on_the_next_request(self):
-        with sqlite3.connect(self.api.db_path) as conn:
+        with closing(sqlite3.connect(self.api.db_path)) as conn, conn:
             conn.execute("UPDATE notes_fts SET body='forgedglyph' WHERE path='Concepts/source.md'")
             conn.execute("UPDATE notes SET title='Forged title', type='decision' WHERE path='Concepts/source.md'")
         self.assertEqual(self.paths(self.search("forgedglyph")), [])
@@ -247,7 +248,7 @@ class RequestFreshnessTests(unittest.TestCase):
             # The write is in the index when startup ends. This looks at the index itself,
             # before any other memory call, because a later call would bring a stale index
             # up to date and hide a startup that did not.
-            with sqlite3.connect(self.api.db_path) as conn:
+            with closing(sqlite3.connect(self.api.db_path)) as conn, conn:
                 indexed = conn.execute("SELECT count(*) FROM notes WHERE path = ?", (expected_path,)).fetchone()[0]
             conn.close()
             self.assertEqual(indexed, 1)

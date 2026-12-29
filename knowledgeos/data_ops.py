@@ -56,9 +56,25 @@ def plain_vault_path(vault: Path, path: Path) -> Path:
             continue
         if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
             raise ValueError(f"Refusing linked/reparse path: {component}")
-        if stat.S_ISREG(info.st_mode) and info.st_nlink != 1:
+        if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
             raise ValueError(f"Refusing hardlinked file: {component}")
     return path
+
+
+def is_side_file(path: Path) -> bool:
+    """True for `._x.md`, where macOS keeps the attributes of `x.md` on a USB stick or a network disk.
+
+    The first bytes decide. A text that a person gave such a name is a note like any other.
+    """
+    if not path.name.startswith("._"):
+        return False
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return False
+        with open(path, "rb") as handle:
+            return handle.read(4) == b"\x00\x05\x16\x07"
+    except OSError:
+        return False
 
 
 def personal_note_paths(vault: Path, paths: list[Path]) -> list[Path]:

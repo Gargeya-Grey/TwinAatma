@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -818,11 +819,18 @@ class IndexIntegrityTests(TempVaultCase):
         from knowledgeos import gate as _gate
 
         api = self.api()
-        lock = _gate._lock_path(self.vault)
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        lock.write_text("held", encoding="utf-8")
         original = _gate.LOCK_WAIT_SECONDS
         _gate.LOCK_WAIT_SECONDS = 0.2
+        held, done = threading.Event(), threading.Event()
+
+        def other_writer():
+            with _gate._lock(self.vault):
+                held.set()
+                done.wait(30)
+
+        writer = threading.Thread(target=other_writer)
+        writer.start()
+        self.assertTrue(held.wait(30))
         try:
             result = api.propose_self_update("s", "heuristics", "* A rule.", mode="append")
             self.assertIn("error", result)
@@ -831,7 +839,8 @@ class IndexIntegrityTests(TempVaultCase):
             self.assertTrue(result.get("retryable"))
         finally:
             _gate.LOCK_WAIT_SECONDS = original
-            lock.unlink(missing_ok=True)
+            done.set()
+            writer.join(30)
 
     def test_a_second_signing_key_does_not_orphan_pending_proposals(self):
         """`_write_ledger` re-signed every row with whatever key was in effect."""
@@ -930,7 +939,7 @@ class IndexIntegrityTests(TempVaultCase):
         )
         stale, reason = manifest_diff(self.vault)
         self.assertTrue(stale, reason)
-        self.assertIn("deep-dive", reason)
+        self.assertEqual(reason, "added", "the reason goes into a chat, so it names no note")
         self.api().session_start("freshen")
         found = self.api().search("Zebraquux")
         self.assertIn("Research/deep-dive.md", [r["path"] for r in found["ranked"]])
@@ -1036,13 +1045,10 @@ class SelfEvolutionTests(TempVaultCase):
         self.assertIn("Activity window", drift)
 
     def test_repeated_appends_do_not_duplicate_rows(self):
-        """The second identical append changes nothing, and now says so.
+        """The second identical append changes nothing, and says so.
 
-        `append_unique` already dropped the duplicate line, but the gate still marked the
-        proposal applied and returned `ok`, so the human was told their row had been
-        recorded when the section was byte-identical. It also moved the ledger row to
-        `applied`, so a proposal that did nothing was indistinguishable afterwards from
-        one that did.
+        The person must never read "applied" about a section that stayed as it was. The
+        yes is still recorded: it is the one that a stopped approval left behind.
         """
         row = "| Pace | Shipping faster than planned | 2026-10-17 | test |"
         self._propose_and_accept(section="drift_log", proposed_markdown=row, mode="append")
@@ -1055,8 +1061,8 @@ class SelfEvolutionTests(TempVaultCase):
         )
         self.assertNotIn("error", prop, prop)
         result = self.approve(prop["proposal_path"], api)
-        self.assertFalse(result.get("ok"), "a no-op append was reported as applied")
-        self.assertIn("would not change the section", str(result.get("error") or ""))
+        self.assertTrue(result.get("stands"), "a no-op append was reported as applied")
+        self.assertEqual(api.ops_status()["open_proposals_count"], 0)
         self.assertEqual(self.self_text(), before, "Self.md changed for a no-op append")
 
     def test_append_stores_the_trailing_spaces_it_shows(self):
@@ -1413,7 +1419,7 @@ class SelfGateTests(TempVaultCase):
         from knowledgeos.gate import append_unique
 
         merged, changed = append_unique(
-            "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|",
+            "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|\n",
             "| Topic | Shift Observed | Date Flagged | Evidence |\n|---|---|---|---|\n| A | B | 2026-10-17 | c |",
         )
         self.assertTrue(changed)

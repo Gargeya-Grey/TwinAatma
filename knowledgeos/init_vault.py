@@ -6,6 +6,8 @@ Safety contract (see Decisions/self-gate-and-index-integrity.md):
 * ``--force`` on a non-empty directory means "fill in what is missing", not
   "reset what is there". Anything that would conflict is written beside the
   original as ``<name>.new`` and reported under ``conflicts``.
+* A run on a vault without ``--force`` leaves the starter notes alone: they became
+  the person's own with the first word written into them.
 * ``--dry-run`` reports the plan and changes nothing.
 """
 from __future__ import annotations
@@ -39,15 +41,26 @@ STARTER_DIRS = [
 ]
 
 
+_DATE = re.compile(rb"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+
+
+def _plain_lines(content: bytes) -> bytes:
+    return content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
 class _Plan:
     """Collects intended writes so a dry run can print them and a real run can apply them."""
 
-    def __init__(self, target: Path, dry_run: bool, source: Path) -> None:
+    def __init__(self, target: Path, dry_run: bool, source: Path, *, keep_starters: bool = False,
+                 offered: dict[str, str] | None = None) -> None:
         self.target = target
         self.source = source
         self.dry_run = dry_run
         self.created: list[str] = []
         self.conflicts: list[str] = []
+        self.keep_starters = keep_starters
+        # The digest of each `.new` file as setup wrote it, so that the next version may replace it.
+        self.offered = dict(offered or {})
 
     def _rel(self, path: Path) -> str:
         return path.relative_to(self.target).as_posix()
@@ -55,16 +68,23 @@ class _Plan:
     def write(self, path: Path, content: str, *, replace_state: bool = False) -> None:
         self._write(path, content, replace_state=replace_state)
 
-    def _write(self, path: Path, content: str | bytes, *, replace_state: bool = False) -> None:
+    def starter(self, path: Path, content: str) -> None:
+        """A note that the person goes on writing in. Its date is the day of the first setup."""
+        self._write(path, content, starter=True)
+
+    def _write(self, path: Path, content: str | bytes, *, replace_state: bool = False,
+               starter: bool = False) -> None:
         payload = content.encode("utf-8") if isinstance(content, str) else content
+
+        def same(existing: bytes) -> bool:
+            if existing == payload or isinstance(content, str) and _plain_lines(existing) == payload:
+                return True
+            return starter and _DATE.sub(b"", _plain_lines(existing)) == _DATE.sub(b"", payload)
+
         path = plain_vault_path(self.target, path)
         rel = self._rel(path)
         if path.exists():
-            existing = path.read_bytes()
-            if existing == payload or (
-                isinstance(content, str)
-                and existing.replace(b"\r\n", b"\n").replace(b"\r", b"\n") == payload
-            ):
+            if starter and self.keep_starters or same(path.read_bytes()):
                 return
             if replace_state:
                 if self.dry_run:
@@ -77,13 +97,19 @@ class _Plan:
             beside = plain_vault_path(
                 self.target, path.with_name(path.stem + ".new" + path.suffix)
             )
+            name, digest = self._rel(beside), hashlib.sha256(payload).hexdigest()
             if beside.exists():
-                if beside.read_bytes() == payload:
+                there = beside.read_bytes()
+                if same(there):
                     return
-                raise FileExistsError(f"Refusing to replace existing conflict file: {beside}")
-            if self.dry_run:
-                return
-            atomic_create_bytes(beside, payload)
+                if self.offered.get(name) != hashlib.sha256(there).hexdigest():
+                    raise FileExistsError(f"Refusing to replace existing conflict file: {beside}. "
+                                          "Rename or delete it, then run the same command again.")
+                if not self.dry_run:
+                    atomic_write_bytes(beside, payload)
+            elif not self.dry_run:
+                atomic_create_bytes(beside, payload)
+            self.offered[name] = digest
             return
         self.created.append(rel)
         if self.dry_run:
@@ -98,7 +124,7 @@ class _Plan:
 
 
 _TOOLKIT_DEV_BLOCK = re.compile(
-    rb"(?:\r?\n)*<!-- toolkit-dev:begin -->.*?<!-- toolkit-dev:end -->[ \t]*(?:\r?\n)?", re.DOTALL)
+    rb"(?<![\r\n])(?:\r?\n)*<!-- toolkit-dev:begin -->.*?<!-- toolkit-dev:end -->[ \t]*(?:\r?\n)?", re.DOTALL)
 
 
 def starter_contract(source: bytes) -> bytes:
@@ -109,6 +135,15 @@ def starter_contract(source: bytes) -> bytes:
     """
     stripped = _TOOLKIT_DEV_BLOCK.sub(b"\n" if b"\r\n" not in source else b"\r\n", source)
     return stripped.rstrip(b"\r\n") + (b"\r\n" if b"\r\n" in source else b"\n")
+
+
+def _json_object(path: Path) -> dict:
+    """The object in a JSON file, empty when the file is missing or holds something else."""
+    try:
+        found = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
 
 
 def _index_note(title: str, folder_desc: str, today: str) -> str:
@@ -155,7 +190,8 @@ tags: [moc]
 def _self_note(owner_name: str, today: str) -> str:
     from knowledgeos.remembering import metadata_text
 
-    title = metadata_text(f"Self ({owner_name})" if owner_name and owner_name != "Self" else "Self")
+    heading = " ".join(f"Self ({owner_name})".split()) if owner_name and owner_name != "Self" else "Self"
+    title = metadata_text(heading)
     description = metadata_text(f"Ego node for {owner_name} — heuristics, values, anti-goals, active bets, drift.")
     return f"""---
 type: person
@@ -171,7 +207,7 @@ tags: [ego-node, core]
 last_reviewed: {today}
 ---
 
-# {title}
+# {heading}
 
 Identity layer for this vault. Agents load this before advising; propose edits only.
 
@@ -410,6 +446,7 @@ def init_vault(
             f"Refusing to initialize a vault at {target}: choose a dedicated directory."
         )
 
+    refresh = False
     if target.exists():
         try:
             remaining = [p for p in target.iterdir() if p.name not in {".git", ".DS_Store"}]
@@ -429,11 +466,18 @@ def init_vault(
             )
     elif not dry_run:
         target.mkdir(parents=True, exist_ok=True)
-        refresh = False
 
     today = datetime.date.today().isoformat()
-    plan = _Plan(target, dry_run, source_root)
+    receipt = plain_vault_path(target, target / ".knowledgeos-init.json")
+    last_run = _json_object(receipt)
+    offered = last_run.get("offered_files")
+    plan = _Plan(target, dry_run, source_root, keep_starters=refresh and not force,
+                 offered=offered if isinstance(offered, dict) else {})
 
+    # Asked before the first folder is made: a folder with a profile, a marker or the list of
+    # forgotten texts was a vault, and keeps its state.
+    was_a_vault = any(os.path.lexists(target / name) for name in (
+        ".knowledgeos-vault.json", "knowledgeos.config.json", "People/Self.md", ".knowledgeos"))
     for d in STARTER_DIRS:
         plain_vault_path(target, target / d)
 
@@ -455,20 +499,17 @@ def init_vault(
     # Keep the existing id. Regenerating it on a re-run would silently orphan every
     # pending proposal: the ledger is keyed by this value, so a new one makes the
     # human's own proposals unverifiable for no visible reason.
-    existing_id = ""
-    try:
-        existing = json.loads((target / ".knowledgeos-vault.json").read_text(encoding="utf-8"))
-        candidate = str(existing.get("vault_id") or "").strip()
-        if re.fullmatch(r"[0-9a-fA-F]{16,64}", candidate):
-            existing_id = candidate.lower()
-    except (OSError, ValueError):
-        existing_id = ""
+    existing = _json_object(target / ".knowledgeos-vault.json")
+    candidate = str(existing.get("vault_id") or "").strip()
+    existing_id = candidate.lower() if re.fullmatch(r"[0-9a-fA-F]{16,64}", candidate) else ""
+    first_day = str(existing.get("created") or "")
 
     marker = {
+        **existing,
         "vault": "twinaatma",
         "schema": "knowledgeos-v0.3",
         "toolkit_min_version": _toolkit_version,
-        "created": today,
+        "created": first_day if _DATE.fullmatch(first_day.encode()) else today,
         # Stable identity for this vault. The proposal ledger is keyed by it rather
         # than by the folder path, so moving or renaming the vault does not orphan
         # every pending proposal.
@@ -480,6 +521,11 @@ def init_vault(
         replace_state=True,
     )
 
+    if not dry_run and not was_a_vault:
+        from knowledgeos.gate import start_new_vault
+
+        start_new_vault(target, marker["vault_id"])
+
     example = source_root / "knowledgeos.config.example.json"
     if example.exists():
         try:
@@ -487,7 +533,7 @@ def init_vault(
         except (OSError, ValueError):
             cfg = {"schema": "knowledgeos-v0.3", "mcp": {"enabled": True}}
         plan.copy(example, target / "knowledgeos.config.example.json")
-        plan.write(target / "knowledgeos.config.json", json.dumps(cfg, indent=2) + "\n")
+        plan.starter(target / "knowledgeos.config.json", json.dumps(cfg, indent=2) + "\n")
 
     contract = source_root / "AGENTS.md"
     if contract.exists():
@@ -516,15 +562,15 @@ def init_vault(
         )
 
     # Indexes
-    plan.write(target / "Inbox" / "_Index.md", _index_note("Inbox Index", "Raw captures awaiting triage.", today))
-    plan.write(target / "Concepts" / "_Index.md", _index_note("Concepts Index", "Reusable ideas and mental models.", today))
-    plan.write(target / "Projects" / "_Index.md", _index_note("Projects Index", "Active work with outcomes.", today))
-    plan.write(target / "Experiments" / "_Index.md", _index_note("Experiments Index", "Hypotheses and results.", today))
-    plan.write(target / "Research" / "_Index.md", _index_note("Research Index", "Investigations and sources.", today))
-    plan.write(target / "Decisions" / "_Index.md", _index_note("Decisions Index", "First-class decision log.", today))
-    plan.write(target / "People" / "_Index.md", _index_note("People Index", "People and relationships.", today))
+    plan.starter(target / "Inbox" / "_Index.md", _index_note("Inbox Index", "Raw captures awaiting triage.", today))
+    plan.starter(target / "Concepts" / "_Index.md", _index_note("Concepts Index", "Reusable ideas and mental models.", today))
+    plan.starter(target / "Projects" / "_Index.md", _index_note("Projects Index", "Active work with outcomes.", today))
+    plan.starter(target / "Experiments" / "_Index.md", _index_note("Experiments Index", "Hypotheses and results.", today))
+    plan.starter(target / "Research" / "_Index.md", _index_note("Research Index", "Investigations and sources.", today))
+    plan.starter(target / "Decisions" / "_Index.md", _index_note("Decisions Index", "First-class decision log.", today))
+    plan.starter(target / "People" / "_Index.md", _index_note("People Index", "People and relationships.", today))
 
-    plan.write(
+    plan.starter(
         target / "MOCs" / "_MOC_Master.md",
         _moc(
             "Master MOC",
@@ -546,7 +592,7 @@ def init_vault(
 """,
         ),
     )
-    plan.write(
+    plan.starter(
         target / "MOCs" / "_MOC_Active.md",
         _moc(
             "Active Work MOC",
@@ -564,7 +610,7 @@ def init_vault(
 """,
         ),
     )
-    plan.write(
+    plan.starter(
         target / "MOCs" / "_MOC_How_KnowledgeOS_Works.md",
         _moc(
             "How KnowledgeOS Works",
@@ -591,12 +637,16 @@ Agents call `memory_ops_status` / session rituals. You answer a short question w
         ),
     )
 
-    plan.write(target / "People" / "Self.md", _self_note(owner_name, today))
+    plan.starter(target / "People" / "Self.md", _self_note(owner_name, today))
+    if not dry_run:
+        from knowledgeos.approved_profile import change
+
+        change(target, target / "People" / "Self.md")  # the first look records what was approved
 
     # Frontmatter, because this file is now a note. `PRODUCT_FILES` used to hide every
     # root `README.md` from the index, which also hid the user's own — and `validate`
     # then reported the file `init` had just written as a schema error.
-    plan.write(
+    plan.starter(
         target / "README.md",
         f"""---
 type: index
@@ -637,7 +687,7 @@ Created: {today}
 """,
     )
 
-    plan.write(
+    plan.starter(
         target / ".gitignore",
         """knowledge_index.db
 knowledge_index.db-*
@@ -672,15 +722,10 @@ Assets/papers/
 
     # A later setup-host can reconnect unchanged generated files after a restore.
     # Retain older proof on refresh, but never adopt an edited file as generated.
-    receipt = plain_vault_path(target, target / ".knowledgeos-init.json")
-    previous_files = {}
-    if receipt.exists():
-        try:
-            previous = json.loads(receipt.read_bytes()).get("generated_host_files", {})
-            if previous.get("version") == 1 and isinstance(previous.get("files"), dict):
-                previous_files = previous["files"]
-        except (ValueError, AttributeError):
-            pass
+    previous = last_run.get("generated_host_files")
+    previous_files = previous.get("files") if isinstance(previous, dict) and previous.get("version") == 1 else None
+    if not isinstance(previous_files, dict):
+        previous_files = {}
     expected = {".cursor/mcp.json": json.dumps(cursor_cfg, indent=2) + "\n"}
     if (target / "mcp.cursor.json").exists():  # written by versions before 0.5
         expected["mcp.cursor.json"] = expected[".cursor/mcp.json"]
@@ -732,6 +777,7 @@ Assets/papers/
         **({"PYTHONPATH": os.environ["PYTHONPATH"]} if os.environ.get("PYTHONPATH") else {}),
     }
     result["env"] = env_note
+    result["offered_files"] = plan.offered
     plan.write(
         target / ".knowledgeos-init.json",
         json.dumps(result, indent=2) + "\n",

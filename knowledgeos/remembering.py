@@ -1,10 +1,10 @@
 """Local remembering rules shared by storage, readers and derived output.
 
-Metadata is authoritative exclusion input. Conservative content checks combine
-third-person relationships with sensitive detail categories, including indirect
-clinical statements. These finite checks are not a general semantic classifier.
-Forgetting matches reviewed sources and normalized literal passages, including
-copies, but cannot recognize arbitrary paraphrases.
+A note is withheld when its own metadata says so, when it holds a credential, or when the
+person had it forgotten. No rule judges what a text is about: words such as "client" or
+"test results" stand in ordinary work, and what not to save about other people is told to
+the assistant in words. Forgetting matches reviewed sources and literal sentences,
+including copies, but cannot recognize a paraphrase.
 """
 from __future__ import annotations
 
@@ -18,12 +18,14 @@ import json
 import os
 import re
 import secrets
-import stat
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
 
+from knowledgeos import marks
+from knowledgeos.credentials import holds_credential
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
@@ -33,100 +35,24 @@ from knowledgeos.words import BY_LETTER, SENTENCE_END
 POLICY = "twinaatma-remembering-policy-v1"
 UNAVAILABLE = "Remembering policy state is unavailable; no memory was released or saved."
 EXCLUDED = "This content is excluded by the approved remembering policy."
+# What the assistant can tell the person when a save is refused.
+WHY_REFUSED = {
+    "forgotten_literal": EXCLUDED + (" The person asked to forget this text, so it is not saved again. When they "
+                                     "want it back, save the fact in other words."),
+    "credential_pattern": EXCLUDED + (" It holds what looks like a password, a key or a number that opens "
+                                      "something. Save it without that part."),
+}
+LEFT_OUT = "[Excluded by remembering policy]"
 UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not read, so nothing was "
                 "saved or looked up. If the block marks the text private, leave it out of memory. "
                 "Otherwise send the words without the block.")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
-class _InAnyCase:
-    """A search for phrases in any case, written in small letters.
-
-    The search puts the text in small letters once and looks only behind a character that
-    ends a word. `re.I` with `\\b` gives the same answer and takes three to four times as
-    long, and every request reads every note. `tests/test_privacy_patterns.py` compares the two.
-    """
-
-    def __init__(self, phrases: str):
-        self.pattern = re.compile(rf"\W(?:{phrases})")
-
-    def search(self, text: str):
-        if not text.isascii():
-            # `re.I` takes these for an ASCII letter too, and `lower` does not give that letter.
-            text = text.replace("İ", "i").replace("ı", "i").replace("ſ", "s")
-        return self.pattern.search(" " + text.lower())
-
-
-_CREDENTIALS = _InAnyCase(
-    r"(?<=-)----begin (?:[a-z ]+ )?private key-----"
-    r"|(?:sk-[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9]{16,}|akia[a-z0-9]{16})\b"
-    r"|bearer\s+[a-z0-9._~+/-]{12,}"
-    r"|eyj[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}"
-    r"|(?:api[ _-]?key|access[ _-]?token|client[ _-]?secret|password|passwd|credential)"
-    r"\s*[:=]\s*[\"']?[^\s\"',;]{4,}"
-)
-_THIRD_PARTY = re.compile(
-    r"\b(?:third[ -]party|someone else's|their private)\b[^\n]{0,100}"
-    r"\b(?:medical|diagnos\w*|bank account|financial|phone|email|address)\b"
-    r"|\b[A-Z][a-z]+(?: [A-Z][a-z]+)?(?:'s|’s)\s+"
-    r"(?:medical|diagnos\w*|bank account|private (?:phone|email|address|contact)|salary|debt)\b"
-    r"|\b[A-Z][a-z]+(?: [A-Z][a-z]+)?\s+(?:has|was diagnosed with|is being treated for)\s+"
-    r"(?:diabetes|cancer|HIV|depression|bipolar disorder|a medical condition)\b",
-)
-_RELATED_PERSON = re.compile(
-    r"\b(?:he|she|they|him|her|his|their|theirs|someone|somebody|"
-    r"third[ -]party|colleague|coworker|co-worker|co\s+worker|teammate|"
-    r"neighbou?r|friend|spouse|partner|child|patient|client|customer|employee|"
-    r"relative|cousin|sister|brother|mother|father|parent|family\s+member)s?\b", re.I,
-)
-_NAMED_PERSON = re.compile(
-    r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?(?:['’]s\b|\s+(?:has|is|was|takes|"
-    r"underwent|receives|needs|attends|started|stopped|uses)\b)"
-)
-_SENSITIVE_DETAIL = _InAnyCase(
-    r"(?:biops\w*|malignan\w*|tumou?rs?|patholog\w*|chemotherap\w*|"
-    r"radiotherap\w*|prenatal|psychiatr\w*|insulin|hiv|diabetes|cancer|"
-    r"depression|bipolar(?:\s+disorder)?|mental\s+health|hospitali[sz]ed|"
-    r"(?:clinical|medical)\s+(?:findings?|histor(?:y|ies)|records?|results?|"
-    r"conditions?|diagnos\w*|treatments?|tests?|samples?|reports?|specimens?|care|details?)|"
-    r"(?:test|scan|specimen)\s+(?:results?|findings?|reports?)|care\s+plan|"
-    r"undergoing\s+(?:treatment|surgery)|"
-    r"salary|debt|bank\s+account|net\s+worth|take[ -]home\s+pay|"
-    r"(?:loan|account)\s+balance|routing\s+number|financial\s+(?:records?|details?)|"
-    r"(?:private|personal)\s+(?:phone|email|address|contact|mobile)|"
-    r"home\s+address|mobile\s+number)\b"
-)
-
-
-def _sensitive_third_party(text):
-    normalized = unicodedata.normalize("NFKC", text)
-    if not normalized.isascii():
-        ignored = {ord(char): None for char in set(normalized) if unicodedata.category(char) == "Cf"}
-        normalized = normalized.translate(ignored)
-    # A paragraph that holds a detail is part of a text that holds it, so most texts end here.
-    if not _SENSITIVE_DETAIL.search(normalized):
-        return False
-    # Keep sentence/paragraph boundaries. A sensitive topic in another unrelated
-    # paragraph must not make a normal collaboration statement private.
-    for paragraph in re.split(r"(?<=[.!?])\s+|\n\s*\n", normalized):
-        if _SENSITIVE_DETAIL.search(paragraph) and (
-                _RELATED_PERSON.search(paragraph) or _NAMED_PERSON.search(paragraph)):
-            return True
-    return False
-
-
-def _pattern_reason(text):
-    if _CREDENTIALS.search(text):
-        return "credential_pattern"
-    if _THIRD_PARTY.search(text) or _sensitive_third_party(text):
-        return "third_party_pattern"
-    return None
-
-
 # The privacy rule fails closed, twice.
 #
-# 1. A note that carries a privacy key is private unless every value is a word from the
-#    short list that means "not private".
+# 1. A note that carries a privacy key is private unless every value says that it is not
+#    (`marks.py` holds the words).
 # 2. A note is shared only when its whole metadata block is understood. The reader below
 #    takes a small grammar apart: plain `key: value` lines, lists, nested blocks and text
 #    values. In a block of that grammar every key is known exactly, at every depth. A
@@ -139,15 +65,11 @@ def _pattern_reason(text):
 # compares the answer with a full YAML parser. A sixth review found the same fault one
 # level up, in the opening line of the block. That line is now read by the same rule, and
 # the test changes it too.
-_PRIVACY_KEYS = {"privacy", "memory_privacy", "sensitivity", "memory_policy"}
-_FLAG_KEYS = {"sensitive", "third_party_sensitive", "do_not_remember"}
-_OPEN_LABELS = {"", "ordinary", "public", "shared", "open", "normal", "none", "low",
-                "false", "no", "off", "0", "null", "~"}
-_FLAG_NOT_SET = {"", "false", "no", "off", "0", "null", "none", "~"}
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
 _RULE_LINE = re.compile(r"[ \t]*---[ \t]*(?:#.*)?\Z")
-_BLOCK_CLOSING = re.compile(r"(?:---|\.\.\.)(?:[ \t].*)?\Z")
+_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")
+_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
 _YAML_COMMENT = re.compile(r"(?:\A|\s)#.*\Z", re.S)
 _DASH = re.compile(r"-(?:\s|\Z)")
@@ -170,11 +92,6 @@ class _Mapping(list):
     """The ``(key, value)`` pairs of one mapping, in the order written."""
 
 
-def _metadata_key(raw) -> str:
-    """A key as it is compared: no quotes, no case; spaces, `-` and `_` are one `_`."""
-    return "_".join(part for part in re.split(r"[\s\-_]+", str(raw).strip().strip("\"'").casefold()) if part)
-
-
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
@@ -185,13 +102,14 @@ def _no_content(line: str) -> bool:
 
 
 def _metadata_lines(text: str):
-    """``(lines, plain)`` of the first metadata block, or ``None`` when the text has none.
+    """``(lines, plain, below)`` of the first metadata block, or ``None`` when the text has none.
 
     The block opens with `---` on the first line that holds anything. A full parser
     ends a line at more characters than a line feed, so the opening line is cut at any
     of them. Inside the block such a character is odd, and the block is not understood.
     ``plain`` is false when the opening line holds more than a comment: a full parser
-    reads that as the start of the content (`--- {privacy: private}`).
+    reads that as the start of the content (`--- {privacy: private}`). ``below`` begins with
+    the line that closes the block, and is empty when none does.
     """
     opening = _BLOCK_START.match(text)
     if not opening:
@@ -199,12 +117,13 @@ def _metadata_lines(text: str):
     rest = text[opening.end():]
     cut = re.search("\r\n|[" + _WIDE_BREAKS + "]", rest)
     first, rest = (rest[:cut.start()], rest[cut.end():]) if cut else (rest, "")
-    lines = re.split(r"\r\n|\r|\n", rest)
-    for number, line in enumerate(lines):
-        if _BLOCK_CLOSING.match(line):
-            lines = lines[:number]
-            break
-    return lines, not first.strip() or first.strip().startswith("#")
+    lines, below = _to_the_closing(re.split(r"\r\n|\r|\n", rest))
+    return lines, not first.strip() or first.strip().startswith("#"), below
+
+
+def _to_the_closing(lines: list[str]) -> tuple[list[str], list[str]]:
+    end = next((number for number, line in enumerate(lines) if _BLOCK_CLOSING.match(line)), len(lines))
+    return lines[:end], lines[end:]
 
 
 def _starts_as_prose(first: str) -> bool:
@@ -471,33 +390,9 @@ def _flow_value(rest: str):
     raise _NotUnderstood("a `[` or `{` value that is not a plain list")
 
 
-def _label_is_open(label) -> bool:
-    if label is None or label is False:
-        return True
-    return isinstance(label, str) and label.isascii() and label.strip().lower() in _OPEN_LABELS
-
-
-def _flag_is_set(value) -> bool:
-    """True unless a privacy flag clearly says no. Text nobody can read as a no is a yes."""
-    if value is None or value is False:
-        return False
-    if isinstance(value, str):
-        return not (value.isascii() and value.strip().lower() in _FLAG_NOT_SET)
-    return True
-
-
-def _every_label(value, test) -> bool:
-    labels = value if isinstance(value, (list, tuple, set)) and not isinstance(value, _Mapping) else [value]
-    return all((label is None or isinstance(label, (str, bool))) and test(label) for label in labels)
-
-
 def _pair_excludes(raw_key, value) -> bool:
-    key = _metadata_key(raw_key)
-    if key in _PRIVACY_KEYS:
-        return not _every_label(value, _label_is_open)
-    if key in _FLAG_KEYS:
-        return not _every_label(value, lambda label: not _flag_is_set(label))
-    return False
+    labels = value if isinstance(value, (list, tuple, set)) and not isinstance(value, _Mapping) else [value]
+    return marks.closes(raw_key, list(labels))
 
 
 def _tree_excludes(node) -> bool:
@@ -513,7 +408,9 @@ def _plain_scalar(value):
     """A value as one label: no trailing comment, no quotes."""
     if not isinstance(value, str):
         return value
-    return _YAML_COMMENT.sub("", value).strip().strip("\"'").strip()
+    value = _YAML_COMMENT.sub("", value).strip()
+    quoted = len(value) > 1 and value[0] == value[-1] and value[0] in "\"'"
+    return value[1:-1].strip() if quoted else value
 
 
 def _pairs_exclude(pairs) -> bool:
@@ -534,6 +431,27 @@ def _pairs_exclude(pairs) -> bool:
     return False
 
 
+def _is_a_sentence(line: str) -> bool:
+    """Whether a line is writing, also when a colon stands in it: no key has six words before its colon."""
+    found = _KEY_END.search(line)
+    if not found:
+        return _starts_as_prose(line)
+    value = line[found.end():].strip()
+    return line[0] not in _KEY_STARTS and len(line[:found.start()].split()) > 5 and value[:1] not in _KEY_STARTS - set("`@%")
+
+
+def opens_as_prose(lines) -> bool:
+    """True when what stands between two rule lines is writing: words, or a list of words."""
+    content = [line.strip() for line in lines if not _no_content(line)]
+    if not content:
+        return False
+    if _KEY_END.search(content[0]) and all(map(_is_a_sentence, content)):
+        return True
+    if _DASH.match(content[0]):
+        return all(_DASH.match(line) and line[1:].strip() and _starts_as_prose(line[1:].strip()) for line in content)
+    return _starts_as_prose(content[0])
+
+
 def _flat_reading_excludes(lines: list[str]) -> bool:
     """True when the toolkit's own flat parser reads a privacy key that does not share.
 
@@ -546,6 +464,109 @@ def _flat_reading_excludes(lines: list[str]) -> bool:
     return _pairs_exclude(parse_frontmatter_block("\n".join(lines)).items())
 
 
+_CODE = re.compile(r"\\(?:U([0-9a-fA-F]{8})|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))")
+_NODE_SIGN = re.compile(r"(?<![^\s\[{,])[&!*][^\s,\]}]*")  # a tag, an anchor or an alias
+
+
+_ENTRY_SIGN = re.compile(r"[\n{}\[\],:]")
+_LABEL = re.compile(r"[^,\n]*")
+# `[a, b]`, one text, a list below, or a text on the next line. The sizes are limited, because every request asks this.
+_ENTRY_VALUE = re.compile(r"[ \t]*\[([^\]]{0,2000})|[ \t]*([^\s,}\]#][^\n,}\]]{0,300})|[ \t]*((?:\n[ \t]*-[^\n]{0,300}){1,50})|[ \t]*\n[ \t]+([^\n]{1,300})")
+
+
+def _says_private(lines) -> bool:
+    """Whether an entry that closes a note stands anywhere in these lines, also in a form that is not read.
+
+    For lines of which nobody can say whether they are metadata or ordinary words. So the
+    value has to be a known word: `Private: call mom` is no mark.
+    """
+    def sign(code):
+        number = int(code[1] or code[2] or code[3], 16)
+        return chr(number) if number < 0x110000 else ""
+
+    said = _CODE.sub(sign, "\n".join(line for line in lines if line.strip()))
+    named = dict(re.findall(r"&([^\s,\[\]{}&]{1,100})[ \t]+([^\n,{}\[\]]{1,200})", said))
+    said = re.sub(r"\*([^\s,\[\]{}:]{1,100})", lambda alias: named.get(alias[1], alias[0]), said)
+    said = re.sub(r"\n[ \t]*:(?=\s)", ":", _NODE_SIGN.sub("", said))  # `? key`, and its value on the next line
+    start, judged = 0, {}
+    for end in _ENTRY_SIGN.finditer(said):
+        key, start = said[start:end.start()].strip().lstrip("?- "), end.end()
+        closing = marks.closing_words(key) if end[0] == ":" and len(key) <= 100 else None
+        value = _ENTRY_VALUE.match(said, start) if closing else None
+        if not value or not value.lastindex:
+            continue
+        at, last = value.span(value.lastindex)
+        # A value can hold more entries, so the values overlap. Each word is judged once for each kind of key,
+        # but the first and the last word of a value always: there it can begin or end inside a longer one.
+        first = _LABEL.match(said, at, last).end()
+        before = judged.get(closing, 0)
+        until = min(before, last)
+        behind = first if until <= first else max(first, said.rfind("\n", first, until), said.rfind(",", first, until))
+        judged[closing] = max(before, last)
+        for label in (said[at:first], *re.split(r"[,\n]", said[behind:last])):
+            if marks.is_one_of(_YAML_COMMENT.sub("", label[:300]).strip(" \t-\"'[]"), closing):
+                return True
+    return False
+
+
+def _reason_below_an_empty_block(below: list[str]):
+    """The question for a text whose first block holds nothing: the next block is the one that was meant.
+
+    ``below`` begins with the line that closes the empty block. More rule lines, comments and
+    empty lines can follow it.
+    """
+    at = next((number for number, line in enumerate(below) if not _no_content(line) and not _BARE_RULE.match(line)), None)
+    if at is None:
+        return None
+    above, rest = below[:at], below[at:]
+    if _ODD_CONTROL.search("\n".join(above)):
+        return "not_understood"
+    opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
+    reason = metadata_reason("\n".join(rest if opened else ["---", *rest]))
+    inside, closing = _to_the_closing([rest[0][3:], *rest[1:]] if opened else rest)
+    together = not above or above[-1].strip()
+    if reason is None or together and (opened or closing and all(map(str.strip, inside))):
+        return reason  # it stands below the rule line, with an end and no empty line: a block like any other
+    # An ordinary text can begin here (`Date: 2026-12-28`, and then a sentence). Only a mark counts.
+    if not closing:
+        inside = inside[:next((number for number, line in enumerate(inside) if not line.strip()), len(inside))]
+    if opens_as_prose(inside):
+        return None
+    return "marked" if closing and reason == "marked" and _is_read(inside) or _says_private(inside) else None
+
+
+def _is_read(lines) -> bool:
+    try:
+        _entries(_plain_lines(lines))
+    except _NotUnderstood:
+        return False
+    return True
+
+
+def _plain_lines(lines) -> list[str]:
+    """The lines of a block as the reader takes them. A sign that is odd here raises."""
+    # Before the comment lines are set aside: a full parser ends a comment at a
+    # character that is odd here, and reads a key after it.
+    if _ODD_CONTROL.search("\n".join(lines)):
+        raise _NotUnderstood("a control character")
+    lines = [_ODD_SPACE.sub("_", line) for line in lines]
+    if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
+        raise _NotUnderstood("a tab before a line")
+    return lines
+
+
+def _entries(lines) -> _Mapping:
+    """The entries of a block. A form that the reader does not take apart raises."""
+    reader = _BlockReader(lines)
+    start = reader.peek()
+    if start is None or _DASH.match(start.strip()):
+        raise _NotUnderstood("a list where the keys should be")
+    pairs = reader.mapping(_indent(start))
+    if reader.peek() is not None:
+        raise _NotUnderstood("a line that stands outside the block")
+    return pairs
+
+
 def metadata_reason(text: str = ""):
     """Why the text's own metadata keeps it private, or ``None`` when it does not.
 
@@ -555,34 +576,18 @@ def metadata_reason(text: str = ""):
     block = _metadata_lines(str(text or ""))
     if block is None:
         return None
-    lines, plain = block
+    lines, plain, below = block
+    if plain and all(map(_no_content, lines)) and not _ODD_CONTROL.search("\n".join(lines)):
+        return _reason_below_an_empty_block(below) if below else None
     if _flat_reading_excludes(lines):
         return "marked"
     if not plain:
         return "not_understood"
-    # Before the comment lines are set aside: a full parser ends a comment at a
-    # character that is odd here, and reads a key after it.
-    if _ODD_CONTROL.search("\n".join(lines)):
-        return "not_understood"
-    lines = [_ODD_SPACE.sub("_", line) for line in lines]
-    content = [line for line in lines if not _no_content(line)]
-    if not content:
-        return None
-    if any("\t" in line[:len(line) - len(line.lstrip(" \t"))] for line in lines):
-        return "not_understood"
-    if _starts_as_prose(content[0].strip()):
-        return None
-    reader = _BlockReader(lines)
     try:
-        start = reader.peek()
-        if _DASH.match(start.strip()):
-            raise _NotUnderstood("a list where the keys should be")
-        pairs = reader.mapping(_indent(start))
-        if reader.peek() is not None:
-            raise _NotUnderstood("a line that stands outside the block")
+        lines = _plain_lines(lines)
+        return None if opens_as_prose(lines) else "marked" if _tree_excludes(_entries(lines)) else None
     except _NotUnderstood:
         return "not_understood"
-    return "marked" if _tree_excludes(pairs) else None
 
 
 def marked_excluded(text: str = "", metadata=None) -> bool:
@@ -601,19 +606,25 @@ def holds_marked_block(text: str = "") -> bool:
     """True when a metadata block that says "do not remember" opens on any line.
 
     For a text that comes in. A note that is pasted after a line of introduction, in a
-    code fence or with a margin still holds its own block between two `---` lines. Only
+    code fence, with a margin or as a quotation still holds its own block between two `---` lines. Only
     a block that is marked counts here: two rule lines around other words are ordinary
     writing. A note that is typed again in another shape is not recognised; the policy
     does not judge meaning.
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
-    rules = [number for number, line in enumerate(lines) if _RULE_LINE.match(line)]
+    inside = [line.lstrip(" \t>\ufeff") for line in lines]
+    rules = [number for number, line in enumerate(inside) if _RULE_LINE.match(line) or line.strip() == "..."]
     for start, end in zip(rules, rules[1:]):
-        margin = lines[start][:len(lines[start]) - len(lines[start].lstrip(" \t"))]
+        if inside[start].strip() == "...":
+            continue
+        margin = lines[start][:len(lines[start]) - len(inside[start])]
         block = [line[len(margin):] if line.startswith(margin) else line for line in lines[start:end + 1]]
         if metadata_reason("\n".join(block)) == "marked":
             return True
     return False
+
+
+_NOT_TEXT = re.compile(r"true|false|yes|no|on|off|y|n|null|~|[-+]?\.?(?:inf|nan)|[-+.]?\d[\w.:+-]*", re.I)
 
 
 def metadata_text(value) -> str:
@@ -632,9 +643,9 @@ def metadata_text(value) -> str:
         understood = _BlockReader([]).value(text, 0)
     except _NotUnderstood:
         understood = None
-    # `<<` and `=` are words of their own to a full parser.
+    # `<<` and `=` are words of their own to a full parser, `Yes` and `1984` are no text.
     if (understood == text and text[0] not in _KEY_STARTS and not _KEY_END.search(text)
-            and text not in ("<<", "=")):
+            and text not in ("<<", "=") and not _NOT_TEXT.fullmatch(text)):
         return text
     if '"' not in text and "\\" not in text:
         return '"' + text + '"'
@@ -659,12 +670,28 @@ class _AdmittedSource:
 
 @dataclass(frozen=True)
 class _ExcludedSource:
-    pass
+    reason: str = ""
 
 
 @dataclass(frozen=True)
 class _UnavailableSource:
-    pass
+    reason: str = ""
+
+
+# What `doctor` tells the person about a file that is not in memory.
+WHY_WITHHELD = {
+    "marked": "its metadata marks it private",
+    "not_understood": "its metadata block has a form that is not read. Write plain `key: value` lines",
+    "credential_pattern": "it holds what looks like a password or a key. Take it out of the note",
+    "forgotten": "it was forgotten",
+    "forgotten_literal": "it holds a sentence that was forgotten",
+    "superseded": "a newer note replaces it",
+    "not_utf8": "it is not UTF-8 text. Save it again as UTF-8",
+    "link": "it is a link. Put the file or the folder itself into the vault",
+    "second_name": "the file has a second name (a hard link). Copy it, and delete one of the two",
+    "unreadable": "it cannot be opened. Look at its permissions",
+    "changing": "another program is writing it. It is read again with the next question",
+}
 
 
 _SourceObservation = Union[_AdmittedSource, _ExcludedSource, _UnavailableSource]
@@ -734,17 +761,170 @@ def _sentence_prints(sentence):
                 yield kind, width, digest
 
 
-def _fingerprints(text):
+# `[words](https://...)`: the name of a page, and no name of a note.
+_PAGE = re.compile(r"\]\([a-z][a-z0-9+.-]*:", re.I)
+
+
+def _note_names(line):
+    """The words of the links on a line that lead to other notes."""
+    return ["".join(filter(None, link.groups())) for link in _LINK.finditer(line) if not _PAGE.search(link[0])]
+
+
+# A line that the toolkit writes into a note by itself says nothing about the person.
+_OWN_LINE = re.compile(r"\A\s*(?:_Captured via Memory API\._|Manual apply: review and edit `[^\n]*` \(auto-apply not enabled[^\n]*"
+                       r"|This is a scratch draft you review; it is not a Self proposal and grants no access\.)\s*\Z")
+_ORIGIN = re.compile(r"\A\s*Imported from [^\n]{1,300}\.\s*\Z")
+_COMMENT = re.compile(r"<!--(.*?)(?:-->|\Z)", re.S)
+# Words that the toolkit puts before a title, and the title that it gives to the summary of a chat.
+_OWN_WORDS = re.compile(r"\A(?:(?:Inbox capture — )?(?:Session \d{4}-\d\d-\d\d\Z)?|(?:Note proposal — |Proposed update for ).*)")
+
+_FIRST_LINK = re.compile(r"\A[^\w\[]*(?:" + _LINK.pattern + ")")
+_HEADING = re.compile(r"[ \t]*(#{1,6})[ \t]+(.*?)[ \t#]*\Z")
+_TAG_LINE = re.compile(r"\A\s*(?:#[^\s#]+\s*)+\Z")
+# When a note was written: `**Date:** 2026-12-28 10:30`.
+_WRITTEN = re.compile(r"\W*(?:(?:date|day|time|week(?: of)?|(?:last )?(?:updated|modified|edited)|created|written)(?: on| at)?\W+)?"
+                      r"\d{4}-\d\d-\d\d(?:[T ,]*\d\d:\d\d(?::\d\d)?Z?)?\W*\Z", re.I)
+_TABLE_RULE = re.compile(r"\A\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?\Z")
+# Metadata keys whose value says where a note belongs. The next note of the same project has it too.
+_GROUPS = frozenset("""project projects area source sources author authors owner category categories tags topic topics related aliases
+    company organisation organization client customer team course class series location place venue channel attendees participants
+    people type status schema priority stage phase proposal_target""".split())
+_KEY_BEFORE = re.compile(r"\A\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
+_METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
+
+
+def _metadata_texts(text):
+    """The texts in the metadata block, also in a list, a mapping, a comment or on several lines.
+
+    It is read as it stands. A reader of values does not see every place where words can be.
+    """
+    block, entries, group = _metadata_lines(text), [], False
+    for line in block[0] if block else ():
+        key = _KEY_BEFORE.match(line)
+        if line.strip() and not line[0].isspace() and not _DASH.match(line):
+            group = bool(key) and marks.plain(key[0].strip().rstrip(":")) in _GROUPS
+            entries.append([])
+        said = " ".join(_YAML_COMMENT.findall(line)) if group else _KEY_BEFORE.sub("", line, count=1).strip()
+        if said:
+            entries = entries or [[]]
+            entries[-1].append(said)
+    for lines in entries:
+        for words in {*lines, " ".join(lines)}:
+            for piece in (words.strip("\"'"), *(_KEY_BEFORE.sub("", part, count=1) for part in _METADATA_SIGN.split(words))):
+                piece = _OWN_WORDS.sub("", piece.strip())
+                yield from {piece, *SENTENCE_END.split(piece)}
+
+
+def _body_lines(text):
+    """``(line, whether it is the head of a table)``: the lines of the body that a person wrote, without comments."""
     frontmatter, body = split_frontmatter(text)
-    found = set()
-    for line in body.split("\n## Links", 1)[0].splitlines():
-        if not line.strip() or line.lstrip().startswith(("#", "<!--", "_Captured via")):
+    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]
+    lines = _COMMENT.sub("", body).splitlines()
+    for line, following in zip(lines, [*lines[1:], ""]):
+        if line.strip() and not any(form.match(line) for form in (*own, _TAG_LINE, _WRITTEN, _TABLE_RULE)):
+            yield line, "|" in line and "|" in following and _TABLE_RULE.match(following) is not None
+
+
+_ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://\S+", re.I)
+_CUT = re.compile(r"[\[\](){}<>|;\"\u201c\u201d\u201e\u00ab\u00bb*~=+\u2022\u00b7\u2013\u2014\uff1a\uff1b\uff08\uff09\u3008-\u3011\u2600-\u27bf"
+                  r"\U0001f300-\U0001faff]|:(?!\d)|\s-+(?=\s)")
+
+
+def _parts(sentence):
+    """The words between the signs on a line: behind a date, a tick box, a name, or before a tag.
+
+    A person says `I live in Pune` again without them. A part of three words counts only when
+    the line holds no other words, for `Status: on the way` says little about one note.
+    """
+    parts = []
+    for part in _CUT.split(_ADDRESS.sub("|", sentence)):
+        words = part.split()
+        while words and (words[0][0] in "#^" or not words[0].isdigit() and not any(map(str.isalpha, words[0]))):
+            del words[0]
+        while words and words[-1][0] in "#^":
+            del words[-1]
+        if sum(map(str.isalpha, "".join(words))) > 1:
+            parts.append(" ".join(words))
+    return [part for part in parts if _length(part) >= (3 if len(parts) == 1 else 4)]
+
+
+def _heads(text):
+    """``(words, fewest)`` of each text in a note that is no sentence of its body.
+
+    The title, the other metadata, the headings, the cells of tables and the comments. Several
+    notes can have them in common. ``fewest`` is how many words such a text needs to say
+    something about one note.
+    """
+    for words in _metadata_texts(text):
+        # A date, an id and an address are no sentence, and the next note can have the same.
+        if not _WRITTEN.match(words) and (len(words.split()) > 1 or BY_LETTER.search(words)):
+            yield from ((said, 3) for said in (words, *_parts(words)))
+    for line, heads_a_table in _body_lines(text):
+        heading = _HEADING.match(line)
+        if heading:
+            yield _OWN_WORDS.sub("", heading[2]), 3 if len(heading[1]) == 1 else 5
+        elif line.count("|") > 1:
+            cells = _LINK.sub(r"\1\2", line).split("|")
+            yield from ((said, 5 if heads_a_table else 4) for cell in cells for said in (cell, *_parts(cell)))
+    for comment in _COMMENT.finditer(split_frontmatter(text)[1]):
+        for sentence in (words for line in comment[1].splitlines() for words in SENTENCE_END.split(line)):
+            yield from ((said, 3) for said in (sentence, *_parts(sentence)))
+
+
+def _sentences(text):
+    """``(sentence, prints)`` of the body, without the prints of the names of other notes in it."""
+    for line, heads_a_table in _body_lines(text):
+        if heads_a_table or _HEADING.match(line):
             continue
-        for sentence in SENTENCE_END.split(_LINK.sub(r"\1\2", line)):
-            found.update(_sentence_prints(sentence))
+        names = _note_names(line)
+        if names and not re.search(r"\w", _LINK.sub("", line)):
+            continue  # an entry of an index: the name of another note, and nothing about this one
+        named = {found for name in names for found in _sentence_prints(name)}
+        said = [_LINK.sub(r"\1\2", line)]
+        if names and _FIRST_LINK.match(line):  # `- [[Clinic]] I moved to Pune`: the words behind the name say it alone
+            said.append(_LINK.sub(r"\1\2", _FIRST_LINK.sub("", line)))
+        for sentence in (sentence for words in said for sentence in SENTENCE_END.split(words)):
+            yield from ((words, set(_sentence_prints(words)) - named) for words in (sentence, *_parts(sentence)))
+
+
+def _length(sentence):
+    """How many words it has. Two letters of a script without spaces count as one."""
+    return max(len(_plain_words(sentence)), len(BY_LETTER.findall(sentence)) // 2)
+
+
+def _prints_of_templates(vault):
+    """What every note made from a template holds. It says nothing about one of them."""
+    from knowledgeos.resources import toolkit_root
+
+    found = set()
+    for folder in (toolkit_root() / "Templates", Path(vault) / "Templates"):
+        for path in folder.glob("*.md"):
+            with contextlib.suppress(OSError):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                found.update(*(_sentence_prints(words) for words, _fewest in _heads(text)), *(prints for _words, prints in _sentences(text)))
+    return found
+
+
+def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
+    """What identifies a forgotten text: its sentences, its title, its long headings.
+
+    Two words such as "Next steps" stand in many notes that have nothing to do with this
+    one. They count only when the text holds nothing longer. ``common`` is what the
+    templates hold. A title or a heading that another note has too (``heads_elsewhere``)
+    does not count either: forgetting one weekly review must not hide the other ones.
+    """
+    heads, telling, short = set(), set(), set()
+    for words, fewest in _heads(text):
+        if _length(words) >= fewest and tuple(_plain_words(words)) not in heads_elsewhere:
+            heads.update(_sentence_prints(words))
+    for sentence, prints in _sentences(text):
+        long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
+        (telling if long else short).update(prints)
+    found = heads - common | (telling - common or short - common)
     if not found:
+        frontmatter, body = split_frontmatter(text)
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
-        found.update(_sentence_prints(str(title)))
+        found = set(_sentence_prints(str(title)))
     return [{kind: width, "sha256": digest} for kind, width, digest in sorted(found)]
 
 
@@ -760,11 +940,43 @@ def _print_kind(fingerprint):
     return kind, fingerprint[kind]
 
 
+_SEARCHED: dict = {}  # (digest of the list, digest of the text): whether it holds a forgotten text
+
+
+def _nothing():
+    return {"version": 1, "forgotten": {}, "superseded": {}}
+
+
+def _with_additions(own, copy):
+    """What this computer recorded, and what the copy in the vault withholds beside it.
+
+    The copy can hold what another computer recorded, so it may add. It never takes away
+    or changes an entry: anything that writes notes can write it.
+    """
+    both = {**own, "forgotten": dict(own["forgotten"]), "superseded": dict(own["superseded"])}
+    for path, record in copy["forgotten"].items():
+        mine = both["forgotten"].setdefault(path, record)
+        added = [fp for fp in record["fingerprints"] if fp not in mine["fingerprints"]]
+        if added:  # each computer forgot another version of the note
+            both["forgotten"][path] = {**mine, "fingerprints": mine["fingerprints"] + added}
+    for path, record in copy["superseded"].items():
+        if record["replacement"] not in both["superseded"]:
+            both["superseded"].setdefault(path, record)
+    return both
+
+
 class RememberingPolicy:
+    """What is withheld from assistants, and the one judge of every text that goes in or out.
+
+    The record is signed and lies outside the vault. A copy lies in the vault, where a
+    synced folder brings it to the person's other computer. The record decides. The copy
+    may only add to it, and what it adds is never signed here.
+    """
+
     def __init__(self, vault):
         self.vault = Path(vault).absolute()
         self.path = self.vault / ".knowledgeos/remembering-policy.json"
-        self.state = self._load()
+        self._load()
 
     @property
     def state(self):
@@ -775,11 +987,10 @@ class RememberingPolicy:
         """The state, with the fingerprints of everything forgotten by the way they are cut."""
         self._current, self._forgotten_prints = state, {}
         for record in state["forgotten"].values():
-            self._remember_prints(record)
-
-    def _remember_prints(self, record):
-        for fp in record["fingerprints"]:
-            self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+            for fp in record["fingerprints"]:
+                self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
+        self._prints_digest = hashlib.sha256(repr(sorted(
+            (kind, sorted(digests)) for kind, digests in self._forgotten_prints.items())).encode()).digest()
 
     def _checked(self):
         try:
@@ -824,34 +1035,30 @@ class RememberingPolicy:
             raise PolicyError(UNAVAILABLE) from None
 
     def _authority(self):
+        return self.record_path(self.vault)
+
+    @staticmethod
+    def record_path(vault):
+        """Where the signed record of a vault lies, whether it exists or not."""
         from knowledgeos import gate
 
-        home = gate._state_home().absolute()
+        vault, home = Path(vault).absolute(), gate._state_home().absolute()
         try:
-            home.resolve().relative_to(self.vault.resolve())
+            home.resolve().relative_to(vault.resolve())
         except ValueError:
             pass
         else:
             raise PolicyError(UNAVAILABLE)
-        path = home / "vaults" / gate.vault_key(self.vault) / "remembering-policy.json"
-        gate._binding_file(path)
-        return path
+        try:
+            return home / "vaults" / gate.vault_key(vault) / "remembering-policy.json"
+        except OSError:
+            raise PolicyError(UNAVAILABLE) from None
 
     @staticmethod
     def _read_plain(path):
         from knowledgeos import gate
 
-        expected = gate._binding_file(path)
-        if expected is None:
-            return None
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-        with os.fdopen(descriptor, "rb") as handle:
-            actual = os.fstat(handle.fileno())
-            if (not stat.S_ISREG(actual.st_mode)
-                    or (actual.st_dev, actual.st_ino) != (expected.st_dev, expected.st_ino)
-                    or actual.st_nlink != 1):
-                raise OSError("policy state changed while opening")
-            return handle.read()
+        return gate.read_plain(path)
 
     def _key(self, *, create=False):
         from knowledgeos import gate
@@ -886,60 +1093,61 @@ class RememberingPolicy:
         return hmac.new(key, b"twinaatma.remembering/v2\0" + body, hashlib.sha256).hexdigest()
 
     def _open(self, raw, authority):
+        """The state of the signed record. A record that this computer did not sign raises."""
+        envelope = self._envelope(raw)
+        if (envelope["vault_key"] != authority.parent.name
+                or not hmac.compare_digest(envelope["mac"], self._mac(self._key(), envelope))):
+            raise PolicyError(UNAVAILABLE)
+        return envelope["state"]
+
+    def _envelope(self, raw):
         envelope = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
         if (not isinstance(envelope, dict)
                 or set(envelope) != {"version", "policy", "vault_key", "state", "previous_sha256", "mac"}
                 or type(envelope["version"]) is not int or envelope["version"] != 2
-                or envelope["policy"] != POLICY or envelope["vault_key"] != authority.parent.name
-                or not _digest(envelope["mac"])
-                or envelope["previous_sha256"] is not None and not _digest(envelope["previous_sha256"])
-                or not hmac.compare_digest(envelope["mac"], self._mac(self._key(), envelope))):
+                or envelope["policy"] != POLICY or not _digest(envelope["mac"])
+                or envelope["previous_sha256"] is not None and not _digest(envelope["previous_sha256"])):
             raise PolicyError(UNAVAILABLE)
         self._state(envelope["state"])
         return envelope
 
     def _load(self):
-        try:
-            return self._load_once()
-        except PolicyError:
-            # The mirror and authority are separate atomic publications. A reader
-            # may overlap multiple legitimate commits; recheck under their locks.
-            # Persistent tampering or missing signing state still refuses.
-            try:
-                with self._locks():
-                    return self._load_once()
-            except (OSError, ValueError, TypeError, KeyError, UnicodeError, TimeoutError):
-                raise PolicyError(UNAVAILABLE) from None
+        """Read the record and the copy. ``trouble`` names what `doctor` has to tell.
 
-    def _load_once(self):
+        One of the two is enough. Without either, nobody can say what was forgotten, and
+        only a vault that holds neither file has forgotten nothing. A record whose signature
+        does not hold still withholds what it lists, for that can only add.
+        """
+        self.trouble, broken = [], (OSError, ValueError, TypeError, KeyError, UnicodeError)
+        authority = self._authority()
+        self._signed_bytes = own = copy = unverified = None
+        self.record_unusable = False
+        try:
+            self._signed_bytes = self._read_plain(authority)
+            if self._signed_bytes is not None:
+                own = self._open(self._signed_bytes, authority)
+        except broken:
+            self.record_unusable = True
+            self.trouble.append("record")
+            with contextlib.suppress(*broken):
+                unverified = self._envelope(self._signed_bytes or b"")["state"]
         try:
             raw = self._read_plain(self._checked())
-            authority = self._authority()
-            authenticated = self._read_plain(authority)
-            self._authority_bytes = authenticated
-            self._mirror_pending = False
-            if authenticated is not None:
-                envelope = self._open(authenticated, authority)
-                if raw != authenticated:
-                    if raw is not None and hashlib.sha256(raw).hexdigest() != envelope["previous_sha256"]:
-                        raise PolicyError(UNAVAILABLE)
-                    self._mirror_pending = True
-                return envelope["state"]
-            if raw is None:
-                return {"version": 1, "forgotten": {}, "superseded": {}}
-            self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
-            # A legacy unsigned ledger is preserved in full at its first trusted read.
-            # Once signed, a missing authority cannot fall back to that local mirror.
-            with self._locks():
-                if self._read_plain(authority) is not None:
-                    return self._load()
-                if self._read_plain(self._checked()) != raw:
-                    raise PolicyError(UNAVAILABLE)
-                self.state = self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object))
-                self._publish()
-                return self.state
-        except (OSError, ValueError, TypeError, KeyError, UnicodeError, TimeoutError):
-            raise PolicyError(UNAVAILABLE) from None
+            if raw is not None:
+                copy = (self._envelope(raw)["state"] if b'"mac"' in raw else
+                        self._state(json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)))
+        except broken:
+            self.trouble.append("copy")
+        if self.trouble and not (own or copy or unverified):
+            raise PolicyError(UNAVAILABLE)
+        self.signed = own or _nothing()
+        self.state = _with_additions(_with_additions(self.signed, unverified or _nothing()), copy or _nothing())
+        self._copy_behind = own is not None and copy != self.state
+        # What the copy alone withholds. Another computer wrote it, or something in the vault.
+        self.only_in_copy = sum(self.state[part][path] != self.signed[part].get(path)
+                                for part in ("forgotten", "superseded") for path in self.state[part])
+        if self.only_in_copy and not self.record_unusable:
+            self.trouble.append("unsigned")
 
     @contextlib.contextmanager
     def _locks(self):
@@ -961,30 +1169,46 @@ class RememberingPolicy:
         with contextlib.ExitStack() as stack:
             try:
                 stack.enter_context(self._locks())
-                self.state = self._load()
-                if self._mirror_pending:
-                    atomic_write_bytes(self._checked(), self._authority_bytes)
-                    self._mirror_pending = False
+                self._load()
+                if self._copy_behind:
+                    self._write_copy()
             except PolicyError:
                 raise
             except (OSError, ValueError, TimeoutError):
                 raise PolicyError(UNAVAILABLE) from None
             yield self
 
-    def _publish(self):
+    def bring_copy_up_to_date(self):
+        """After a backup was put back, the vault holds an older copy. It has to travel complete."""
+        if self._copy_behind:
+            with contextlib.suppress(PolicyError), self.lock():  # a vault that nobody may write
+                pass
+
+    def _write_copy(self):
+        """The signed record again, or a plain list when the copy holds more than the record."""
+        same = self.state == self.signed
+        atomic_write_bytes(self._checked(), self._signed_bytes if same else
+                           json.dumps(self.state, sort_keys=True).encode("utf-8"))
+        self._copy_behind = False
+
+    def _publish(self, part, path, record):
+        """Sign one more entry. The entries that only the copy holds stay unsigned."""
+        if self.record_unusable:
+            raise PolicyError(UNAVAILABLE)
         try:
             authority = self._authority()
             raw = self._read_plain(self._checked())
+            signed = {**self.signed, part: {**self.signed[part], path: record}}
             envelope = {"version": 2, "policy": POLICY, "vault_key": authority.parent.name,
-                        "state": self._state(self.state),
+                        "state": self._state(signed),
                         "previous_sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None}
-            envelope["mac"] = self._mac(self._key(create=self._authority_bytes is None), envelope)
+            envelope["mac"] = self._mac(self._key(create=self._signed_bytes is None), envelope)
             authenticated = json.dumps(envelope, sort_keys=True).encode("utf-8")
-            # Commit restrictions outside the vault before publishing their mirror.
+            # Commit restrictions outside the vault before publishing their copy.
             atomic_write_bytes(authority, authenticated)
-            self._authority_bytes = authenticated
-            atomic_write_bytes(self._checked(), authenticated)
-            self._mirror_pending = False
+            self._signed_bytes, self.signed = authenticated, signed
+            self.state = _with_additions(signed, self.state)
+            self._write_copy()
         except (OSError, ValueError, TypeError, UnicodeError):
             raise PolicyError(UNAVAILABLE) from None
 
@@ -997,81 +1221,124 @@ class RememberingPolicy:
     def content_reason(self, text):
         """Why the words themselves are withheld: a credential, or forgotten text."""
         text = str(text or "")
-        pattern_reason = _pattern_reason(text)
-        if pattern_reason:
-            return pattern_reason
-        if self._forgotten_prints:
+        if holds_credential(text):
+            return "credential_pattern"
+        return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
+
+    def _holds_forgotten(self, text) -> bool:
+        """Whether the text holds words of a forgotten one.
+
+        It follows from the text and the list alone, and it is the slow question. So the
+        answer is kept for this process under the digests of both, and any change of either
+        asks again. Each request still reads each file.
+        """
+        key = self._prints_digest, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest()
+        if key not in _SEARCHED:
+            if len(_SEARCHED) >= 50_000:
+                _SEARCHED.clear()
             # Version 0.4 recorded the words with the emphasis on them, so both are looked for.
             words, plain = _words(text), _plain_words(text)
-            for units in map(_units, [plain] if plain == words else [plain, words]):
-                for (kind, width), digests in self._forgotten_prints.items():
-                    if not digests.isdisjoint(_window_digests(units, kind, width)):
-                        return "forgotten_literal"
-        return None
+            _SEARCHED[key] = any(
+                not digests.isdisjoint(_window_digests(units, kind, width))
+                for units in map(_units, [plain] if plain == words else [plain, words])
+                for (kind, width), digests in self._forgotten_prints.items())
+        return _SEARCHED[key]
 
     def require_text(self, text, metadata=None):
-        if self.text_reason(text, metadata):
-            raise PolicyError(EXCLUDED)
+        reason = self.text_reason(text, metadata)
+        if reason:
+            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))
 
     def _observe_source(self, path, *, historical=True) -> _SourceObservation:
+        found = self._read_source(path, historical=historical)
+        if not isinstance(found, _AdmittedSource):
+            return found
+        relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
+        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.content_reason(relative)
+        return _ExcludedSource(reason) if reason else found
+
+    def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
+        """The text of one note as it is on disk. Its words are not judged yet."""
+        path = Path(os.path.abspath(Path(path)))
+        try:
+            relative = path.relative_to(self.vault).as_posix()
+        except ValueError:
+            return _UnavailableSource("unreadable")
+        if relative in self.state["forgotten"]:
+            return _ExcludedSource("forgotten")
+        if not historical and relative in self.state["superseded"]:
+            return _ExcludedSource("superseded")
+        for pause in (0.002, 0.02, 0):
+            found = self._look(path)
+            if found != "changing":
+                break
+            time.sleep(pause)
+        if isinstance(found, str):
+            return _UnavailableSource(found)
+        raw, info = found
+        signature = _SourceSignature(info.st_size, info.st_mtime_ns, hashlib.sha256(raw).hexdigest())
+        if any(signature.sha256 == record["sha256"] for record in self.state["forgotten"].values()):
+            return _ExcludedSource("forgotten")
+        try:
+            return _AdmittedSource(raw.decode("utf-8", errors=errors), signature)
+        except UnicodeError:
+            return _UnavailableSource("not_utf8")
+
+    @staticmethod
+    def _look(path):
+        """``(bytes, status)`` of one whole look at a file, or the word that says why there is none."""
         from knowledgeos import gate
 
         def revision(info):
-            return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns,
-                    info.st_nlink)
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_nlink
 
         try:
-            path = Path(os.path.abspath(Path(path)))
-            relative = path.relative_to(self.vault).as_posix()
-            if relative in self.state["forgotten"]:
-                plain_vault_path(self.vault, path)
-                return _ExcludedSource()
-            if not historical and relative in self.state["superseded"]:
-                plain_vault_path(self.vault, path)
-                return _ExcludedSource()
-            expected = gate._plain_file(path)
-            if expected is None:
-                return _UnavailableSource()
-            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-                                 | getattr(os, "O_NONBLOCK", 0))
+            expected = path.lstat()
+            if not gate.is_plain(expected):
+                return "second_name" if expected.st_nlink > 1 else "link"
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
             with os.fdopen(descriptor, "rb") as handle:
                 before = os.fstat(handle.fileno())
-                if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
-                        or revision(before) != revision(expected)):
-                    return _UnavailableSource()
+                if not gate.is_plain(before) or revision(before) != revision(expected):
+                    return "changing"
                 raw = handle.read()
                 after = os.fstat(handle.fileno())
-                if (revision(before) != revision(after)
-                        or before.st_ctime_ns != after.st_ctime_ns or len(raw) != after.st_size):
-                    return _UnavailableSource()
-                # The folders are checked after the read, when they can have been swapped for a
-                # link. That is enough: the file that was read is the one at this plain path.
-                current = gate._binding_file(path)
-                if (current is None or revision(current) != revision(after)
-                        or current.st_ctime_ns != expected.st_ctime_ns):
-                    return _UnavailableSource()
-            signature = _SourceSignature(after.st_size, after.st_mtime_ns,
-                                         hashlib.sha256(raw).hexdigest())
-            if any(signature.sha256 == record["sha256"]
-                   for record in self.state["forgotten"].values()):
-                return _ExcludedSource()
-            text = raw.decode("utf-8", errors="strict")
-        except (OSError, ValueError, UnicodeError):
-            return _UnavailableSource()
-        if self.text_reason(text) or self.text_reason(relative):
-            return _ExcludedSource()
-        return _AdmittedSource(text, signature)
+            # The folders are checked after the read, when they can have been swapped for a
+            # link. That is enough: the file that was read is the one at this plain path.
+            current = gate._binding_file(path)
+        except FileNotFoundError:
+            return "gone"
+        except OSError:
+            return "unreadable"
+        if (revision(before) != revision(after) or before.st_ctime_ns != after.st_ctime_ns
+                or len(raw) != after.st_size or current is None or revision(current) != revision(after)
+                or current.st_ctime_ns != expected.st_ctime_ns):
+            return "changing"
+        return raw, after
 
     def read(self, path, *, historical=True):
         observed = self._observe_source(path, historical=historical)
         return observed.text if isinstance(observed, _AdmittedSource) else None
 
+    def read_by_line(self, path):
+        """``(text, lines left out)`` of the profile, or ``(None, 0)`` when nothing of it may be given.
+
+        One line that was forgotten, or that looks like a key, does not take the other
+        rules of the person away. Neither does an old sign that is no UTF-8.
+        """
+        found = self._read_source(path, errors="replace")
+        if not isinstance(found, _AdmittedSource) or metadata_reason(found.text):
+            return None, 0
+        text = self._without_lines(found.text)
+        return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
+
     def attribution(self, path):
         relative = Path(path).relative_to(self.vault).as_posix()
         record = self.state["superseded"].get(relative)
         if record:
-            return {"memory_status": "historical", "superseded_by": record["replacement"],
-                    "reviewed_sha256": record["sha256"]}
+            replaced = {} if record["replacement"] in self.state["forgotten"] else {
+                "superseded_by": record["replacement"]}
+            return {"memory_status": "historical", **replaced, "reviewed_sha256": record["sha256"]}
         return {"memory_status": "current"}
 
     def admit(self, value):
@@ -1088,8 +1355,9 @@ class RememberingPolicy:
             reason = metadata_reason(value)
             if reason == "not_understood":
                 raise PolicyError(UNREAD_BLOCK)
-            if reason or holds_marked_block(value) or self.content_reason(value):
+            if reason or holds_marked_block(value):
                 raise PolicyError(EXCLUDED)
+            self.require(value)
         elif isinstance(value, (list, tuple)):
             for item in value:
                 self.admit(item)
@@ -1109,23 +1377,72 @@ class RememberingPolicy:
             # metadata block, so only the content checks apply here. A value on its way
             # in goes through `admit`.
             if value in self.state["forgotten"] or self.content_reason(value):
-                return "[Excluded by remembering policy]"
+                return LEFT_OUT
             return value
         if isinstance(value, list):
             return [self.scrub(item) for item in value]
         if isinstance(value, dict):
             if metadata_excludes(value):
-                return "[Excluded by remembering policy]"
+                return LEFT_OUT
             return {str(self.scrub(key)): self.scrub(item) for key, item in value.items()}
         return value
 
-    def release(self, value):
+    def require(self, value):
+        """Refuse a value that holds anything excluded, whole."""
         if self.scrub(value) != value:
-            raise PolicyError(EXCLUDED)
+            raise PolicyError(WHY_REFUSED.get(self._first_reason(value), EXCLUDED))
         return value
 
+    def _first_reason(self, value):
+        """Why the first text in the value that is excluded for its words is."""
+        if isinstance(value, dict):
+            value = [*value, *value.values()]
+        if isinstance(value, (list, tuple)):
+            return next(filter(None, map(self._first_reason, value)), None)
+        return self.content_reason(value) if isinstance(value, str) else None
+
+    def release(self, value):
+        """An answer on its way out, without the rows and lines that hold excluded text.
+
+        One such line refuses nothing else: the answer to a question, a profile and the
+        start of a chat hold many things that have nothing to do with it. A single note is
+        refused whole, with `require`.
+        """
+        if isinstance(value, str):
+            if value in self.state["forgotten"]:
+                return LEFT_OUT
+            left = self._without_lines(value)
+            return LEFT_OUT if left is None else left
+        if isinstance(value, (list, tuple)):
+            return [self.release(item) for item in value if not self._row_is_excluded(item)]
+        if isinstance(value, dict):
+            if metadata_excludes(value):
+                return LEFT_OUT
+            return {str(key): self.release(item) for key, item in value.items() if self.scrub(str(key)) == str(key)}
+        return value
+
+    def _row_is_excluded(self, row):
+        """A row stands for one thing. It goes when a text of its own is excluded."""
+        if isinstance(row, dict):
+            return metadata_excludes(row) or any(
+                not isinstance(item, (list, tuple)) and self._row_is_excluded(item) for item in row.values())
+        return isinstance(row, str) and self.scrub(row) != row
+
+    def _without_lines(self, text):
+        """The text without its excluded lines, or ``None`` when that does not make it clean."""
+        if not self.content_reason(text):
+            return text
+        lines = text.splitlines(keepends=True)
+        if len(lines) < 2 or "-----BEGIN" in text:  # the lines of a key say nothing by themselves
+            return None
+        left = "".join(line for line in lines if not self.content_reason(line))
+        return None if self.content_reason(left) else left
+
     def current_connection(self):
-        """A disposable relational view of permitted current sources, never cache claims."""
+        """A disposable relational view of permitted current sources, never cache claims.
+
+        A note that cannot be read, or whose title or tags are excluded, is left out alone.
+        """
         import sqlite3
         from knowledgeos.indexer import iter_notes, _process_file, _SCHEMA, _INSERT_NOTE_SQL
         from knowledgeos.links import build_note_lookup
@@ -1140,15 +1457,14 @@ class RememberingPolicy:
                 conn.execute(statement)
             for path in files:
                 relative, parsed = _process_file((path, self.vault, lookup, self))
-                if isinstance(parsed, Exception):
-                    raise PolicyError(UNAVAILABLE)
+                if isinstance(parsed, Exception) or self.scrub(list(parsed[0])) != list(parsed[0]):
+                    continue
                 note, links, _fts, _signature = parsed
                 conn.execute(_INSERT_NOTE_SQL, note)
                 for destination, raw in links:
                     if destination in allowed and not self.text_reason(raw):
                         conn.execute("INSERT INTO links(source,destination,raw_destination) VALUES (?,?,?)",
                                      (relative, destination, raw))
-            self.release([dict(row) for row in conn.execute("SELECT * FROM notes")])
             return conn
         except BaseException:
             conn.close()
@@ -1174,21 +1490,30 @@ class RememberingPolicy:
         except UnicodeError:
             raise PolicyError("The reviewed source cannot be read safely; no memory changed.") from None
 
+    def _heads_elsewhere(self, relative):
+        """The titles and headings of all other notes that can be read."""
+        from knowledgeos.indexer import iter_notes
+
+        found = set()
+        for path in iter_notes(self.vault):
+            if path.relative_to(self.vault.resolve()).as_posix() != relative:
+                text = self.read(path)
+                found.update(tuple(_plain_words(words)) for words, _fewest in _heads(text or ""))
+        return found
+
     def forget(self, path, expected):
         with self.lock():
             relative, text = self._reviewed(path, expected)
-            record = self.state["forgotten"].get(relative)
+            record = self.signed["forgotten"].get(relative)
             if record is not None:
                 if record["sha256"] != expected:
                     raise PolicyError("A different source version was already forgotten; no memory changed.")
                 return
             record = {
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "fingerprints": _fingerprints(text),
+                "fingerprints": _fingerprints(text, _prints_of_templates(self.vault), self._heads_elsewhere(relative)),
             }
-            self.state["forgotten"][relative] = record
-            self._remember_prints(record)
-            self._publish()
+            self._publish("forgotten", relative, record)
 
     def supersede(self, path, expected, replacement, replacement_expected):
         with self.lock():
@@ -1199,17 +1524,16 @@ class RememberingPolicy:
                 raise PolicyError("Correction needs two permitted, distinct reviewed sources; no memory changed.")
             self.require_text(text)
             self.require_text(current_text)
-            existing = self.state["superseded"].get(relative)
+            existing = self.signed["superseded"].get(relative)
             if existing:
                 if (existing["sha256"], existing["replacement"], existing["replacement_sha256"]) != (
                         expected, current, replacement_expected):
                     raise PolicyError("This source already has a different correction; no memory changed.")
                 return
-            self.state["superseded"][relative] = {
+            self._publish("superseded", relative, {
                 "sha256": expected, "replacement": current, "replacement_sha256": replacement_expected,
                 "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            }
-            self._publish()
+            })
 
 
 def current_database(db_path, **_options):
@@ -1220,21 +1544,26 @@ def current_database(db_path, **_options):
     return RememberingPolicy(checked.parent).current_connection()
 
 
+# What these store is refused when it holds excluded text. A question of any other tool is
+# only read: it is answered, and its words are not kept.
+SAVES = {"capture", "propose_self_update", "propose_note_update", "reject_self_update", "record_outcome",
+         "session_end"}
+
+
 def policy_boundary(method):
-    """Apply the same refusal to direct APIs, CLI adapters and protocol callers."""
+    """Apply the same rule to direct APIs, CLI adapters and protocol callers."""
     signature = inspect.signature(method)
 
     @functools.wraps(method)
     def guarded(self, *args, **kwargs):
         try:
             policy = RememberingPolicy(self.vault)
-            supplied = signature.bind(self, *args, **kwargs).arguments
-            if method.__name__ not in {"forget", "supersede"}:
-                for key, value in supplied.items():
-                    if key != "self":
-                        policy.release(value)
+            if method.__name__ in SAVES:
+                supplied = signature.bind(self, *args, **kwargs).arguments
+                policy.require([value for key, value in supplied.items() if key != "self"])
             result = method(self, *args, **kwargs)
-            return RememberingPolicy(self.vault).release(result)
+            policy = RememberingPolicy(self.vault)
+            return policy.require(result) if method.__name__ == "get_note" else policy.release(result)
         except PolicyError as error:
             return refusal(error)
     return guarded

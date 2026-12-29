@@ -29,18 +29,18 @@ DRIFT_MIN_SESSIONS = 3
 DRIFT_MIN_AGE_SECONDS = 3 * 86400
 
 
-def state_dir(vault: Path) -> Path:
+def state_dir(vault: Path, *, create: bool = True) -> Path:
     """The vault's state folder. See ``knowledgeos.vaultstate.state_dir``."""
     from knowledgeos.vaultstate import state_dir as _state_dir
 
-    return _state_dir(vault)
+    return _state_dir(vault, create=create)
 
 
 def load_state(vault: Path) -> dict[str, Any]:
     from knowledgeos.data_ops import plain_vault_path
     from knowledgeos.remembering import RememberingPolicy
 
-    path = state_dir(vault) / STATE_FILE
+    path = state_dir(vault, create=False) / STATE_FILE
     plain_vault_path(vault, path)
     if not path.exists():
         return {}
@@ -58,7 +58,29 @@ def load_state(vault: Path) -> dict[str, Any]:
             raise OSError("Session state changed while preserving its recovery copy")
         path.unlink()
         return {}
-    return RememberingPolicy(vault).scrub(data) if isinstance(data, dict) else {}
+    return _in_shape(RememberingPolicy(vault).scrub(data)) if isinstance(data, dict) else {}
+
+
+_NUMBERS = {"real_sessions", "sessions_completed", "first_session_ts", "last_drift_propose_ts", "last_breathe_ts",
+            "last_real_session_ts", "last_session_end_ts"}
+_TEXTS = {"last_session_id", "last_task_hint", "updated_at"}
+
+
+def _in_shape(state: dict[str, Any]) -> dict[str, Any]:
+    """The state without the entries of another type. The file lies in the vault, where anybody writes."""
+    def fits(key: str, value: Any) -> bool:
+        if key in _NUMBERS:
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if key in _TEXTS:
+            return isinstance(value, str)
+        if key == "soft_prompts_asked":
+            return isinstance(value, list) and all(isinstance(item, str) for item in value)
+        return key != "sessions" or isinstance(value, dict)
+
+    kept = {key: value for key, value in state.items() if fits(key, value)}
+    if "sessions" in kept:
+        kept["sessions"] = {key: row for key, row in kept["sessions"].items() if isinstance(row, dict)}
+    return kept
 
 
 def save_state(vault: Path, state: dict[str, Any]) -> None:
@@ -78,7 +100,9 @@ def state_lock(vault: Path):
 
 def validate_session_id(value: str) -> None:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", value):
-        raise ValueError("session_id must be 1-128 letters, numbers, dots, colons, underscores or hyphens")
+        from knowledgeos.arguments import BadArgument
+
+        raise BadArgument("session_id must be 1-128 letters, numbers, dots, colons, underscores or hyphens")
 
 
 def _session_flags(state: dict[str, Any]) -> None:
@@ -135,7 +159,7 @@ def maybe_propose_weekly_drift(api: Any, state: dict[str, Any]) -> dict[str, Any
 
 
 _IDENTITY_SECTIONS = ("heuristics", "values", "mental_models", "anti_goals", "active_bets")
-_SECTION_MARKER = re.compile(r"<!--.*?-->", re.DOTALL)
+_SECTION_MARKER = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 ONBOARDING_KEY = "onboarding"
 _ONBOARDING_PROMPT = (
     "I don't know much about you yet. Want to tell me a few things, like what you work on "
@@ -217,9 +241,14 @@ def soft_prompt_for_human(
     not repeated every chat: an open proposal stays open until the human acts, and
     re-asking it each session is a chore, not a prompt.
     """
+    asked = asked or set()
+    changed = ops.get("profile_change")
+    if changed and changed not in asked:
+        from knowledgeos.approved_profile import ASK
+
+        return ASK, changed
     if orphan_unsaved:
         return "Last time we wrapped mid-thought — anything from that chat you want me to keep?", "orphan"
-    asked = asked or set()
     props = ops.get("open_proposals") or []
     fresh = [p for p in props if str(p.get("path") or p.get("proposal_path") or "") not in asked]
     if fresh:
@@ -297,8 +326,36 @@ def breathe(api: Any, task_hint: str = "", limit: int = 8, *,
         session_id = session_id or uuid.uuid4().hex
     if session_id is not None:
         validate_session_id(session_id)
-    with state_lock(api.vault):
-        return _breathe(api, task_hint, limit, source=source, session_id=session_id)
+    try:
+        with state_lock(api.vault):
+            return _breathe(api, task_hint, limit, source=source, session_id=session_id)
+    except TimeoutError:
+        raise
+    except OSError as error:
+        # A read-only folder or a full disk. The person's memory can still be read.
+        why = error.strerror or type(error).__name__
+    return _breathe(api, task_hint, limit, source=source, session_id=session_id,
+                    not_saved=f"The memory folder cannot be written ({why}), so nothing from this chat is kept. "
+                              "What it holds can be read. `twinaatma doctor` names the cure.")
+
+
+def _state_to_read(vault: Path) -> dict[str, Any]:
+    """The state when nothing can be written. A state file that cannot be read is no reason to give no memory."""
+    state_dir(vault, create=False)  # refuses a folder that leads out of the vault
+    try:
+        return load_state(vault)
+    except OSError:
+        return {}
+
+
+def _hint_to_keep(vault: Path, hint: str) -> str:
+    """The goal of a chat as the session record keeps it. One that holds excluded text is not kept."""
+    from knowledgeos.remembering import PolicyError, RememberingPolicy
+
+    try:
+        return RememberingPolicy(vault).admit(hint)
+    except PolicyError:
+        return ""
 
 
 def _breathe(
@@ -308,12 +365,18 @@ def _breathe(
     *,
     source: str = "agent",
     session_id: str | None = None,
+    not_saved: str = "",
 ) -> dict[str, Any]:
     """Full autopilot tick: freshen index, load context, light evolution, soft prompt.
 
     ``source="prewarm"`` runs everything except session accounting, so a host hook
-    cannot fake a first session and trigger an early drift proposal.
+    cannot fake a first session and trigger an early drift proposal. With ``not_saved``,
+    the reason why nothing can be written, it only reads.
     """
+    def keep(changed: dict[str, Any]) -> None:
+        if not not_saved:
+            save_state(vault, changed)
+
     vault = api.vault
     prewarm = source == "prewarm"
     actions: list[str] = []
@@ -323,14 +386,15 @@ def _breathe(
     fresh = api._check_index()
     if fresh.get("rebuilt"):
         actions.append("rebuilt_index")
-    state = load_state(vault)
+    state = _state_to_read(vault) if not_saved else load_state(vault)
+    kept_hint = _hint_to_keep(vault, task_hint)
 
     orphan = bool(state.get("orphan_unsaved_session"))
     if orphan and not prewarm:
         state["orphan_unsaved_session"] = False
-        save_state(vault, state)
+        keep(state)
 
-    drift = maybe_propose_weekly_drift(api, state)
+    drift = {"proposed": False, "skipped": "not_writable"} if not_saved else maybe_propose_weekly_drift(api, state)
     if drift.get("proposed"):
         api._invalidate_index_observation()
         actions.append("proposed_weekly_drift")
@@ -361,12 +425,12 @@ def _breathe(
                 for record in (state.get("sessions") or {}).values():
                     if record.get("status") == "orphaned":
                         record["orphan_prompted"] = True
-        deferred = False
+        deferred = orphan and soft_key != "orphan"
 
     if deferred:
         # Keep the flag so the next tick can still ask, rather than dropping it.
         state["orphan_unsaved_session"] = True
-        save_state(vault, state)
+        keep(state)
 
     if not prewarm:
         state["last_breathe_ts"] = time.time()
@@ -374,15 +438,16 @@ def _breathe(
         sessions = state.setdefault("sessions", {})
         if session_id not in sessions:
             state["real_sessions"] = int(state.get("real_sessions") or 0) + 1
-            sessions[session_id] = {"status": "open", "started_at": time.time(), "task_hint": task_hint}
+            sessions[session_id] = {"status": "open", "started_at": time.time(), "task_hint": kept_hint}
         state.setdefault("first_session_ts", state["last_breathe_ts"])
-        state["last_task_hint"] = task_hint
+        state["last_task_hint"] = kept_hint
         state["last_session_id"] = session_id
         _session_flags(state)
-        save_state(vault, state)
+        keep(state)
 
     payload = {
         "ritual": "breathe",
+        **({"not_saved": not_saved} if not_saved else {}),
         "session_id": session_id,
         "unfinished_sessions": [
             {"session_id": key, "status": row.get("status"), "task_hint": row.get("task_hint", "")}
@@ -392,7 +457,8 @@ def _breathe(
         "mode": source,
         "actions_taken": actions,
         "freshness": fresh,
-        "drift_tick": {k: drift[k] for k in drift if k != "result"},
+        # The list of the notes of the month stays with `memory_drift`. It grows with the vault.
+        "drift_tick": {k: drift[k] for k in drift if k not in {"result", "activity"}},
         "soft_prompt": soft,
         "agent_must": [
             "Use Self heuristics/values/anti-goals/active bets from context before advising.",

@@ -42,12 +42,11 @@ class PrivacyNormalizationTests(unittest.TestCase):
         self.assertTrue(all(text.encode("utf-8") not in path.read_bytes()
                             for path in self.vault.rglob("*") if path.is_file()))
 
-    def test_nfkc_and_format_characters_still_exclude_sensitive_disclosures(self):
-        text = "My coworker has a malignant finding in her clinical test results."
+    def test_nfkc_and_format_characters_still_exclude_a_credential(self):
+        text = "The router password is hunter2!Rain"
         fullwidth = "".join(chr(ord(char) + 0xFEE0) if "!" <= char <= "~" else char
                             for char in text)
-        for value in (fullwidth, text.replace("coworker", "co\u200bworker")
-                      .replace("malignant", "malig\u200bnant")):
+        for value in (fullwidth, text.replace("password", "pass\u200bword")):
             with self.subTest(text=value):
                 self.assert_refused(value)
 
@@ -68,7 +67,7 @@ class PrivacyNormalizationTests(unittest.TestCase):
     def test_legacy_unicode_source_is_withheld_without_source_mutation(self):
         path = self.vault / "Projects/legacy.md"
         path.parent.mkdir()
-        text = "My co\u200bworker has a malig\u200bnant finding in her clinical test results."
+        text = "The router pass\u200bword is hunter2!Rain"
         path.write_text("---\ntype: project\ntitle: Legacy control\nstatus: active\n---\n\n" + text,
                         encoding="utf-8")
         before = hashlib.sha256(path.read_bytes()).hexdigest()

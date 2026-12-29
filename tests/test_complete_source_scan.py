@@ -1,6 +1,8 @@
+"""One note or folder that cannot be read is left out and counted. All other notes answer."""
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 from pathlib import Path
 import secrets
@@ -27,7 +29,18 @@ class CompleteSourceScanTests(unittest.TestCase):
         (self.vault / "Concepts").mkdir()
         self.source = self.vault / "Concepts/source.md"
         self.source.write_text("# Amber source\n\nambertoken denotes a paper model.\n", encoding="utf-8")
+        (self.vault / "Projects").mkdir()
+        (self.vault / "Projects/other.md").write_text("# Birch\n\nbirchtoken is a tree.\n", encoding="utf-8")
         self.api = MemoryAPI(self.vault)
+
+    def assert_only_the_source_is_left_out(self):
+        """Called while the fault is there."""
+        result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
+        self.assertNotIn("error", result)
+        self.assertEqual((result["ranked"], result["unread_notes"]), ([], 1), result)
+        self.assertNotIn("source.md", json.dumps(result), "an answer never names a note it could not read")
+        other = dispatch(self.api, "memory_search", {"query": "birchtoken"})
+        self.assertEqual([row["path"] for row in other["ranked"]], ["Projects/other.md"], other)
 
     def tearDown(self):
         self.assertEqual(self.identity.read_bytes(), self.before)
@@ -43,8 +56,7 @@ class CompleteSourceScanTests(unittest.TestCase):
             return original(path, *args, **kwargs)
 
         with mock.patch("os.open", side_effect=denied):
-            result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
-        self.assertTrue(result.get("error") or result.get("index_frozen"), result)
+            self.assert_only_the_source_is_left_out()
         restored = dispatch(self.api, "memory_search", {"query": "ambertoken"})
         self.assertEqual([row["path"] for row in restored["ranked"]], ["Concepts/source.md"])
 
@@ -58,8 +70,7 @@ class CompleteSourceScanTests(unittest.TestCase):
             return original(path)
 
         with mock.patch("os.scandir", side_effect=denied):
-            result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
-        self.assertTrue(result.get("error") or result.get("index_frozen"), result)
+            self.assert_only_the_source_is_left_out()
         restored = dispatch(self.api, "memory_search", {"query": "ambertoken"})
         self.assertEqual([row["path"] for row in restored["ranked"]], ["Concepts/source.md"])
 
@@ -94,12 +105,12 @@ class CompleteSourceScanTests(unittest.TestCase):
             return original(path, *args, **kwargs)
 
         with mock.patch("os.lstat", side_effect=denied):
-            result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
-        self.assertTrue(result.get("error") or result.get("index_frozen"), result)
+            self.assert_only_the_source_is_left_out()
         restored = dispatch(self.api, "memory_search", {"query": "ambertoken"})
         self.assertEqual([row["path"] for row in restored["ranked"]], ["Concepts/source.md"])
 
-    def test_source_changed_during_read_is_incomplete_until_retry(self):
+    def edit_while_it_is_read(self, times):
+        """Search for the new word while another program saves the note ``times`` times."""
         dispatch(self.api, "memory_search", {"query": "ambertoken"})
         source_inode = self.source.stat().st_ino
         original = os.fstat
@@ -107,15 +118,22 @@ class CompleteSourceScanTests(unittest.TestCase):
 
         def edit_during_read(descriptor):
             info = original(descriptor)
-            if info.st_ino == source_inode and not edited:
-                self.source.write_text("# Cedar source\n\ncedartoken denotes a paper model.\n", encoding="utf-8")
+            if info.st_ino == source_inode and len(edited) < times:
                 edited.append(True)
+                self.source.write_text("# Cedar source\n\ncedartoken" + " x" * len(edited) + "\n", encoding="utf-8")
             return info
 
         with mock.patch("os.fstat", side_effect=edit_during_read):
-            result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
-        self.assertEqual(edited, [True])
-        self.assertTrue(result.get("error") or result.get("index_frozen"), result)
+            return dispatch(self.api, "memory_search", {"query": "cedartoken"})
+
+    def test_a_note_saved_during_the_read_is_read_again(self):
+        result = self.edit_while_it_is_read(1)
+        self.assertEqual([row["path"] for row in result["ranked"]], ["Concepts/source.md"], result)
+        self.assertNotIn("unread_notes", result)
+
+    def test_a_note_that_never_rests_is_left_out_until_the_next_question(self):
+        result = self.edit_while_it_is_read(1000)
+        self.assertEqual((result["ranked"], result["unread_notes"]), ([], 1), result)
         restored = dispatch(self.api, "memory_search", {"query": "cedartoken"})
         self.assertEqual([row["path"] for row in restored["ranked"]], ["Concepts/source.md"])
 
@@ -157,9 +175,8 @@ class CompleteSourceScanTests(unittest.TestCase):
                 yield iter(observed)
 
         with mock.patch("os.scandir", side_effect=denied):
-            result = dispatch(self.api, "memory_search", {"query": "ambertoken"})
+            self.assert_only_the_source_is_left_out()
         self.assertTrue(injected)
-        self.assertTrue(result.get("error") or result.get("index_frozen"), result)
         restored = dispatch(self.api, "memory_search", {"query": "ambertoken"})
         self.assertEqual([row["path"] for row in restored["ranked"]], ["Concepts/source.md"])
 

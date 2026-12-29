@@ -235,24 +235,57 @@ def _check_conflict_copies(vault: Path) -> None:
             print(f"            {rel}")
 
 
+_NAMED = 20  # notes named for one reason
+
+
+def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    """What is not in memory, by reason: ``{reason: [(path, detail)]}``. Read-only.
+
+    The reasons are those of `remembering.WHY_WITHHELD`, and three of this module:
+    ``unknown_mark`` (a privacy key with a word that is not known), ``template`` (a file of
+    the person in the root ``Templates/``) and ``hidden_name`` (the name itself is withheld).
+    """
+    from knowledgeos import marks
+    from knowledgeos.data_ops import is_side_file
+    from knowledgeos.indexer import _markdown_inventory
+    from knowledgeos.parser import split_frontmatter
+    from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource
+    from knowledgeos.resources import toolkit_root
+
+    vault = vault.resolve()
+    policy = RememberingPolicy(vault)
+    names: dict[str, str] = {}
+    found: dict[str, list[tuple[str, str]]] = {}
+    paths = _markdown_inventory(vault, names)
+    for rel, reason in names.items():
+        found.setdefault(reason, []).append((rel, ""))
+    for path in paths:
+        source = policy._observe_source(path)
+        if isinstance(source, _AdmittedSource) or isinstance(source, _UnavailableSource) and source.reason == "gone":
+            continue
+        rel, reason, detail = path.relative_to(vault).as_posix(), source.reason, ""
+        if reason == "marked":
+            detail = marks.unknown_level(split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]) or ""
+            reason = "unknown_mark" if detail else reason
+        if reason not in {"marked", "forgotten"} and policy.content_reason(rel):
+            reason = "hidden_name"
+        found.setdefault(reason, []).append((rel, detail))
+    shipped = {item.name for item in (toolkit_root() / "Templates").glob("*.md")}
+    folder = vault / "Templates"
+    own = sorted(item.name for item in folder.glob("*.md") if item.name not in shipped and not is_side_file(item)) if folder.is_dir() else []
+    if own:
+        found["template"] = [(f"Templates/{name}", "") for name in own]
+    return {reason: sorted(rows) for reason, rows in found.items()}
+
+
 def count_withheld_by_metadata(vault: Path) -> tuple[int, int]:
     """``(marked, not_read)``: the notes their own metadata keeps away from assistants.
 
     ``marked`` notes carry a privacy key. ``not_read`` notes have a metadata block in a
     form the toolkit does not take apart, so they stay private too. Read-only.
     """
-    from knowledgeos.indexer import iter_markdown
-    from knowledgeos.remembering import metadata_reason
-
-    marked = not_read = 0
-    for path in iter_markdown(vault):
-        try:
-            reason = metadata_reason(path.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            continue
-        marked += reason == "marked"
-        not_read += reason == "not_understood"
-    return marked, not_read
+    found = find_left_out(vault)
+    return len(found.get("marked", ())) + len(found.get("unknown_mark", ())), len(found.get("not_understood", ()))
 
 
 def count_privacy_marked(vault: Path) -> int:
@@ -260,25 +293,138 @@ def count_privacy_marked(vault: Path) -> int:
     return sum(count_withheld_by_metadata(vault))
 
 
-def _check_privacy_markers(vault: Path) -> None:
+def _check_policy(vault: Path) -> bool:
+    """Whether the list of what was forgotten can be used, and the cure when it cannot."""
+    from knowledgeos.remembering import PolicyError, RememberingPolicy
+
+    copy = vault / ".knowledgeos" / "remembering-policy.json"
     try:
-        marked, not_read = count_withheld_by_metadata(vault)
+        policy = RememberingPolicy(vault)
+    except PolicyError:
+        try:
+            record = RememberingPolicy.record_path(vault)
+        except PolicyError:
+            print("  [ERROR] The state folder lies inside the vault or cannot be read, so memory is closed.")
+            print("          Set KNOWLEDGEOS_STATE_DIR to a folder outside the vault.")
+            return False
+        print("  [ERROR] The list of forgotten notes cannot be read, so memory gives and saves nothing.")
+        print("          Restore one of these two files from a backup:")
+        print(f"            {record}")
+        print(f"            {copy}")
+        print("          Without a backup, delete both. Memory then works again, and what you had")
+        print("          forgotten is ordinary again: forget those notes once more.")
+        return False
+    if "record" in policy.trouble:
+        print("  [WARNING] The signed list of forgotten notes was not signed by this computer, or is damaged.")
+        print("            The copy in the vault still withholds those notes. No other note can be")
+        print("            forgotten until you restore the file from a backup, or delete it:")
+        print(f"            {policy.record_path(vault)}")
+    if "copy" in policy.trouble:
+        print("  [WARNING] The copy of the list of forgotten notes cannot be read. The signed list still")
+        print("            counts. Delete the copy; it is written again when you forget something:")
+        print(f"            {copy}")
+    if "unsigned" in policy.trouble:
+        print(f"  [WARNING] {policy.only_in_copy} note(s) are withheld only by the copy of that list in the vault.")
+        print("            Another computer of yours or an older version wrote them there. When you")
+        print("            know of neither, delete the file, and the notes are in memory again:")
+        print(f"            {copy}")
+    if not policy.trouble:
+        print("  [OK] The list of forgotten notes is readable.")
+    return True
+
+
+def _check_folders(vault: Path) -> bool:
+    """Whether a save, a draft and the state of the memory have a place to go."""
+    from knowledgeos.gate import _state_home
+
+    fine = True
+    for name in ("Inbox", "People", "People/Self-Proposals"):
+        folder = vault / name
+        if os.path.lexists(folder) and (folder.is_symlink() or not folder.is_dir()):
+            print(f"  [ERROR] {name} is a file or a link, not a folder of this vault, so nothing can be saved in it.")
+            print(f"          Move it away: {folder}")
+            fine = False
+    state = _state_home()
+    while not state.exists():
+        state = state.parent
+    for folder in (vault, vault / "Inbox", vault / ".knowledgeos", vault / "People", vault / "People" / "Self-Proposals",
+                   state):
+        if folder.is_dir() and not os.access(folder, os.W_OK):
+            print(f"  [ERROR] This folder cannot be written, so nothing new can be remembered: {folder}")
+            fine = False
+    return fine
+
+
+def _check_profile_is_given(vault: Path) -> bool:
+    """Ask for the profile as an assistant does."""
+    from knowledgeos.memory import MemoryAPI, dispatch
+
+    answer = dispatch(MemoryAPI(vault), "memory_self_get")
+    if "error" in answer:
+        print(f"  [ERROR] No assistant can read the profile: {answer['error']}")
+        print("          People/Self.md must be an ordinary file without a privacy key in its metadata.")
+        return False
+    return True
+
+
+def _check_approved_profile(vault: Path) -> None:
+    from knowledgeos.approved_profile import NOTICE, change
+
+    try:
+        changed = change(vault, vault / "People" / "Self.md")
     except Exception as exc:  # noqa: BLE001 - a diagnostic must not stop the doctor
-        print(f"  [WARNING] Could not count notes with a privacy marker: {exc}")
+        print(f"  [WARNING] Could not compare the profile with what you approved: {exc}")
         return
-    if not marked and not not_read:
-        print("  [OK] No note carries a privacy marker.")
+    if changed:
+        print(f"  [WARNING] {NOTICE}")
+        print("            See what changed and decide:  twinaatma self review")
+    else:
+        print("  [OK] The profile is the one that you approved.")
+
+
+def _name(rows: list[tuple[str, str]]) -> None:
+    for rel, detail in rows[:_NAMED]:
+        print(f"            {rel}" + (f"  ({detail})" if detail else ""))
+    if len(rows) > _NAMED:
+        print(f"            and {len(rows) - _NAMED} more")
+
+
+def _check_left_out(vault: Path) -> None:
+    """Say which notes no assistant gets, why, and what brings each one back."""
+    from knowledgeos.remembering import WHY_WITHHELD, RememberingPolicy
+
+    try:
+        found = find_left_out(vault)
+        left_out = RememberingPolicy(vault).read_by_line(vault / "People" / "Self.md")[1]
+    except Exception as exc:  # noqa: BLE001 - a diagnostic must not stop the doctor
+        print(f"  [WARNING] Could not list the notes that are not in memory: {exc}")
+        return
+    if left_out:
+        print(f"  [WARNING] {left_out} line(s) of your profile are withheld: they hold what looks like a key, or")
+        print("            a text that you forgot. Take them out of People/Self.md.")
+    if not found:
+        print("  [OK] No note is left out of memory.")
         return
     # Counted, not named: this output is often pasted into a chat.
+    marked, forgotten = len(found.pop("marked", ())), len(found.pop("forgotten", ()))
+    hidden = len(found.pop("hidden_name", ()))
     if marked:
         print(f"  [OK] {marked} note(s) carry a privacy marker, so assistants are not offered them.")
         print("       A note with a privacy key stays private unless its value is one of: ordinary,")
         print("       public, shared, open, normal, none, low, or a plain no (false, no, off, 0,")
         print("       null, ~, empty). Change the value to share a note.")
-    if not_read:
-        print(f"  [OK] {not_read} note(s) have metadata in a form the toolkit does not read, so")
-        print("       assistants are not offered them either. Write the metadata as plain")
-        print("       `key: value` lines, without `{...}`, tags or anchors, to share such a note.")
+    if forgotten:
+        print(f"  [OK] {forgotten} note(s) are forgotten.")
+    if hidden:
+        print(f"  [WARNING] {hidden} note(s) whose name holds a forgotten text or a key are not in memory.")
+    own = {
+        "unknown_mark": "a word after a privacy key is not known, so the note stays private. Use `private` or `public`",
+        "template": "a file in Templates/ is a pattern for new notes. Move it to another folder when it is a note",
+    }
+    for reason, rows in found.items():
+        level = "INFO" if reason in {"template", "link"} else "WARNING"
+        print(f"  [{level}] {len(rows)} not in memory: {own.get(reason) or WHY_WITHHELD[reason]}.")
+        _name(rows)
 
 
 def run_doctor(vault: Path) -> int:
@@ -317,6 +463,7 @@ def run_doctor(vault: Path) -> int:
         print(f"  [WARNING] Missing directories: {', '.join(missing)} (created on demand).")
     else:
         print("  [OK] All core vault directories are present.")
+    passed &= _check_folders(vault)
 
     # A missing required section used to be a `[WARNING]` and the run still ended
     # `PASSED` with exit 0, even though `memory_propose_self_update` for that section
@@ -331,6 +478,7 @@ def run_doctor(vault: Path) -> int:
     else:
         try:
             from knowledgeos.gate import SECTION_ALIASES, section_body
+            from knowledgeos.host_setup import _shell_line
 
             identity = self_file.read_text(encoding="utf-8", errors="replace")
         except (OSError, UnicodeError) as exc:
@@ -352,12 +500,12 @@ def run_doctor(vault: Path) -> int:
                     "  [ERROR] Self.md is missing section(s) the gate writes: "
                     f"{', '.join(absent)}."
                 )
-                print(
-                    "  [ERROR] Proposals for those sections will be rejected. Restore them "
-                    "from the template, or re-run init."
-                )
+                print("  [ERROR] A change to those sections cannot be drafted. This command writes a complete")
+                print("          profile beside yours, as People/Self.new.md, to copy the headings from:")
+                print(f"            {_shell_line(['twinaatma', 'init', str(vault), '--force'])}")
             elif absent is not None:
                 print("  [OK] All writable identity sections are present.")
+            passed &= _check_profile_is_given(vault)
 
     print("\n[*] Checking Git (optional)...")
     if not (vault / ".git").exists():
@@ -399,6 +547,9 @@ def run_doctor(vault: Path) -> int:
             coverage = index_coverage_problem(vault)
         except PolicyError:
             print("  [ERROR] Remembering policy is unavailable; index coverage could not be checked.")
+            passed = False
+        except OSError as exc:
+            print(f"  [ERROR] The vault folder cannot be read: {exc}")
             passed = False
         else:
             if coverage:
@@ -470,6 +621,8 @@ def run_doctor(vault: Path) -> int:
             print(f"  [WARNING] Sections found: {', '.join(found) or '(none)'}")
             print(f"            Expected: {', '.join(expected)}")
 
+        _check_approved_profile(vault)
+
     print("\n[*] Checking identity gate...")
     try:
         from knowledgeos.gate import ledger_health, list_open
@@ -538,8 +691,11 @@ def run_doctor(vault: Path) -> int:
 
     print("\n[*] Checking for sync conflict copies...")
     _check_conflict_copies(vault)
-    print("\n[*] Checking privacy markers...")
-    _check_privacy_markers(vault)
+    print("\n[*] Checking what is not in memory...")
+    if _check_policy(vault):
+        _check_left_out(vault)
+    else:
+        passed = False
 
     print("\n[*] Checking toolkit assets...")
     try:

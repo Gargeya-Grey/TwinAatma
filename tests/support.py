@@ -72,6 +72,8 @@ def seed_owner_identity(vault: Path) -> None:
         text, found = replace_section(text, key, body, mode="replace")
         assert found
     path.write_bytes(text.encode("utf-8"))
+    from knowledgeos.approved_profile import record
+    record(vault, text)
 
 
 class TempVaultCase(unittest.TestCase):

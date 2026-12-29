@@ -1280,7 +1280,7 @@ def ops_state_folder_file(case: Case) -> None:
         code = doctor.main(["--vault", str(case.vault)])
     output = sink.getvalue()
     expect(code != 0, f"doctor exited 0 with the state folder replaced by a file:\n{output[-1200:]}")
-    expect_in(".knowledgeos", output, "the path named in doctor's error")
+    expect_in(".knowledgeos exists but is not a folder", output, "what doctor says is wrong")
 
 
 @scenario(
@@ -2256,7 +2256,9 @@ def partial_rebuild(case: Case) -> None:
 
     with mock.patch.object(indexer, "_process_file", side_effect=extract):
         result = api.search("quartzite")
-    expect("broken.md" in str(result.get("index_blocked")), "a skipped note was not reported")
+    expect_equal(result.get("unread_notes"), 1, "a skipped note was not reported")
+    expect("doctor" in str(result.get("unread_notes_note")), "the answer does not say where the note is named")
+    expect("broken" not in str(result), "the answer names a note that nobody may have read")
 
 
 @scenario("reads.drift_uses_the_files_during_a_blocked_rebuild", "truthfulness_of_reads",

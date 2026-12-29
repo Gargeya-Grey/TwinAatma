@@ -140,7 +140,8 @@ class SourceBindingTests(unittest.TestCase):
         self.assertEqual(policy.read(self.source), self.original.decode("utf-8"))
         self.assertEqual(self.source.read_bytes(), self.original)
 
-    def test_public_read_refuses_replacement_between_guard_and_open(self):
+    def test_a_note_replaced_between_guard_and_open_is_read_anew_and_whole(self):
+        """Every editor saves by replacing the file. The answer is one version, never a mix."""
         before = self.source.stat()
         replacement = self.scope / "replacement.md"
         changed = self.original.replace(b"ambertoken", b"cedartoken")
@@ -160,7 +161,8 @@ class SourceBindingTests(unittest.TestCase):
         with mock.patch("os.open", side_effect=replace):
             result = self.api.get_note("Concepts/source.md")
         self.assertEqual(fired, [True])
-        self.assert_refused(result)
+        self.assertEqual((result["body"].encode("utf-8"), result["sha256"]),
+                         (changed, hashlib.sha256(changed).hexdigest()))
         self.assertEqual(retained.read_bytes(), self.original)
         self.assertEqual(self.source.read_bytes(), changed)
         current = self.api.get_note("Concepts/source.md")

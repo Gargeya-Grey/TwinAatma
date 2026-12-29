@@ -65,6 +65,17 @@ jobs:
           python-version: "3.13"
       - run: python tests/mutation_check.py
 
+  seeded-faults:
+    name: repaired faults really fail their checks
+    # One fault needs a disk on which `people/self.md` is `People/Self.md`.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python tests/seeded_faults.py
+
   docs-contract:
     name: docs match code
     runs-on: ubuntu-latest

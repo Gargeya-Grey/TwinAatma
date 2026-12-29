@@ -29,7 +29,7 @@ uv tool install https://github.com/Gargeya-Grey/TwinAatma/archive/refs/heads/mai
 twinaatma --version
 ```
 
-Expected: a version number, `0.5.1` or higher. If the terminal does not find `twinaatma`,
+Expected: a version number, `0.5.2` or higher. If the terminal does not find `twinaatma`,
 run `uv tool update-shell` and open a new terminal window.
 
 **2. Make your vault.** A vault is a folder of plain text notes that you own.

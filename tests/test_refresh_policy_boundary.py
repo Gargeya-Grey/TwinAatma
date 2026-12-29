@@ -68,7 +68,7 @@ class RefreshPolicyBoundaryTests(unittest.TestCase):
         refused = self.api.capture("Different title", self.fact)
         self.assertFalse(refused.get("ok"), refused)
 
-    def test_tampering_after_rows_are_prepared_fails_closed_at_public_release(self):
+    def test_tampering_after_rows_are_prepared_releases_no_forgotten_note(self):
         other = self.api.capture("Birch trial", "The fictional Birch pilot has three short weekly review meetings.")
         other_path = self.vault / other["path"]
         self.assertTrue(self.api.forget(other["path"], hashlib.sha256(other_path.read_bytes()).hexdigest()).get("ok"))
@@ -79,8 +79,10 @@ class RefreshPolicyBoundaryTests(unittest.TestCase):
             envelope["mac"] = "0" * 64
             authority.write_text(json.dumps(envelope), encoding="utf-8")
 
+        self.fact, wanted = "The fictional Birch pilot", self.fact
         result = self.after_result_preparation(tamper)
-        self.assertTrue(result.get("error"), result)
+        self.assertIn(wanted, json.dumps(result), "the notes that were not forgotten still answer")
+        self.assertEqual(dispatch(self.api, "memory_search", {"query": "Birch"})["ranked"], [])
 
 
 if __name__ == "__main__":

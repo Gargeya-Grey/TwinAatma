@@ -110,6 +110,8 @@ class BeforeAPrompt(HookCase):
         said = self.prompt("decision note before major scope shifts in billing")
         self.assertEqual([line for line in said.splitlines() if line.startswith("- People/Self.md")], [])
         self.assertNotIn("## Links", self.prompt("which database does the billing service use"))
+        self.write("Projects/boat.md", "# Boat\n\n## Links\n- [Yard](yard.md)\n\n## Paint\n\nThe boat gets green paint in Goa.\n")
+        self.assertIn("green paint", self.prompt("which green paint does the boat get in Goa"))
 
     def test_nothing_is_said_when_nothing_matches(self):
         for text in ("zebra quokka xylophone marimba", "ok thanks", "/compact billing service database", ""):
@@ -198,6 +200,14 @@ class InstallTheHooks(TempVaultCase):
         payload = document if isinstance(document, bytes) else json.dumps(document, indent=4).encode("utf-8")
         self.settings.write_bytes(payload)
         return payload
+
+    def test_the_first_settings_file_is_made_on_a_disk_without_links(self):
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        with mock.patch("os.link", side_effect=OSError(45, "Operation not supported")):
+            done, message = self.install()
+        self.assertTrue(done, message)
+        self.assertIn("hooks", self.held())
+        self.assertEqual([path.name for path in self.settings.parent.iterdir()], ["settings.json"])
 
     def test_a_number_that_a_rewrite_would_change_leaves_the_file_alone(self):
         for text in ('{"precise": 1.234567890123456789}', '{"huge": 1e999}', '{"deep": [{"n": -1e999}]}',

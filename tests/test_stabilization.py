@@ -14,7 +14,7 @@ from knowledgeos import indexer, textio
 
 
 class FailureRecoveryTests(TempVaultCase):
-    def test_partial_rebuild_reports_skipped_notes(self):
+    def test_a_partial_rebuild_counts_the_note_and_answers_with_the_others(self):
         api = self.api()
         self.write("Concepts/broken.md", "# Broken\n\nquartzite\n")
         original = indexer._process_file
@@ -26,7 +26,9 @@ class FailureRecoveryTests(TempVaultCase):
 
         with mock.patch.object(indexer, "_process_file", side_effect=extract):
             result = api.search("quartzite")
-        self.assertIn("broken.md", str(result.get("index_blocked")), result)
+        self.assertEqual(result.get("unread_notes"), 1, result)
+        self.assertNotIn("broken", str(result), "a chat never reads the name")
+        self.assertNotIn("index_blocked", result)
 
     def test_failed_rebuild_is_not_reported_as_another_writer(self):
         api = self.api()

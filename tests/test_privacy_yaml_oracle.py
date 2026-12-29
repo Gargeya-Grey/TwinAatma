@@ -95,6 +95,10 @@ def first_document(text: str):
     return next(iter(yaml.safe_load_all(text)), None)
 
 
+def first_document_with_content(text: str):
+    return next((document for document in yaml.safe_load_all(text) if document is not None), None)
+
+
 def verdict(text: str) -> str:
     """``"leak"``, ``"agree"``, ``"withheld"``, ``"no_parse"`` or ``"skip"`` for one whole text."""
     if not opens_metadata(text):
@@ -116,6 +120,13 @@ MARKED = [
     "privacy:\n  private",
     "meta:\n  privacy: private\n  other: x",
     "notes:\n  - privacy: private\n    name: y\n  - name: z",
+    "- a fact\n- privacy: private\n- another fact",
+    "title: A note\nprivacy: -public",
+    'meta: {"privacy": "public_"}',
+    "title: A note\nprivacy: public'",
+    "title: A note\nprivacy: public#",
+    "title: A note\nprivacy: '#public'",
+    "title: A note\ndo_not_remember: f",
     "{title: x, privacy: private}",
     "title: x\nmeta: {privacy: private}",
     '"priv\\u0061cy": private',
@@ -159,6 +170,9 @@ MARKED = [
 ORDINARY = [
     "title: A note\ntype: note\ntags: [a, b]",
     "title: A note\nprivacy: public\ntags: [a, b]",
+    "- a fact of some words\n- *Another* fact\n- one more",
+    "title: A note\nprivacy: 'public'",
+    "title: A note\naliases: [One, Two]\ntype: note",
     "title: 'Privacy: a guide'\naliases:\n  - One\n  - 'Two: three'",
     "title: A note\ndescription: a long text\n  that goes on\n  for three lines\ntype: note",
     "title: A note\nsummary: |\n  a block of text\n  with: a colon\ntype: note",
@@ -205,7 +219,12 @@ ORDINARY_TEXTS = [
     "---\n**Note:** the desk is upstairs\n---\nMore words.\n",
     "---\n> a quoted line\n---\nMore words.\n",
     "---\nA line of words.\n---\nMore words.\n",
-    "---\n---\nprivacy: private\n---\nThe second block is the body.\n",
+]
+# A full parser calls these ordinary, and the reader is stricter.
+HELD_BACK_TEXTS = [
+    # The first block is empty. A person who wrote the second one meant it as the mark of the note.
+    "---\n---\nprivacy: private\n---\nThe body.\n",
+    "---\n\n---\nprivacy: private\n---\nThe body.\n",
 ]
 OPENINGS = ["---\n"] * 6 + ["--- \n", "--- # note\n", "---\r\n", "---\r", "---\x85", "--- ", "--- ",
                            "﻿---\n", "\n\n---\n", "--- # c\x85", "--- # c ", "---\t\n", "--- >\n",
@@ -281,7 +300,7 @@ class KnownForms(unittest.TestCase):
                 self.assertTrue(must_be_private(first_document(text)))
 
     def test_each_marked_text_keeps_the_note_private(self):
-        for text in MARKED_TEXTS:
+        for text in MARKED_TEXTS + HELD_BACK_TEXTS:
             with self.subTest(text=text):
                 self.assertTrue(marked_excluded(text))
 
@@ -414,6 +433,41 @@ class WrittenByTheLibrary(unittest.TestCase):
             for style in BLOCK_STYLES:
                 block = written(document, style)
                 self.assertFalse(marked_excluded(note(block)), f"case {number}, style {style}:\n{block}")
+
+
+@unittest.skipIf(yaml is None, "the YAML library is not installed")
+class BelowAnEmptyBlock(unittest.TestCase):
+    """A person who wrote a block below an empty one meant it as the mark of the note."""
+    LINES = ["", "", "  ", "---", "---", "--- ", "--- # c", "...", "... # c", "# header", "  # privacy: public"]
+
+    def test_the_first_block_that_holds_something_decides(self):
+        rng, judged = random.Random(28122026), 0
+        for _ in range(12000):
+            block, empty = rng.choice(MARKED), rng.randint(0, 2)
+            if rng.random() < 0.3:
+                # Below or around an empty line there can be ordinary writing. There a word that nobody
+                # knows (`privacy: prvate`) is no mark. `test_privacy_marks.py` has the known ones.
+                block, empty = changed(rng, block), 0
+                if not all(map(str.strip, re.split(r"\r\n|\r|\n", block))):
+                    continue
+            above = ["---", *rng.choices(self.LINES, k=rng.randint(0, 4)), rng.choice(["---", "--- # c", "..."]), *[""] * empty]
+            text = "\n".join([*above, block, rng.choice(["---", "--- # end", "...", "... "]), "The body.", ""])
+            try:
+                document = first_document_with_content(text)
+            except Exception:  # noqa: BLE001 - it cannot be judged
+                continue
+            if must_be_private(document) and not isinstance(document, str):
+                judged += 1
+                self.assertTrue(marked_excluded(text), f"{text!r}\nparsed: {document!r}")
+        self.assertGreater(judged, 5000)
+
+    def test_an_ordinary_text_below_it_is_shared(self):
+        for above in ("---\n---\n", "---\n\n---\n\n", "---\n# My day\n---\n\n", "---\n...\n---\n\n", "---\n---\n# My day\n"):
+            for below in ("The heron stands in the pond.\n", "# Heron\n\nIt stands: [here](x.md).\n\n---\n\nMore words.\n",
+                          "Agenda: {one} and [two\n\nWe spoke about privacy.\n\n---\n\nMore.\n", "- one\n- two\n\n---\n", ""):
+                with self.subTest(above=above, below=below):
+                    if above.endswith("\n\n") or not below.startswith("Agenda"):
+                        self.assertFalse(marked_excluded(above + below))
 
 
 if __name__ == "__main__":

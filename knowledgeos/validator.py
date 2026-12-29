@@ -1,6 +1,7 @@
 """Validate a vault's notes against the portable metadata schema (stdlib only)."""
 from __future__ import annotations
 
+import functools
 import re
 from datetime import date
 from pathlib import Path
@@ -84,7 +85,11 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
         if _is_conflict_copy(path):
             continue
         rel = path.relative_to(vault).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            errors.append({"path": rel, "issue": "unreadable"})
+            continue
         fm, body = split_frontmatter(text)
         # Legacy starter guides have no frontmatter. A root README with a metadata
         # block, or a README inside a note folder, must follow normal note validation.
@@ -181,10 +186,21 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
 
     from knowledgeos.remembering import RememberingPolicy
     policy = RememberingPolicy(vault)
+
+    # One look at each note, not one for each of its links.
+    readable = functools.lru_cache(maxsize=None)(lambda rel: policy.read(vault / rel) is not None)
+
+    def shown(rel: str) -> str:
+        return rel if readable(rel) else "[Excluded source]"
+
     for diagnostics in (errors, warnings):
         for index, diagnostic in enumerate(diagnostics):
             path = diagnostic.get("path")
-            if path and policy.read(vault / path) is None:
+            if "other" in diagnostic:
+                diagnostic["other"] = shown(diagnostic["other"])
+            if "candidates" in diagnostic:
+                diagnostic["candidates"] = [shown(rel) for rel in diagnostic["candidates"]]
+            if path and not readable(path):
                 diagnostics[index] = {key: value for key, value in diagnostic.items()
                                       if key in {"issue", "field", "fields"}}
                 diagnostics[index].update(path="[Excluded source]", redacted=True)

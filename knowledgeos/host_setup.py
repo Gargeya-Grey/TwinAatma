@@ -468,6 +468,8 @@ def _replace_if_unchanged(path: Path, payload: bytes, original: bytes | None) ->
     """
     import tempfile
 
+    from knowledgeos import textio
+
     handle, name = tempfile.mkstemp(prefix=".settings-", suffix=".tmp", dir=str(path.parent))
     staged = Path(name)
     try:
@@ -480,7 +482,7 @@ def _replace_if_unchanged(path: Path, payload: bytes, original: bytes | None) ->
         if (path.read_bytes() if path.exists() else None) != original:
             return False
         if original is None:
-            os.link(staged, path)  # fails when another writer made the file first
+            textio._create_from(staged, path)  # fails when another writer made the file first
         else:
             os.replace(staged, path)
         return True
