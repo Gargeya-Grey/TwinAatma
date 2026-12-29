@@ -106,6 +106,10 @@ def _fitted(sections: dict[str, str], room: int) -> list[str]:
     return [given[key] for key in sections]
 
 
+def _marked(row: dict[str, Any], text: str) -> str:
+    return f"[not their words: {row['from']}] {text}" if row.get("from") else text
+
+
 def prompt_context(api: Any, prompt: str) -> str:
     """The saved notes that match one prompt, or an empty string."""
     prompt = prompt.strip()
@@ -117,10 +121,9 @@ def prompt_context(api: Any, prompt: str) -> str:
     for row in rows:
         path = str(row.get("path") or "")
         excerpt = " ".join(said(str(row.get("excerpt") or "")).split())[:MAX_EXCERPT_CHARS]
-        if row.get("from"):
-            excerpt = f"[not their words: {row['from']}] {excerpt}"
+        excerpt = _marked(row, excerpt)
         for old in row.get("earlier", [])[:1]:
-            excerpt += f" [until {old['until'] or 'then'}: {old['text'][:EARLIER_CHARS]}]"
+            excerpt += f" [until {old['until'] or 'then'}: {_marked(old, old['text'][:EARLIER_CHARS])}]"
         # The profile already arrived when the session started.
         if path and path.casefold() != PROFILE_PATH.casefold() and excerpt:
             lines.append(f"- {path}: {excerpt}")

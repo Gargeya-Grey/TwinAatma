@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
 
 from knowledgeos import marks
+from knowledgeos.answers import current_of
 from knowledgeos.credentials import holds_credential
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
@@ -790,7 +791,12 @@ _GROUPS = frozenset("""project projects area source sources author authors owner
     company organisation organization client customer team course class series location place venue channel attendees participants
     people type status schema priority stage phase proposal_target questions""".split())
 _KEY_BEFORE = re.compile(r"\A\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
-_METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
+_METADATA_SIGN = re.compile(r"[\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
+# `[one, two]` and `{a: one, b: two}`. Only in there a comma stands between two values. In a
+# sentence it cuts nothing: `Lunch is off, as I said before` must not take the last words from
+# every other note.
+_ON_ONE_LINE = re.compile(r"\A\s*(?:-\s+)*[\[{]")
+_BETWEEN_VALUES = re.compile(r"[\[\]{},]|" + _METADATA_SIGN.pattern)
 
 
 def _metadata_texts(text):
@@ -809,8 +815,9 @@ def _metadata_texts(text):
             entries = entries or [[]]
             entries[-1].append(said)
     for lines in entries:
+        many = any(map(_ON_ONE_LINE.match, lines))
         for words in {*lines, " ".join(lines)}:
-            for piece in (words.strip("\"'"), *(_KEY_BEFORE.sub("", part, count=1) for part in _METADATA_SIGN.split(words))):
+            for piece in (words.strip("\"'"), *(_KEY_BEFORE.sub("", part, count=1) for part in (_BETWEEN_VALUES if many else _METADATA_SIGN).split(words))):
                 piece = _OWN_WORDS.sub("", piece.strip())
                 yield from {piece, *SENTENCE_END.split(piece)}
 
@@ -960,7 +967,8 @@ def _with_additions(own, copy):
         if added:  # each computer forgot another version of the note
             both["forgotten"][path] = {**mine, "fingerprints": mine["fingerprints"] + added}
     for path, record in copy["superseded"].items():
-        if record["replacement"] not in both["superseded"]:
+        # A value can change several times. Only an entry that leads back to its own note is refused.
+        if current_of(both["superseded"], record["replacement"]) != path:
             both["superseded"].setdefault(path, record)
     return both
 
@@ -1336,7 +1344,8 @@ class RememberingPolicy:
         relative = Path(path).relative_to(self.vault).as_posix()
         record = self.state["superseded"].get(relative)
         if record:
-            replaced = {} if record["replacement"] in self.state["forgotten"] else {
+            # A newer note that is private, forgotten or gone is not named.
+            replaced = {} if self.read(self.vault / record["replacement"]) is None else {
                 "superseded_by": record["replacement"]}
             return {"memory_status": "historical", **replaced, "reviewed_sha256": record["sha256"]}
         return {"memory_status": "current"}

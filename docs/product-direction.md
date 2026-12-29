@@ -573,7 +573,9 @@ thing and wrong for the rest.
   and neither does a line that holds only links to notes. No place in a note is left out of what
   is forgotten: the text below `## Links`, metadata values, comments and the names of web pages
   count. The metadata is read as it stands, line by line, because a reader of values does not see
-  each place where words can be. A project, an area or a tag does not count, because the next
+  each place where words can be. A comma cuts a value only in a list on one line, such as
+  `[red, blue]`. In a sentence it cuts nothing, so forgetting `Lunch is off, as I said before`
+  takes no other note that says `as I said before`. A project, an area or a tag does not count, because the next
   note has it too. What a template holds is taken away as fingerprints, by the same function.
 - Below an empty metadata block the next block is the one that was meant. It is judged like any
   other when it stands directly below the rule line, has an end and holds no empty line. Elsewhere
@@ -643,6 +645,18 @@ evidence, the time and the consent. No embedding, no cloud, no chore for the per
   one line, and nothing is said twice. The start of a chat leaves out what is empty and costs half
   the words it did. The command line still shows all of it.
 - **An import indexes once, at the end.** 700 facts took 97 seconds and now take 2.
+
+**What an independent review changed.**
+
+- **One place marks the words of somebody else.** Every row that names a note, of any tool, passes
+  it, and so does an old value under `earlier`. The simulator checks each row of each answer.
+- **Of a value that changed many times, two notes compete for an answer:** the one of today and the
+  best of the old ones. Twenty old values used to take the places of other notes.
+- **The copy of the list of corrections travels whole.** It may add a correction to a note that was
+  itself corrected. Only an entry that would lead back to its own note is refused.
+- **The name of a replaced note stays taken** when its file is deleted, as that of a forgotten one
+  does. The list goes by the name, and hid a new note under it.
+- **A newer note that is private is not named** by the older one.
 
 **What the added questions give by themselves.** The comparison has a column for it: a page search
 that is given the same questions finds as many facts as TwinAatma. So the questions are the part

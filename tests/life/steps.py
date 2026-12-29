@@ -746,7 +746,7 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced = {}, {}, [], [], set(), None, None, False, False, frozenset()
+    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, False, frozenset(), {}
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:

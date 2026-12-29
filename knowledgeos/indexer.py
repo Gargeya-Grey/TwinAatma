@@ -1099,7 +1099,7 @@ def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = Non
         lookup = build_note_lookup(md_files, vault)
         db_path = vault / DB_NAME
         state = index_state(db_path)
-        if state == "corrupt" and _of_an_older_version(db_path):
+        if state == "corrupt" and is_of_an_older_version(db_path):
             state = "ok"
         if state == "corrupt" or state == "ok" and not _can_be_emptied(db_path):
             backup = _quarantine(db_path)
@@ -1152,7 +1152,7 @@ def _write_index(
     return counts, signatures
 
 
-def _of_an_older_version(db_path: Path) -> bool:
+def is_of_an_older_version(db_path: Path) -> bool:
     """True for a sound index that only lacks a column. It is built again in its place, and
     nothing is put aside: all that it holds stands in the notes."""
     try:

@@ -6,6 +6,8 @@ not change.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import random
 import shutil
 import sqlite3
@@ -14,6 +16,7 @@ from pathlib import Path
 
 from support import TempVaultCase
 
+from knowledgeos.doctor import run_doctor
 from knowledgeos.memory import MemoryAPI
 
 NAMES = ("Alpha", "beta plan", "Gamma", "회의 기록", "東京", "Élan", "note.v2", "ชาขิง")
@@ -84,6 +87,11 @@ class UpdatedIndex(TempVaultCase):
         conn.executescript("DROP TABLE notes_fts; CREATE VIRTUAL TABLE notes_fts USING fts5("
                            "path UNINDEXED, title, body, tags, description, tokenize='porter unicode61')")
         conn.close()
+        told = io.StringIO()
+        with contextlib.redirect_stdout(told):
+            run_doctor(self.vault)
+        self.assertNotIn("[ERROR]", told.getvalue())
+        self.assertIn("older version", told.getvalue())
         self.assertIn("Frankfurt", str(MemoryAPI(self.vault).search("ledger")))
         self.assertEqual(list(self.vault.glob("*corrupt*")), [])
         self.assertEqual(rows(self.vault), self.new_index("copy"))

@@ -210,8 +210,8 @@ FAULTS = [
             continue
 '''),)),
     Fault("the title of a forgotten note can never be used again", "test_left_out", "forget save_with_title", (
-        (K + "memory.py", "        while not request_id and (path.exists() or self._rel(path) in forgotten):\n",
-         '''        if self._rel(path) in forgotten:
+        (K + "memory.py", "        while not request_id and (path.exists() or any(self._rel(path) in part for part in (listed[\"forgotten\"], listed[\"superseded\"]))):\n",
+         '''        if self._rel(path) in listed["forgotten"]:
             raise PolicyError(EXCLUDED)
         while not request_id and path.exists():
 '''),)),
@@ -247,7 +247,7 @@ FAULTS = [
     Fault("a read-only vault answers with nothing", "test_everyday_faults", "save read_without_a_right_to_write", (
         (K + "database.py", "    if path.exists() and not (os.access", "    if False and not (os.access"),)),
     Fault("forgetting the newer note takes the older one away", "test_left_out", "correct_and_forget_the_new_one", (
-        (K + "remembering.py", '''            replaced = {} if record["replacement"] in self.state["forgotten"] else {''', '''            replaced = {} if False else {'''),)),
+        (K + "remembering.py", '''            replaced = {} if self.read(self.vault / record["replacement"]) is None else {''', '''            replaced = {} if False else {'''),)),
     Fault("doctor passes a vault in which nothing can be saved", "test_everyday_faults", "break_the_folder", (
         (K + "doctor.py", '''    fine = True
     for name in ("Inbox"''', '''    return True
@@ -315,7 +315,7 @@ FAULTS = [
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
     # ---------------------------------------------------------------- found by an update from 0.5.2
     Fault("an update puts a file named corrupt into the vault", "test_index_update", "- a life lives one version", (
-        (K + "indexer.py", """        if state == "corrupt" and _of_an_older_version(db_path):""", "        if False:"),)),
+        (K + "indexer.py", """        if state == "corrupt" and is_of_an_older_version(db_path):""", "        if False:"),)),
     Fault("an import reads the whole vault again for each fact", "test_import_memory", "- it is slow, and says nothing wrong", (
         (K + "memory.py", "        if self._waiting is not None:", "        if False:"),)),
     # ---------------------------------------------------------------- the value of today (0.6.0)
@@ -328,18 +328,52 @@ FAULTS = [
     Fault("of many old values another one is told than the one that was asked for", "test_todays_value", "change_a_value_three_times", (
         (K + "answers.py", "sorted(order, key=lambda old: old != met)", "order[:1]"),)),
     Fault("a note stands twice in one answer", "test_todays_value", "- an answer with one note twice costs words and breaks no promise", (
-        (K + "search.py", "if row[\"path\"] not in taken]", "if True]"),)),
+        (K + "search.py", "[row for row in by_words if row[\"path\"] not in first]", "by_words"),)),
     Fault("saving a third value does not name the present one", "test_todays_value", "change_a_value_three_times", (
         (K + "memory.py", "            others = same_topic(self, saved, f\"{title}\\n{content}\", questions)\n",
          """            others = [row for row in same_topic(self, saved, f"{title}\\n{content}", questions)
                       if row["path"] not in {old["replacement"] for old in RememberingPolicy(self.vault).state["superseded"].values()}]
 """),)),
     Fault("the words of somebody else are given as the person's", "test_todays_value", "save_words_of_somebody_else", (
-        (K + "memory.py", ", (\"from\", answers.came_from(frontmatter)),", ","),)),
+        (K + "answers.py", "    if source:\n", "    if False:\n"),)),
     Fault("a question that an assistant wrote is shown as part of a note", "test_todays_value", "save_with_questions", (
         (K + "memory.py", """{key: value for key, value in fm.items() if key != "questions"}""", "fm"),)),
     Fault("a note is not found by a question that it answers", "test_todays_value", "save_with_questions", (
         (K + "indexer.py", """            "\\n".join(questions_of(fm)))""", """            "")"""),)),
+    Fault("forgetting a sentence takes the words behind its comma from every other note", "test_privacy_policy", "share_a_clause_with_a_forgotten_text", (
+        (K + "remembering.py", "(_BETWEEN_VALUES if many else _METADATA_SIGN).split(words)", "_BETWEEN_VALUES.split(words)"),)),
+    Fault("a list of notes does not say which words are somebody else's", "test_todays_value", "save_words_of_somebody_else ask_with_an_odd_count", (
+        (K + "memory.py", "                answers.mark(updated, frontmatter)\n", "                if needle:\n                    answers.mark(updated, frontmatter)\n"),)),
+    Fault("an old value that somebody else wrote is given as the person's", "test_todays_value", "save_words_of_somebody_else", (
+        (K + "answers.py", """            found.append(mark({"until":""", """            found.append(mark({}, {}) or {"until":"""),
+        (K + "answers.py", """"text": quote(said(body), EARLIER_CHARS)}, frontmatter))""", """"text": quote(said(body), EARLIER_CHARS)})"""))),
+    Fault("an old value names the newer note that is private", "test_todays_value", "correct_and_hide_the_new_one", (
+        (K + "remembering.py", """{} if self.read(self.vault / record["replacement"]) is None else {""",
+         """{} if record["replacement"] in self.state["forgotten"] else {"""),)),
+    Fault("on another computer the older values of a chain are true again", "test_todays_value", "change_a_value_three_times", (
+        (K + "remembering.py", """        if current_of(both["superseded"], record["replacement"]) != path:""",
+         """        if record["replacement"] not in both["superseded"]:"""),)),
+    Fault("a list in the vault can turn a correction around", "test_todays_value", "- a life has no program that writes such a list", (
+        (K + "remembering.py", """        if current_of(both["superseded"], record["replacement"]) != path:""", "        if True:"),)),
+    Fault("a note under the name of a replaced one is hidden from its first minute", "test_todays_value", "save_again_where_a_replaced_note_was", (
+        (K + "memory.py", """(listed["forgotten"], listed["superseded"])""", """(listed["forgotten"],)"""),)),
+    Fault("doctor calls the index broken after an update", "test_index_update", "use_the_index_of_an_older_version", (
+        (K + "doctor.py", "    elif db.exists() and is_of_an_older_version(db):", "    elif False:"),)),
+    Fault("many old values take the places of other notes", "test_todays_value", "- it needs more old values than a life has", (
+        (K + "search.py", "        if note not in ways and len(ways) == limit:", "        if len(kept) == limit:"),
+        (K + "search.py", """        if (note == row["path"]) not in ways.setdefault(note, set()):""", "        if ways.setdefault(note, set()) is not None:"))),
+    Fault("the old value that was asked for is lost beside the new one", "test_todays_value", "- the answer is true and says less", (
+        (K + "memory.py", """                            answered[current].setdefault("met", relative)""", "                            pass"),
+        (K + "search.py", """                kept.setdefault("met", row["met"])""", "                pass"))),
+    Fault("a note stands on its own topic when it is saved twice", "test_todays_value", "- a life saves with no request id", (
+        (K + "search.py", """context=True) if row["path"] != saved]""", """context=True)]"""),)),
+    Fault("questions that are not kept still name a neighbour", "test_todays_value", "- a wrong neighbour breaks no promise", (
+        (K + "search.py", "if question.strip()][:MOST_QUESTIONS]", "if question.strip()]"),)),
+    Fault("the links that a person wrote are left out of an answer", "test_todays_value", "- a life looks for words of the text only", (
+        (K + "answers.py", r"""\n- \[Inbox Index\]\(_Index\.md\)\n- \[Self\]\(\.\./People/Self\.md\)\s*\Z""", r"""(?:\n- \[[^\n]*)*\s*\Z"""),)),
+    Fault("the start of a chat leaves out the name and an error", "test_todays_value", "- a life reads no name and has no such error", (
+        (K + "answers.py", """**({"title": title} if title else {})""", "**{}"),
+        (K + "answers.py", """    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:""", """    if not (short.get("drift_tick") or {}).get("proposed"):"""))),
     Fault("forgetting a note hides another that answers the same question", "test_todays_value", "forget_one_of_two_with_the_same_question", (
         (K + "remembering.py", "phase proposal_target questions\"\"\".split())", "phase proposal_target\"\"\".split())"),)),
 ]

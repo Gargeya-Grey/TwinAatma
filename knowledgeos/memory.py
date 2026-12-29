@@ -21,6 +21,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
+from knowledgeos import answers
 from knowledgeos.database import connect_database
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.indexer import MOST_QUESTIONS
@@ -296,7 +297,6 @@ class MemoryAPI:
         it. Whatever a row shows is read from the note, and a note that was replaced is
         answered for by the one that replaced it.
         """
-        from knowledgeos import answers
         from knowledgeos.indexer import searchable_text
         from knowledgeos.search import is_undecided_draft
 
@@ -304,7 +304,8 @@ class MemoryAPI:
         matcher = _FtsMatcher(query, context=context, other_words=other_words)
         needle = matcher.raw.lower()
         answered: dict[str, dict[str, Any]] = {}
-        best = max((row.get("score") or 0 for row in rows), default=0)
+        if needle:  # of several old values that lead to one note, the best one is told
+            rows = sorted(rows, key=lambda row: row.get("score") or 0, reverse=True)
         metadata_buckets = ("title", "tags", "project", "description")
         try:
             policy = RememberingPolicy(self.vault)
@@ -368,7 +369,8 @@ class MemoryAPI:
                     if not supported:
                         continue
                     if current in answered:
-                        answered[current]["score"] = max(answered[current].get("score", 0), row.get("score", 0))
+                        if current != relative:
+                            answered[current].setdefault("met", relative)
                         continue
                     if current != relative:
                         path = self._resolve(current)
@@ -379,21 +381,36 @@ class MemoryAPI:
                         frontmatter, body = split_frontmatter(text)
                 updated = {**row, "path": current} if current != relative else dict(row)
                 _refresh_display_fields(updated, frontmatter, path, text)
+                answers.mark(updated, frontmatter)
                 if needle:
                     answered[current] = updated
-                    # Quoted from the file, never from the index. That is what makes the
-                    # sentence the person's own: a forged `notes_fts.body` has nothing to do
-                    # with what this function returns.
-                    size, most_earlier = answers.room(updated.get("score"), best, by_an_old_value=current != relative)
-                    for key, value in (("on", answers.said_on(frontmatter)), ("from", answers.came_from(frontmatter)),
-                                       ("text", matcher.quote(answers.said(body), size)),
-                                       ("earlier", answers.earlier(policy, current, most_earlier, matcher.quote, relative))):
-                        if value:
-                            updated[key] = value
+                    updated.update({"note": (frontmatter, body), **({"met": relative} if current != relative else {})})
                 out.append(updated)
         finally:
             matcher.close()
         return out
+
+    def _quote(self, rows: list[dict[str, Any]], query: str, *, context: bool = False,
+               other_words: Iterable[str] = ()) -> list[dict[str, Any]]:
+        """What refreshed rows say: the nearest words, their day, and what was true before.
+
+        Quoted from the file, never from the index. That is what makes the sentence the
+        person's own: a forged `notes_fts.body` has nothing to do with what this returns.
+        """
+        matcher = _FtsMatcher(query, context=context, other_words=other_words)
+        best = max((row.get("score") or 0 for row in rows), default=0)
+        try:
+            policy = RememberingPolicy(self.vault)
+            for row in rows:
+                (frontmatter, body), met = row.pop("note"), row.pop("met", None)
+                size, most_earlier = answers.room(row.get("score"), best, by_an_old_value=met is not None)
+                for key, value in (("on", answers.said_on(frontmatter)), ("text", matcher.quote(answers.said(body), size)),
+                                   ("earlier", answers.earlier(policy, row["path"], most_earlier, matcher.quote, met))):
+                    if value:
+                        row[key] = value
+        finally:
+            matcher.close()
+        return rows
 
     def _conn(self) -> sqlite3.Connection:
         self._ensure_index()
@@ -579,14 +596,13 @@ class MemoryAPI:
             except OSError:
                 text = ""
             front, _body = split_frontmatter(text)
-            out.append(
+            out.append(answers.mark(
                 {
                     "title": _derived_title(path, text, front),
                     "path": target,
                     "type": str(front.get("type") or ""),
                     "status": str(front.get("status") or ""),
-                }
-            )
+                }, front))
         return out
 
     @_memory_boundary
@@ -828,14 +844,15 @@ class MemoryAPI:
             if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink > 1):
                 return {"error": "capture target is linked; refusing to write"}
             path = self._resolve(raw_path)
-            forgotten = RememberingPolicy(self.vault).state["forgotten"]
+            listed = RememberingPolicy(self.vault).state
         except (OSError, ValueError) as exc:
             return {"error": f"cannot use the Inbox folder: {exc}"}
-        if request_id and self._rel(path) in forgotten:
+        if request_id and self._rel(path) in listed["forgotten"]:
             raise PolicyError(WHY_REFUSED["forgotten_literal"])
-        # Another note of this day, also a forgotten one, can have the same title.
+        # Another note of this day can have the same title. The name of one that was forgotten or
+        # replaced stays taken when its file is gone: the lists go by it, and would hide the new note.
         n = 2
-        while not request_id and (path.exists() or self._rel(path) in forgotten):
+        while not request_id and (path.exists() or any(self._rel(path) in part for part in (listed["forgotten"], listed["superseded"]))):
             path = self._resolve(inbox / f"{today}-{safe}-{n}.md")
             n += 1
         tag_list: list[str] = []

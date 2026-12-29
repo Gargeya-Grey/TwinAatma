@@ -92,7 +92,7 @@ product does not defend against is in [the threat model](threat-model.md).
 | Docs match the code | `tests/test_docs.py` |
 | The suite never writes into the repo | `IsolationTests` |
 | A value that was replaced is never given as today's, on any route, also to a question in its own words | `test_a_question_in_old_words_gets_the_new_value_and_the_past`, `test_the_hook_says_until_when`, `tests/test_todays_value.py` |
-| Words of a page, a mail or a document are marked as not the person's on every route | `tests/test_todays_value.py` |
+| Every tool that lists or quotes a note, and the hook, marks words of a page, a mail or a document as not the person's, also when they are an old value. `memory_get_note` gives the `source` of the note | `tests/test_todays_value.py` |
 | A question that an assistant added to a note helps to find it and is shown nowhere | `tests/test_todays_value.py` |
 | An import reads the vault a few times, and not once for each fact | `test_an_import_reads_the_vault_a_few_times_and_not_once_for_each_fact` |
 | A fact is found again in the script it was written in: by search, before a prompt and at the start of a chat | `tests/test_every_script.py` (13 languages) |

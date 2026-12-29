@@ -6,7 +6,10 @@ it is asked in other words or in another language than the note.
 from __future__ import annotations
 
 import json
+import os
 import unittest
+from datetime import date
+from pathlib import Path
 
 from support import TempVaultCase
 from knowledgeos.init_vault import init_vault
@@ -87,6 +90,70 @@ class ChangedValues(Answers):
                          r"Otter at the harbour\. \[until \d{4}-\d\d-\d\d: My dentist is Doctor Heron")
 
 
+    def test_all_old_values_stay_old_when_the_vault_moves_to_another_computer(self):
+        """Only the copy of the list that lies in the vault travels."""
+        texts = [f"The heron office is in {place}." for place in ("Lamp Street", "Harbour Row", "Mill Lane", "Oak Square")]
+        *old, new = self.values(*texts)
+        for file in Path(os.environ["KNOWLEDGEOS_STATE_DIR"]).rglob("*.json"):
+            file.unlink()
+        self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
+        for note in old:
+            self.assertEqual(self.tool("memory_get_note", path_or_id=note["path"])["memory_status"], "historical")
+
+    def test_a_copy_that_turns_a_correction_around_changes_nothing(self):
+        old, middle, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.", "The heron office is in Mill Lane.")
+        copy = self.vault / ".knowledgeos/remembering-policy.json"
+        state = json.loads(copy.read_text("utf-8"))["state"]
+        state["superseded"][new["path"]] = {**state["superseded"][old["path"]], "replacement": old["path"]}
+        copy.write_text(json.dumps(state), "utf-8")
+        self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
+
+    def test_the_newer_note_is_not_named_when_it_is_private(self):
+        old, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.")
+        self.assertEqual(self.tool("memory_get_note", path_or_id=old["path"])["superseded_by"], new["path"])
+        path = self.vault / new["path"]
+        path.write_text(path.read_text("utf-8").replace("---\n", "---\nprivacy: private\n", 1), "utf-8")
+        note = self.tool("memory_get_note", path_or_id=old["path"])
+        self.assertEqual(note["memory_status"], "historical")
+        self.assertNotIn(new["path"], json.dumps(note))
+
+    def test_the_old_note_that_was_met_is_told_wherever_the_new_one_was_met_too(self):
+        """The best answer keeps its whole text, also when the old note was the better match."""
+        for bird, query, words in (("heron", "heron office desk", ()), ("egret", "egret office", ("quill desk",)), ("stork", "stork quill desk office", ()),
+                                   ("swan", "swan office swanlamp3 desk", ("swanlamp4 place",)), ("robin", "robin place moved", ("robin desk unicorn",))):
+            with self.subTest(query=query):
+                filler = " ".join(f"{bird}lamp{number}" for number in range(60))
+                old, _middle, _later, new = self.values(
+                    f"The {bird} office has a quill desk, desk, desk.", f"The {bird} office went to Mill Lane.",
+                    f"The {bird} office went to Oak Square.", f"The {bird} office moved to a place with {filler}.")
+                row = next(row for row in self.rows(query, *words) if row["path"] == new["path"])
+                self.assertGreater(len(row["text"]), 300)
+                self.assertIn("quill desk", row["earlier"][0]["text"])
+
+    def test_old_values_take_no_place_of_another_note(self):
+        self.values(*(f"The heron, heron, heron lives in house {number}." for number in range(25)))
+        others = {self.save(f"Heron number {word} was seen near a mill by a friend of mine on a long walk.")["path"] for word in ("one", "two")}
+        for words in ((), ("heron mill",)):
+            found = self.tool("memory_search", query="heron", other_words=list(words), limit=3)
+            self.assertLessEqual(others, {row["path"] for row in found["ranked"] + found.get("possibly_related", [])})
+
+    def test_a_new_note_never_takes_the_place_of_a_replaced_one(self):
+        """The list goes by the file. A note under the same name was hidden from its first minute."""
+        old, _new = (self.sha(self.save(text, title="Heron plan")) for text in ("It is alpha.", "It is beta."))
+        self.replace(old, _new)
+        (self.vault / old["path"]).unlink()
+        again = self.save("It is gamma.", title="Heron plan")
+        self.assertIn(again["path"], [row["path"] for row in self.rows("heron gamma")])
+
+    def test_a_note_is_not_on_its_own_topic(self):
+        first = self.save("The heron office is in Lamp Street.", request_id="one")
+        new = self.save("The heron office is in Harbour Row.")
+        self.replace(self.sha(first), new)
+        self.replace(self.sha(new), self.sha(self.save("The heron office is in Mill Lane.", request_id="two")))
+        again = self.save("The heron office is in Mill Lane.", request_id="two")
+        self.assertNotIn(again["path"], [row["path"] for row in again.get("same_topic", [])])
+
+
 class OtherWords(Answers):
     def test_a_question_that_the_note_answers_finds_it(self):
         saved = self.save("Tom next door holds our second one.", questions=["Who has the spare key?"])
@@ -156,6 +223,38 @@ class WhoseWords(Answers):
         offered = self.tool("memory_session_start", task_hint="heron invoice")["context"]["relevant"]["ranked"]
         self.assertEqual(offered[0]["from"], "mail from a stranger")
 
+    def test_every_tool_that_names_a_note_marks_it(self):
+        mark = "mail from a stranger"
+        head = f"source: {mark}\nstatus: active\ncreated: {date.today()}\nupdated: {date.today()}\n---\n\n"
+        self.write("Decisions/heron.md", f"---\ntype: decision\noutcome_status: pending\nlesson: Wait.\n{head}# Heron\n\nSee [[plan]].\n")
+        self.write("Projects/plan.md", f"---\ntype: project\n{head}# Plan\n\nPay the heron, see [[heron]].\n")
+        for tool, arguments in (("memory_timeline", {}), ("memory_drift", {}), ("memory_decisions", {}), ("memory_pending_outcomes", {}),
+                                ("memory_related", {"path_or_id": "Projects/plan.md"}), ("memory_search", {"query": "heron"}),
+                                ("memory_session_start", {"task_hint": "heron"})):
+            with self.subTest(tool):
+                rows = list(self.notes_in(self.tool(tool, **arguments)))
+                self.assertIn("Decisions/heron.md", [row["path"] for row in rows])
+                self.assertEqual({row["path"] for row in rows if row.get("from") != mark}, set())
+
+    def notes_in(self, value):
+        if isinstance(value, dict):
+            if value.get("path") in ("Decisions/heron.md", "Projects/plan.md"):
+                yield value
+            value = list(value.values())
+        for part in value if isinstance(value, list) else ():
+            yield from self.notes_in(part)
+
+    def test_an_old_value_that_came_from_outside_is_marked(self):
+        old = self.sha(self.save("The heron invoice goes to the red account.", source="mail from a stranger"))
+        self.replace(old, self.sha(self.save("The heron invoice goes to the blue account.")))
+        row, = self.rows("heron invoice")
+        self.assertNotIn("from", row)
+        self.assertEqual(row["earlier"][0]["from"], "mail from a stranger")
+        from knowledgeos.claude_hook import prompt_context
+
+        self.assertRegex(prompt_context(MemoryAPI(self.vault), "what about the heron invoice"),
+                         r"\[until [^]]*: \[not their words: mail from a stranger\] The heron invoice goes to the red")
+
     def test_a_page_of_a_clipper_is_marked_too(self):
         page = self.vault / "Clippings" / "page.md"
         page.parent.mkdir()
@@ -217,6 +316,28 @@ class FewWords(Answers):
         start = self.start_of_a_chat(self.root / "new", "plan")
         self.assertEqual(start["context"]["self"]["sections"], {})
         self.assertLess(len(json.dumps(start).split()), 330)
+
+    def test_the_start_of_a_chat_says_whose_memory_it_is(self):
+        init_vault(self.root / "new", owner_name="Ann Heron")
+        self.assertIn("Ann Heron", json.dumps(self.start_of_a_chat(self.root / "new", "plan")))
+
+    def test_the_start_of_a_chat_keeps_what_went_wrong(self):
+        from knowledgeos.answers import brief_start
+
+        self.assertNotIn("drift_tick", brief_start({"drift_tick": {"proposed": False}}))
+        self.assertEqual(brief_start({"drift_tick": {"proposed": False, "error": "full disk"}})["drift_tick"]["error"], "full disk")
+        row = {"path": "Inbox/a.md", "excerpt": "Heron.", "metadata_truncated": ["title"]}
+        kept = brief_start({"context": {"relevant": {"ranked": [row]}}})["context"]["relevant"]["ranked"][0]
+        self.assertEqual(kept["metadata_truncated"], ["title"])
+
+    def test_links_that_the_person_wrote_are_part_of_the_note(self):
+        self.write("Concepts/pool.md", "# Pool\n\nThe badger pool.\n\n## Links\n- [Badger pool timetable](https://example.org/heron)\n")
+        self.assertIn("example.org/heron", self.rows("badger pool")[0]["text"])
+
+    def test_only_the_questions_that_are_kept_are_compared(self):
+        other = self.save("The boat is green.", questions=["Which quill colour?"])
+        saved = self.save("Lunch was good.", questions=[f"Blank number{n}?" for n in range(8)] + ["Which quill colour?"] * 9)
+        self.assertNotIn(other["path"], [row["path"] for row in saved.get("same_topic", [])])
 
     def test_a_name_ends_with_a_whole_word(self):
         saved = self.save("Extraordinarily complicated arrangements concerning the greenhouse.")

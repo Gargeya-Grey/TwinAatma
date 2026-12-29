@@ -16,7 +16,7 @@ MOST_EARLIER = 2
 _GOOD = 0.8
 
 # What `capture` writes around the words of the person.
-_LINKS_FOOTER = re.compile(r"\n## Links(?:\n- \[[^\n]*)*\s*\Z")
+_LINKS_FOOTER = re.compile(r"\n## Links\n- \[Inbox Index\]\(_Index\.md\)\n- \[Self\]\(\.\./People/Self\.md\)\s*\Z")
 _HEAD = re.compile(r"\A\s*# ([^\n]*)\n+")
 
 
@@ -43,6 +43,15 @@ def came_from(frontmatter: dict[str, Any]) -> str:
     return " ".join(str("; ".join(map(str, source)) if isinstance(source, list) else source).split())[:120]
 
 
+def mark(row: dict[str, Any], frontmatter: dict[str, Any]) -> dict[str, Any]:
+    """The row of a note, on any route, says so when the words are not the person's."""
+    row.pop("from", None)
+    source = came_from(frontmatter)
+    if source:
+        row["from"] = source
+    return row
+
+
 def current_of(superseded: dict[str, dict[str, Any]], path: str) -> str:
     """The note that holds today's value of a corrected one."""
     seen = set()
@@ -52,7 +61,7 @@ def current_of(superseded: dict[str, dict[str, Any]], path: str) -> str:
     return path
 
 
-def earlier(policy: Any, path: str, most: int, quote: Callable[[str, int], str], met: str) -> list[dict[str, str]]:
+def earlier(policy: Any, path: str, most: int, quote: Callable[[str, int], str], met: str | None) -> list[dict[str, str]]:
     """What the note replaced, each with the day on which it stopped being true.
 
     The old note that the question `met` stands first: it can also hold what the newer one does
@@ -77,8 +86,9 @@ def earlier(policy: Any, path: str, most: int, quote: Callable[[str, int], str],
         text = policy.read(policy.vault / old)
         newer = policy.read(policy.vault / policy.state["superseded"][old]["replacement"])
         if text is not None:
-            found.append({"until": said_on(split_frontmatter(newer)[0]) if newer else "",
-                          "text": quote(said(split_frontmatter(text)[1]), EARLIER_CHARS)})
+            frontmatter, body = split_frontmatter(text)
+            found.append(mark({"until": said_on(split_frontmatter(newer)[0]) if newer else "",
+                               "text": quote(said(body), EARLIER_CHARS)}, frontmatter))
     return found
 
 
@@ -110,7 +120,7 @@ def brief_start(started: dict[str, Any]) -> dict[str, Any]:
     short = {key: value for key, value in started.items() if key == "soft_prompt" or value not in (None, [], {}) and key not in ("ritual", "mode")}
     if not set(short.get("freshness", {})) - {"rebuilt", "reason", "counts"}:
         short.pop("freshness", None)
-    if not (short.get("drift_tick") or {}).get("proposed"):
+    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:
         short.pop("drift_tick", None)
     if short.get("actions_taken") == ["rebuilt_index"]:
         del short["actions_taken"]
@@ -126,7 +136,9 @@ def brief_start(started: dict[str, Any]) -> dict[str, Any]:
             sections = profile["sections"] if "section_excerpt_ranges" in profile else {
                 key: filled.get(key, text) for key, text in profile["sections"].items()
                 if key in filled or key not in _IDENTITY_SECTIONS and not _NEW_LOG.fullmatch(str(text))}
-            context["self"] = {**{key: value for key, value in profile.items() if key != "frontmatter"}, "sections": sections}
+            title = (profile.get("frontmatter") or {}).get("title")  # the name of the person stands nowhere else
+            context["self"] = {**({"title": title} if title else {}),
+                               **{key: value for key, value in profile.items() if key != "frontmatter"}, "sections": sections}
         if isinstance(relevant, dict) and "ranked" in relevant:
             context["relevant"] = {**{key: value for key, value in relevant.items() if key != "mode"},
                                    "ranked": [_start_row(row) for row in relevant["ranked"]]}
@@ -143,6 +155,8 @@ def _start_row(row: dict[str, Any]) -> dict[str, Any]:
     short["excerpt"] = short.pop("text", "")
     if not whole:
         short.update({key: row[key] for key in ("excerpt_truncated", "excerpt_start", "excerpt_end") if key in row})
+    if row.get("metadata_truncated"):
+        short["metadata_truncated"] = row["metadata_truncated"]
     # What `capture` writes into each note says nothing about this one.
     if (row.get("type"), row.get("status")) != ("research", "draft"):
         short.update({key: row[key] for key in ("type", "status") if row.get(key)})

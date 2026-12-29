@@ -59,7 +59,7 @@ class RememberingPolicyTests(unittest.TestCase):
             "in the metadata": f"---\ntitle: Visit\nsummary: {said}\n---\n\nMet on Tuesday.\n",
             "under a key of their own": f"---\ntitle: Visit\nmy_state: {said}\n---\n\nMet on Tuesday.\n",
             **{f"in the metadata, as {form!r}": f"---\ntitle: Visit\n{form.format(said, *said.split(' ', 1))}\n---\n\nMet on Tuesday.\n" for form in (
-                "remarks:\n  - all fine\n  - {0}", "remarks: [fine, '{0}', x]", "remarks: {{a: {0}, b: c}}", "summary: |\n  {0}", "summary: >-\n  {1}\n  {2}",
+                "remarks:\n  - all fine\n  - {0}", "remarks: [fine, '{0}', x]", "remarks: [fine,\n  {0},\n  x]", "remarks:\n  - [fine, {0}]", "remarks:\n  - on: monday\n    also: [fine, {0}]", "remarks: {{a: {0}, b: c}}", "summary: |\n  {0}", "summary: >-\n  {1}\n  {2}",
                 "summary: {1}\n  {2}", "log:\n  - on: monday\n    text: \"{0}\"", "# {0}", "project: x  # {0}", "summary: All fine. {0}.")},
             "in a comment of two lines": f"# Visit\n\nMet on Tuesday.\n\n<!-- later\n{said}\n-->\n",
             "in a link to a page": f"# Visit\n\nMet on Tuesday.\n\n- [{said}](https://example.org/z)\n",
@@ -122,6 +122,17 @@ class RememberingPolicyTests(unittest.TestCase):
             for later in (True, False):
                 with self.subTest(form=name, later=later):
                     self.forget_one_of_two(form.format("The clinic called about results"), form.format("Bring lamps to the party"), later=later)
+
+    def test_a_comma_makes_no_sentence_of_its_own(self):
+        """The title of a saved fact was cut at each comma. Then `as I said before` was forgotten everywhere."""
+        forms = {"a saved fact": "---\ntitle: {0}\ndescription: Inbox capture — {0}\n---\n\n# {0}\n\n{0}.\n", "in quotes": '---\ntitle: "{0}"\n---\n\n{0}.\n',
+                 "a value": "---\nsummary: {0}\n---\n\n{0}.\n", "a list": "---\nnotes:\n  - first\n  - {0}\n---\n\n{0}.\n",
+                 "a list in quotes": "---\nnotes:\n  - '{0}'\n---\n\n{0}.\n", "several lines": "---\nsummary: >\n  {0}\n---\n\n{0}.\n"}
+        for name, form in forms.items():
+            for clause in ("as I said before", "wie immer am Montag"):
+                for later in (True, False):
+                    with self.subTest(form=name, clause=clause, later=later):
+                        self.forget_one_of_two(form.format(f"Heron is off today, {clause}"), form.format(f"Otter costs too much, {clause}"), later=later)
 
     def test_forgetting_a_note_of_the_toolkit_hides_no_other_one(self):
         kinds = {

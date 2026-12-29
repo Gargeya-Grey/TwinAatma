@@ -5,14 +5,16 @@ step, so that the next fault of its kind is found without help.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 
-from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, import_text, is_gone, is_today, known, saved, step)
+from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, import_text, is_gone, is_today, known, saved, step)
 from world import Broken, World, flat, short
 
 NO = ("false", "no", "False", "0", 0, "off", False, None)
@@ -329,6 +331,55 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
 
 
 @step(1)
+def correct_and_hide_the_new_one(w, rnd, data):
+    """The newer note becomes private. The older one can be read by its name, and does not name it."""
+    old_fact, new_fact = fresh(w, rnd, data, "facts"), fresh(w, rnd, data, "facts")
+    old, new = (saved(w, w.tool("memory_capture", content=f["text"]), f["text"], f["ask"]) for f in (old_fact, new_fact))
+    sha = {p: w.tool("memory_get_note", path_or_id=p)["sha256"] for p in (old, new)}
+    if not w.tool("memory_supersede", path_or_id=old, expected_sha256=sha[old], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
+        raise Broken(6, "a correction is refused")
+    del w.facts[old], w.facts[new]
+    w.replaced |= {old}
+    w.write(new, w.read(new).replace("---\n", "---\nprivacy: private\n", 1))
+    w.closed[new] = new_fact["text"]
+    if flat(old_fact["text"]) not in flat(w.tool("memory_get_note", path_or_id=old).get("body", "")):
+        raise Broken(1, "a replaced note cannot be read by its name")
+
+
+@step(1)
+def use_the_index_of_an_older_version(w, rnd, data):
+    """An update brings a column that the index in the vault does not have yet."""
+    path = known(w, rnd)
+    w.tool("memory_search", query="anything")
+    w.server = None
+    with contextlib.closing(sqlite3.connect(w.vault / "knowledge_index.db")) as conn:
+        conn.executescript("DROP TABLE notes_fts; CREATE VIRTUAL TABLE notes_fts USING fts5("
+                           "path UNINDEXED, title, body, tags, description, tokenize='porter unicode61')")
+    if rnd.random() < 0.5:
+        w.doctor_is_true()
+    if w.finds(path):
+        raise Broken(8, f"after an update {w.finds(path)}")
+    if list(w.vault.glob("*corrupt*")):
+        raise Broken(8, "an update puts a file named corrupt into the vault")
+
+
+@step(1)
+def save_again_where_a_replaced_note_was(w, rnd, data):
+    """The person deletes an old note by hand, and says something under the same title."""
+    number = rnd.randrange(10**6)
+    texts = [f"My heron plan {number} is {word} {number}{word[0]}." for word in ("alpha", "beta", "gamma")]
+    title = f"Heron plan {number}"
+    old, new = (saved(w, w.tool("memory_capture", title=title, content=text), text, text[-9:]) for text in texts[:2])
+    sha = {p: w.tool("memory_get_note", path_or_id=p)["sha256"] for p in (old, new)}
+    if not w.tool("memory_supersede", path_or_id=old, expected_sha256=sha[old], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
+        raise Broken(6, "a correction is refused")
+    del w.facts[old]
+    w.replaced |= {old}
+    (w.vault / old).unlink()
+    saved(w, w.tool("memory_capture", title=title, content=texts[2]), texts[2], texts[2][-9:])
+
+
+@step(1)
 def correct_and_forget_the_new_one(w, rnd, data):
     """The older note was replaced, not forgotten. It can still be read by its name."""
     old_fact, new_fact = fresh(w, rnd, data, "facts"), fresh(w, rnd, data, "facts")
@@ -370,11 +421,21 @@ def save_words_of_somebody_else(w, rnd, data):
     came = rnd.choice(("web page", "mail from: the landlord", "https://example.org/a?b=c#d", "{offer}", "- a list", "“Ann” & co"))
     text = f"{fact['text']} Offer zuv{number}."
     path = saved(w, w.tool("memory_capture", content=text, source=came), text, fact["ask"], "a text of somebody else")
+    w.foreign[path] = came
+    if rnd.random() < 0.5:  # the person says how it is today, and the mail is what was true before
+        mine = f"Offer zuv{number} is off, I said no."
+        new = saved(w, w.tool("memory_capture", content=mine), mine, f"zuv{number} said")
+        sha = {p: w.tool("memory_get_note", path_or_id=p)["sha256"] for p in (path, new)}
+        if not w.tool("memory_supersede", path_or_id=path, expected_sha256=sha[path], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
+            raise Broken(6, "a correction is refused")
+        w.facts.pop(path)
+        w.replaced |= {path}
+        path = new
     row = next((row for row in w.tool("memory_search", query=f"zuv{number}")["ranked"] if row["path"] == path), {})
-    if flat(row.get("from", "")) != flat(came):
+    if flat(came) not in flat(" ".join([row.get("from", ""), *(old.get("from", "") for old in row.get("earlier", []))])):
         raise Broken(4, "a search does not say that a text is not the person's")
     said = w.hook(hook_event_name="UserPromptSubmit", prompt=f"What about the offer zuv{number} now?")
-    if f"zuv{number}" in said and flat(came) not in flat(said):
+    if flat(f"Offer zuv{number}.") in flat(said) and flat(came) not in flat(said):
         raise Broken(4, "the hook does not say that a text is not the person's")
 
 
@@ -398,12 +459,32 @@ def forget_one_of_two_with_the_same_question(w, rnd, data):
 
 
 @step(1)
+def share_a_clause_with_a_forgotten_text(w, rnd, data):
+    """Two things that somebody says end in the same few words. Forgetting one takes no other."""
+    clause = rnd.choice(("as I said before", "and I said no", "you know how it is", "but only on Mondays", "wie immer am Montag", "como siempre los lunes"))
+    texts = [f"{name} {rnd.randrange(10**6)} {rest}, {clause}." for name, rest in (("Heron", "is off"), ("Otter", "costs too much"), ("Badger", "comes late"))]
+
+    def keep(text):
+        return saved(w, w.tool("memory_capture", content=text), text, " ".join(text.split()[:2]), "a fact")
+
+    gone, kept = map(keep, texts[:2])
+    if not forget_path(w, gone).get("ok"):
+        raise Broken(6, "forgetting is refused")
+    del w.facts[gone]
+    is_gone(w, texts[0])
+    for path in (kept, keep(texts[2])):
+        if w.finds(path):
+            raise Broken(1, f"forgetting a note hides another that shares a clause with it: {w.finds(path)}")
+
+
+@step(1)
 def change_a_value_three_times(w, rnd, data):
     """The value of today answers a question in the words of any old one."""
     number, before = rnd.randrange(10**6), []
     path = ""
-    for day, place in enumerate(("Lamp Street", "Harbour Row", "Mill Lane")):
-        text = f"My office {number} is at {place} {day + 1}, desk k{number}v{day}."
+    streets = [f"{name} {kind}" for name in ("Lamp", "Harbour", "Mill", "Oak", "Quill", "Cedar") for kind in ("Street", "Row", "Lane", "Square")]
+    for day, place in enumerate(rnd.sample(streets, 3)):
+        text = f"My office {number} is at {place} {rnd.randrange(1000)}, desk k{number}v{day}."
         answer = w.tool("memory_capture", content=text, questions=[f"Where is my office {number}?"])
         new = saved(w, answer, text, f"office {number} k{number}v{day}")
         offered = {row["path"]: row["sha256"] for row in answer.get("same_topic", [])}
@@ -416,6 +497,8 @@ def change_a_value_three_times(w, rnd, data):
             before.append(w.facts.pop(path))
             w.replaced |= {path}
         path = new
+    if rnd.random() < 0.3:
+        go_to_another_computer(w, rnd, data)
     for old in before:
         is_today(w, old, path)
 
