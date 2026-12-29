@@ -615,6 +615,44 @@ other way first becomes a step or a line of data there, and is repaired then.
 **On purpose, or left for later.** A prompt of two words gets no context from the hook. The same
 fact told three times makes three notes, and "Mongo" does not find "MongoDB".
 
+## Decisions of 29 December 2026: smarter than a folder, and measured
+
+The question was whether this is more than a folder of notes. It was measured on one invented year
+in five languages, against a folder, a page search and one big file, with targets written down
+first ([the comparison](../tests/compare/README.md)). Version 0.5.2 lost: it found fewer facts than
+a page search and gave ten times as many words.
+
+**The idea.** The toolkit holds no language model, but the assistant that calls it is one. So the
+assistant gives the meaning at the two moments when it is there anyway, and the toolkit keeps the
+evidence, the time and the consent. No embedding, no cloud, no chore for the person.
+
+- **A save carries questions.** The assistant passes three or four questions that the fact answers,
+  in other words than the fact, and one English sentence when the fact is in another language. They
+  are searched and never shown.
+- **A search carries other words.** One call holds the query and two to four other ways to say it.
+- **A save names what it may correct.** The answer lists the older notes on the same topic. The
+  assistant, which has both before it, says whether the new one replaces an old one.
+- **Today's value answers.** A question that meets an old value gets the note that replaced it, with
+  what was true before and until when. The connection stands in the signed list of corrections, not
+  in the note.
+- **Words of somebody else are marked** with where they came from, on every route.
+- **Each thing that was asked counts once, by how rare it is.** Plain BM25 puts a note that repeats
+  one word before a note that holds all of them. A whole sentence that nobody chose as a search (the
+  hook) still uses plain BM25, which is better there.
+- **An answer is short.** A note much weaker than the best one is left out, a weak one is quoted in
+  one line, and nothing is said twice. The start of a chat leaves out what is empty and costs half
+  the words it did. The command line still shows all of it.
+- **An import indexes once, at the end.** 700 facts took 97 seconds and now take 2.
+
+**What the added questions give by themselves.** The comparison has a column for it: a page search
+that is given the same questions finds as many facts as TwinAatma. So the questions are the part
+that finds. What a page search does not get from them: today's value, the marks, the private notes
+kept back, and half the words.
+
+**Known limits.** Whether a new fact makes an old one untrue is the assistant's judgment. A note
+with many facts, of which one changed, is given as it is. A note that was saved without questions
+(by hand, by an import, by an older version) is found by its own words only.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)

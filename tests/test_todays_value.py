@@ -9,6 +9,8 @@ import json
 import unittest
 
 from support import TempVaultCase
+from knowledgeos.init_vault import init_vault
+from knowledgeos.mcp_server import MCPServer
 from knowledgeos.memory import MemoryAPI, dispatch
 
 
@@ -166,6 +168,11 @@ class WhoseWords(Answers):
 
 
 class FewWords(Answers):
+    def start_of_a_chat(self, vault, hint: str) -> dict:
+        reply = MCPServer(vault).handle({"id": 1, "method": "tools/call", "params": {
+            "name": "memory_session_start", "arguments": {"task_hint": hint}}})
+        return json.loads(reply["result"]["content"][0]["text"])
+
     def test_a_weak_note_is_left_out_beside_a_good_one(self):
         good = self.save("The boiler pressure must stay at 1.6 bar in winter.")
         for number in range(6):
@@ -186,6 +193,30 @@ class FewWords(Answers):
         saved = self.save("The boiler pressure must stay at 1.6 bar.")
         row, = self.rows("boiler pressure")
         self.assertEqual(row, {"path": saved["path"], "text": "The boiler pressure must stay at 1.6 bar."})
+
+    def test_the_start_of_a_chat_says_nothing_twice_and_nothing_empty(self):
+        self.write("Decisions/pool.md", "---\ntype: decision\nstatus: active\ncreated: 2026-03-01\n---\n\n# Swimming\n\nBadger pool on Fridays.\n")
+        saved = self.save("The badger pool opens at six.")
+        start = self.start_of_a_chat(self.vault, "when does the badger pool open")
+        rows = {row["path"]: row for row in start["context"]["relevant"]["ranked"]}
+        self.assertEqual(rows[saved["path"]], {"path": saved["path"], "excerpt": "The badger pool opens at six."})
+        self.assertEqual(rows["Decisions/pool.md"], {
+            "path": "Decisions/pool.md", "type": "decision", "status": "active", "on": "2026-03-01",
+            "excerpt": "# Swimming\n\nBadger pool on Fridays."})
+
+    def test_the_start_of_a_chat_gives_the_whole_profile_and_no_empty_part(self):
+        given = self.start_of_a_chat(self.vault, "plan")["context"]["self"]["sections"]
+        whole = self.tool("memory_self_get")["sections"]
+        self.assertEqual({key: whole[key].replace(f"<!-- kos:section={key} -->", "").strip() for key in given if key != "drift_log"},
+                         {key: text for key, text in given.items() if key != "drift_log"})
+        self.assertGreater(len(given), 3)
+        path = self.vault / "People/Self.md"
+        path.write_text(path.read_text("utf-8").split("## Drift Log")[0] + "## Drift Log\n\nIn March I turned to otters.\n", "utf-8")
+        self.assertIn("turned to otters", self.start_of_a_chat(self.vault, "plan")["context"]["self"]["sections"]["drift_log"])
+        init_vault(self.root / "new", owner_name="Ann")
+        start = self.start_of_a_chat(self.root / "new", "plan")
+        self.assertEqual(start["context"]["self"]["sections"], {})
+        self.assertLess(len(json.dumps(start).split()), 330)
 
     def test_a_name_ends_with_a_whole_word(self):
         saved = self.save("Extraordinarily complicated arrangements concerning the greenhouse.")

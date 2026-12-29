@@ -537,13 +537,13 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/indexer.py",
-                '''        if fts_kind != "table" or not re.search(r"\\bUSING\\s+fts5\\s*\\(", fts_sql, re.I):''',
-                '''        if fts_kind != "table" or "fts5" not in fts_sql.lower():''',
+                '''    if fts_kind != "table" or not re.search(r"\\bUSING\\s+fts5\\s*\\(", fts_sql, re.I):''',
+                '''    if fts_kind != "table" or "fts5" not in fts_sql.lower():''',
             ),
             (
                 "knowledgeos/indexer.py",
-                '''        conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()''',
-                '''        pass''',
+                '''    conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()''',
+                '''    pass''',
             ),
         ],
     ),

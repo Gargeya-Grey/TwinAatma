@@ -313,6 +313,11 @@ FAULTS = [
         (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
+    # ---------------------------------------------------------------- found by an update from 0.5.2
+    Fault("an update puts a file named corrupt into the vault", "test_index_update", "- a life lives one version", (
+        (K + "indexer.py", """        if state == "corrupt" and _of_an_older_version(db_path):""", "        if False:"),)),
+    Fault("an import reads the whole vault again for each fact", "test_import_memory", "- it is slow, and says nothing wrong", (
+        (K + "memory.py", "        if self._waiting is not None:", "        if False:"),)),
     # ---------------------------------------------------------------- the value of today (0.6.0)
     Fault("a value that was replaced is given as true", "test_todays_value", "correct change_a_value_three_times", (
         (K + "memory.py", "                    current = answers.current_of(policy.state[\"superseded\"], relative) if needle else relative\n",

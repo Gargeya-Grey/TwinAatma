@@ -53,6 +53,30 @@ source.
   there. A folder with more than 200 text files needs `--many-files`.
 - `--dry-run` counts and writes nothing.
 
+## What an answer holds
+
+The assistant that saves a fact adds a few questions that the fact answers, and the one that
+looks for it adds other words for the same thing. So "Which foods are dangerous for me?" finds "I
+am allergic to peanuts". The toolkit has no language model of its own and needs none.
+
+- **Today's value.** When you tell something that has changed, the assistant sees the older note
+  and connects the two. From then on the new value answers, and the old one stands beside it only
+  as what was true until that day. No file is deleted or changed.
+- **Whose words they are.** What came from a web page, a mail or a document is marked with where
+  it came from, so it is not taken for something you said.
+- **Few words.** An answer holds the notes that match best, and of a long note the passage that
+  matches.
+
+The added questions stand in the metadata of the note, under `questions`. You can read, change and
+delete them there. They help to find the note and are never shown as a fact.
+
+Two limits. Whether a new fact makes an older one untrue is the judgment of your assistant. When
+it does not connect them, both are given, each with its date. And a note with many facts, such as
+the minutes of a meeting, is given as it is when only one of them changed.
+
+[The comparison](../tests/compare/README.md) with a folder of Markdown files and with a page
+search has the numbers, and the command that makes them.
+
 ## Forgetting
 
 Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any

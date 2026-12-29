@@ -11,7 +11,7 @@ __all__ = [
     "SCHEMA_V03",
 ]
 
-FALLBACK_VERSION = "0.5.2"
+FALLBACK_VERSION = "0.6.0"
 
 
 def _detect_version() -> str:

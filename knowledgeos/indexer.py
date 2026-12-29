@@ -635,6 +635,36 @@ def index_coverage_problem(vault: Path | str) -> str | None:
     return f"{len(missing)} of {len(on_disk)} notes are missing (for example {missing[0]})"
 
 
+def _not_searchable(conn: sqlite3.Connection) -> str | None:
+    rows = conn.execute(
+        "SELECT name, type, sql FROM sqlite_master WHERE name IN "
+        "('notes', 'notes_fts', 'links')"
+    ).fetchall()
+    found = {name: (kind, (sql or "")) for name, kind, sql in rows}
+    for table in ("notes", "notes_fts", "links"):
+        if table not in found:
+            return f"it has no `{table}` table"
+    fts_kind, fts_sql = found["notes_fts"]
+    if fts_kind != "table" or not re.search(r"\bUSING\s+fts5\s*\(", fts_sql, re.I):
+        # An ordinary table named `notes_fts` accepts writes and answers nothing, so
+        # every search comes back empty and the emptiness looks like a real answer.
+        return "`notes_fts` is not an FTS5 table"
+    # Prove MATCH is executable; the text 'fts5' in an ordinary table's comment
+    # or column name is not evidence that this is a virtual full-text table.
+    conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()
+    return None
+
+
+def _missing_columns(conn: sqlite3.Connection) -> str | None:
+    for table, wanted in (("notes", _REQUIRED_NOTE_COLUMNS), ("notes_fts", _REQUIRED_FTS_COLUMNS),
+                          ("links", _REQUIRED_LINK_COLUMNS)):
+        have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        missing = [name for name in wanted if name not in have]
+        if missing:
+            return f"`{table}` is missing {', '.join(missing)}"
+    return None
+
+
 def index_schema_problem(db_path: Path | str) -> str | None:
     """Why this database cannot answer a search, or ``None`` when it can.
 
@@ -656,35 +686,7 @@ def index_schema_problem(db_path: Path | str) -> str | None:
     except sqlite3.Error:
         return "it cannot be opened"
     try:
-        rows = conn.execute(
-            "SELECT name, type, sql FROM sqlite_master WHERE name IN "
-            "('notes', 'notes_fts', 'links')"
-        ).fetchall()
-        found = {name: (kind, (sql or "")) for name, kind, sql in rows}
-        for table in ("notes", "notes_fts", "links"):
-            if table not in found:
-                return f"it has no `{table}` table"
-        fts_kind, fts_sql = found["notes_fts"]
-        if fts_kind != "table" or not re.search(r"\bUSING\s+fts5\s*\(", fts_sql, re.I):
-            # An ordinary table named `notes_fts` accepts writes and answers nothing, so
-            # every search comes back empty and the emptiness looks like a real answer.
-            return "`notes_fts` is not an FTS5 table"
-        # Prove MATCH is executable; the text 'fts5' in an ordinary table's comment
-        # or column name is not evidence that this is a virtual full-text table.
-        conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()
-        required = {
-            "notes": _REQUIRED_NOTE_COLUMNS,
-            "notes_fts": _REQUIRED_FTS_COLUMNS,
-            "links": _REQUIRED_LINK_COLUMNS,
-        }
-        for table, wanted in required.items():
-            have = {
-                row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
-            }
-            missing = [name for name in wanted if name not in have]
-            if missing:
-                return f"`{table}` is missing {', '.join(missing)}"
-        return None
+        return _not_searchable(conn) or _missing_columns(conn)
     except sqlite3.Error as exc:
         return f"it cannot be read ({exc})"
     finally:
@@ -1097,6 +1099,8 @@ def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = Non
         lookup = build_note_lookup(md_files, vault)
         db_path = vault / DB_NAME
         state = index_state(db_path)
+        if state == "corrupt" and _of_an_older_version(db_path):
+            state = "ok"
         if state == "corrupt" or state == "ok" and not _can_be_emptied(db_path):
             backup = _quarantine(db_path)
             if backup is None:
@@ -1146,6 +1150,17 @@ def _write_index(
     counts["index_digest"] = index_digest(conn) or ""
     conn.commit()
     return counts, signatures
+
+
+def _of_an_older_version(db_path: Path) -> bool:
+    """True for a sound index that only lacks a column. It is built again in its place, and
+    nothing is put aside: all that it holds stands in the notes."""
+    try:
+        with contextlib.closing(connect_database(db_path, timeout=2.0)) as conn:
+            return (_not_searchable(conn) is None and _missing_columns(conn) is not None
+                    and conn.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok")
+    except sqlite3.Error:
+        return False
 
 
 def _can_be_emptied(db_path: Path) -> bool:

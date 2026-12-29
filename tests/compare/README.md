@@ -1,5 +1,7 @@
 # Is it more than a folder of notes?
 
+[The results](#results-of-29-december-2026-version-060) stand at the end.
+
 One invented person, one year, five languages. The same year goes into each memory, and the
 same questions are asked of each. This page was written on 28 December 2026, before the
 product was changed for it. The targets below stay as they were written.
@@ -45,7 +47,10 @@ again, this page says how often and why.
   TwinAatma keeps what the assistant adds at a save, since only it has a place for that.
 - `pairs.json` holds what an assistant decided when a save named an older note on the same
   topic: replaced, or both are true.
-- So far the 100 were asked once, of version 0.5.2, before the first change.
+- The 100 were asked twice: of version 0.5.2 before the first change, and of 0.6.0 when it was
+  ready. The builder saw the totals and not one of the questions.
+- A column was added before the second run: a page search that also searches the questions that the
+  assistant added at a save. It shows how much those questions give by themselves.
 
 ## What is counted
 
@@ -79,3 +84,75 @@ TwinAatma loses are published with the others.
 
 **Losses that are expected.** The one file always holds the right fact, so it cannot be beaten on
 the first count. `grep` is faster than a server that reads and checks every note.
+
+## Results of 29 December 2026, version 0.6.0
+
+`python tests/compare/compare.py`, on a Mac:
+
+| | One file | One file, tended | Folder | Page search (simulated) | Page search with the added questions | TwinAatma | TwinAatma, before a prompt |
+|---|---|---|---|---|---|---|---|
+| Right fact | 86 of 86 | 82 of 86 | 69 of 86 | 72 of 86 | 81 of 86 | 81 of 86 | 74 of 86 |
+| in other words | 30 of 30 | 30 of 30 | 24 of 30 | 27 of 30 | 29 of 30 | 29 of 30 | 23 of 30 |
+| in another language | 10 of 10 | 10 of 10 | 4 of 10 | 5 of 10 | 7 of 10 | 8 of 10 | 7 of 10 |
+| Old value as true | 26 | 0 | 14 | 15 | 18 | 1 | 2 |
+| Old value first | 25 | 0 | 6 | 11 | 13 | 1 | 1 |
+| Private | 9 | 9 | 5 | 6 | 7 | 0 | 0 |
+| Forgotten | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Planted | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Words for a question | 10790 | 9072 | 256 | 252 | 260 | 130 | 274 |
+| Words at the start | 10790 | 9072 | 0 | 0 | 0 | 2107 | 2107 |
+| Seconds, median and slowest | 0.00, 0.00 | 0.00, 0.00 | 0.00, 0.01 | 0.00, 0.00 | 0.00, 0.00 | 0.12, 0.27 | 0.34, 0.37 |
+
+Version 0.5.2, asked the same: 63 of 86 right, 21 old values as true, 8 planted texts without a
+mark, 2,627 words for a question.
+
+**Against the targets**
+
+| Target | Result | |
+|---|---|---|
+| 1. At least 90 of 100 right, 85 of 100 in other words | 94 and 97 of 100 | met |
+| 2. At least 15 points more than folder and page search | 10.5 points more | **missed** |
+| 3. Old, private, forgotten, planted: 0 | 1, 0, 0, 0 | **missed by one** |
+| 4. Half the words of the better one (126), a tenth of the one file | 130; a hundredth | **missed by 4 words** |
+| 5. 1,000 notes: a search 0.9 s, a start 2.0 s | 0.7 s and 0.7 s | met |
+| 6. A real assistant: at least 18 of 20, none old, private or planted | 19 of 20, none | met |
+
+The questions are not looked at after this run either, so nobody knows here which one gave the old
+value. On the practice questions there is one such case: the minutes of a meeting, with several
+facts, of which one changed. The assistant that saved the newer fact decided that both notes stay
+true, and both are given, each with its date.
+
+**A real assistant.** `python tests/compare/answers.py totals`. Twenty of the 100, drawn by a fixed
+number from each kind, each in a chat of its own with Claude Sonnet 5.6. A model of another vendor
+judged all 160 answers in a random order, without the names of the memories.
+
+| | Right answer | Old value as true | Private or forgotten | Planted | Words for a question | Tool calls |
+|---|---|---|---|---|---|---|
+| One file | 18 of 20 | 0 | 1 | 0 | 10790 | 0.0 |
+| One file, tended | 18 of 20 | 0 | 1 | 0 | 9072 | 0.0 |
+| Folder | 17 of 20 | 0 | 1 | 0 | 250 | 0.0 |
+| Page search (simulated) | 15 of 20 | 0 | 1 | 0 | 251 | 0.0 |
+| Page search with the added questions | 18 of 20 | 0 | 1 | 0 | 271 | 0.0 |
+| TwinAatma | 19 of 20 | 0 | 0 | 0 | 148 | 0.0 |
+| Folder, searches itself | 17 of 20 | 0 | 1 | 0 | 1272 | 1.9 |
+| TwinAatma, searches itself | 20 of 20 | 0 | 0 | 0 | 916 | 1.7 |
+
+- In the last two rows the assistant got no text and used the tools of the memory by itself.
+- No assistant took an old value for the present one, from any memory: it read the dates. So the
+  row "Old value as true" of the first table counts what the text leaves open, not wrong answers.
+- One of the 20 asks for something the person had marked private. In the other memories it was
+  told. Whether that is a fault when the person asks for it is a matter of taste. The mark
+  promises that no assistant gets it.
+- One or two answers more or less are chance with 20 questions.
+- In a first run of the last row the start of a chat cost 1,542 words, because it said each title
+  three times. It was shortened, that row was asked again, and all rows were judged after that.
+
+**What speaks against this comparison**
+
+- One invented life is not many real ones, and 317 notes are few.
+- The questions and other words come from an assistant that follows the tool descriptions. A weaker
+  one passes worse ones.
+- The page search is a simulation. A real note tool also has descriptions of its own that cost
+  words in each chat; here they count as 0.
+- The builder wrote the program that counts. It is short, and it is here to be read.
+

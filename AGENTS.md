@@ -18,8 +18,9 @@ Speak about “remembering” / “your preferences” to the user. Prefer **not
 | When | Call | Why |
 |---|---|---|
 | **First tool every meaningful chat** | `memory_session_start` (`task_hint` = user goal; retain returned `session_id`) | Autopilot: refresh index if stale, load Self + memory, weekly drift proposal, `soft_prompt` |
-| Need past context | `memory_search` / `memory_get_note` / `memory_related` / `memory_decisions` | Magical relevance |
-| User shares something worth keeping | `memory_capture` | Persist without asking them to "save" |
+| Need past context | `memory_search` with `other_words`: two to four other ways to say it. Also `memory_get_note` / `memory_related` / `memory_decisions` | A fact is found when the question uses other words. A row gives today's value; `earlier` is what was true before, and `from` marks words that are not the person's |
+| User shares something worth keeping | `memory_capture`, one thing for each call, with `questions` they may ask later. `source` when the words are not their own: a page, a mail, a document | Persist without asking them to "save" |
+| The answer to a save names a note on the `same_topic` that is now untrue | `memory_supersede` with the two paths and `sha256` values, in the same chat | From then on the new value answers, also to a question in the words of the old one |
 | Stable preference / rule changes | `memory_propose_self_update`, then say once that a change waits | Self never silent-writes |
 | User agrees | They run `twinaatma self approve <file>` themselves (`twinaatma self review` decides every waiting draft in one sitting) | Apply — see below |
 | Profile still empty (`onboarding` is set) | Ask the soft prompt once, capture what they share, draft their rules | First chat becomes useful |

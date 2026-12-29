@@ -99,6 +99,56 @@ def brief(found: dict[str, Any]) -> dict[str, Any]:
     return short
 
 
+def brief_start(started: dict[str, Any]) -> dict[str, Any]:
+    """The start of a chat without what is empty, in order, or said twice.
+
+    Each chat pays for these words before its first question, so an assistant gets this, and the
+    command line shows the whole. An error, a warning and a list that was cut stay as they are.
+    """
+    from knowledgeos.autopilot import _IDENTITY_SECTIONS, confirmed_sections
+
+    short = {key: value for key, value in started.items() if key == "soft_prompt" or value not in (None, [], {}) and key not in ("ritual", "mode")}
+    if not set(short.get("freshness", {})) - {"rebuilt", "reason", "counts"}:
+        short.pop("freshness", None)
+    if not (short.get("drift_tick") or {}).get("proposed"):
+        short.pop("drift_tick", None)
+    if short.get("actions_taken") == ["rebuilt_index"]:
+        del short["actions_taken"]
+    if "ops" in short:
+        short["ops"] = {key: value for key, value in short["ops"].items() if value or key == "attention_needed"}
+    if isinstance(short.get("context"), dict):
+        short["context"] = context = {key: value for key, value in short["context"].items() if value not in (None, [])}
+        context.pop("task_hint", None)
+        profile, relevant = context.get("self"), context.get("relevant")
+        if isinstance(profile, dict) and isinstance(profile.get("sections"), dict):
+            filled = confirmed_sections(profile)
+            # Of a profile that was cut, the place of each part is named, so the parts stay as they are.
+            sections = profile["sections"] if "section_excerpt_ranges" in profile else {
+                key: filled.get(key, text) for key, text in profile["sections"].items()
+                if key in filled or key not in _IDENTITY_SECTIONS and not _NEW_LOG.fullmatch(str(text))}
+            context["self"] = {**{key: value for key, value in profile.items() if key != "frontmatter"}, "sections": sections}
+        if isinstance(relevant, dict) and "ranked" in relevant:
+            context["relevant"] = {**{key: value for key, value in relevant.items() if key != "mode"},
+                                   "ranked": [_start_row(row) for row in relevant["ranked"]]}
+    return short
+
+
+# The log of changes as `init` writes it: a head, a line, and the row that says so.
+_NEW_LOG = re.compile(r"\s*(?:<!--[^>]*-->\s*)?\| Topic \|[^\n]*\n\|[-| ]*\|\s*(?:\| — \| Vault initialized \|[^\n]*\s*)?")
+
+
+def _start_row(row: dict[str, Any]) -> dict[str, Any]:
+    text, whole = str(row.get("excerpt") or ""), not row.get("excerpt_truncated")
+    short = _brief_row({**row, "text": said(text).strip() if whole else text})
+    short["excerpt"] = short.pop("text", "")
+    if not whole:
+        short.update({key: row[key] for key in ("excerpt_truncated", "excerpt_start", "excerpt_end") if key in row})
+    # What `capture` writes into each note says nothing about this one.
+    if (row.get("type"), row.get("status")) != ("research", "draft"):
+        short.update({key: row[key] for key in ("type", "status") if row.get(key)})
+    return short
+
+
 def _brief_row(row: dict[str, Any]) -> dict[str, Any]:
     kept = {key: row[key] for key in ("path", "on", "from", "text", "earlier") if row.get(key)}
     if kept.get("on") and kept["on"] in kept["path"]:

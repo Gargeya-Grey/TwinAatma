@@ -1786,7 +1786,7 @@ class McpEndToEndTests(TempVaultCase):
         )
         self.assertEqual(len(replies), 2)
         payload = json.loads(replies[1]["result"]["content"][0]["text"])
-        self.assertEqual(payload["ritual"], "breathe")
+        self.assertTrue(payload["session_id"])
 
     def test_self_cannot_be_written_by_a_forged_ledger_less_proposal_over_mcp(self):
         forged = self.write(

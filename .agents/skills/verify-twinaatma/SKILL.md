@@ -35,6 +35,7 @@ The builder's Windows machine takes about four times as long as the times below 
 | Simulator | `python tests/life/life.py --first <new number> --lives 300 --steps 40` (macOS, Linux) | about 12 minutes |
 | Simulator, stopped at each file operation | `python tests/life/life.py --stops` | about 10 minutes |
 | Simulator against the seeded faults | `python tests/seeded_faults.py --life` | about 30 minutes |
+| Comparison with a folder and a page search | `python tests/compare/compare.py --ask practice.json` | under 1 minute |
 | Documents | `python tests/test_docs.py` | seconds |
 | Package | `python -B tests/package_smoke.py --wheel <wheel> --source .` or `--binary <executable>` | about 1 minute |
 | Recall evaluation | `python -B .agents/skills/verify-twinaatma/scripts/quality.py --output work/gc-artifacts/.knowledgeos/<new-name>` | about 17 minutes |
@@ -61,6 +62,10 @@ CI (`.github/workflows/ci.yml`) runs the suite and the first-day journey on Linu
 ### Seeded faults
 
 `tests/seeded_faults.py` puts each repaired fault of December 2026 back into a copy and requires the named test modules to fail, and to pass again without it. With `--life` the simulator is the judge.
+
+### Comparison
+
+`tests/compare/` puts one invented year into seven memories and counts what each gives: right facts, old values, private and planted text, words. Run it with `--ask practice.json` after a change to search, ranking or an answer; `--misses` names each question that was missed. `questions.json` is sealed: ask it once for a release, read the totals, and never open it or use `--misses` on it. When the description of `memory_capture`, `memory_search` or `memory_supersede` changes, what a real assistant passes is out of date: record it again (`record.py`). `answers.py totals` prints what a real assistant answered; `answers.py ask` starts 160 paid chats.
 
 ### Recall evaluation
 

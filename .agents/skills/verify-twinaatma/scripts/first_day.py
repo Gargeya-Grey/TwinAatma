@@ -122,7 +122,7 @@ class Server:
 
 
 def offered(found: dict) -> list[str]:
-    return [row["title"] for row in found.get("ranked", []) + found.get("possibly_related", [])]
+    return [f"{row.get('title')} {row.get('text')}" for row in found.get("ranked", []) + found.get("possibly_related", [])]
 
 
 def run(journey: Journey) -> None:

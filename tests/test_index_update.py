@@ -29,7 +29,7 @@ def rows(vault: Path) -> dict[str, list]:
         columns = [row[1] for row in conn.execute("PRAGMA table_info(notes)") if row[1] != "id"]
         return {
             "notes": sorted(conn.execute(f"SELECT {', '.join(columns)} FROM notes"), key=repr),
-            "text": sorted(conn.execute("SELECT path, title, body, tags, description FROM notes_fts"), key=repr),
+            "text": sorted(conn.execute("SELECT path, title, body, tags, description, questions FROM notes_fts"), key=repr),
             "links": sorted(conn.execute("SELECT source, destination, raw_destination FROM links"), key=repr),
         }
     finally:
@@ -75,6 +75,18 @@ class UpdatedIndex(TempVaultCase):
         (self.vault / "Projects/Harbour.md").unlink()
         self.ask()
         self.assertEqual(self.links_of("Concepts/older.md"), ["Concepts/Pier.md", "Harbour"])
+
+    def test_the_index_of_an_older_version_is_built_again_and_nothing_is_put_aside(self) -> None:
+        """An update left a second file, named `corrupt`, in the vault of each person."""
+        self.write("Concepts/ledger.md", "# Ledger\n\nThe ledger runs in Frankfurt.\n")
+        self.ask()
+        conn = sqlite3.connect(self.vault / "knowledge_index.db")
+        conn.executescript("DROP TABLE notes_fts; CREATE VIRTUAL TABLE notes_fts USING fts5("
+                           "path UNINDEXED, title, body, tags, description, tokenize='porter unicode61')")
+        conn.close()
+        self.assertIn("Frankfurt", str(MemoryAPI(self.vault).search("ledger")))
+        self.assertEqual(list(self.vault.glob("*corrupt*")), [])
+        self.assertEqual(rows(self.vault), self.new_index("copy"))
 
     def test_after_any_changes_it_equals_a_new_index(self) -> None:
         for seed in range(4):

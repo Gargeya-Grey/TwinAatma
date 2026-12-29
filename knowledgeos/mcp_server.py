@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from knowledgeos.answers import brief_start
 from knowledgeos.memory import TOOL_SPECS, MemoryAPI, dispatch
 from knowledgeos.vault_resolve import NotAVault, is_vault_root, resolve_vault
 
@@ -76,6 +77,8 @@ class MCPServer:
                     # memory at the old place, and the person would be told they have none.
                     raise NotAVault(self.vault)
                 result = dispatch(self.api, name, arguments)
+                if name in ("memory_session_start", "memory_breathe"):
+                    result = brief_start(result)
                 payload = json.dumps(result, ensure_ascii=False, separators=(",", ":"), default=str)
                 # A protocol-level failure is any result that reports one, not only one
                 # whose top-level key is literally `error`: refusals also arrive as

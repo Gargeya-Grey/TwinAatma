@@ -1,4 +1,4 @@
-"""The same year and the same questions, given to six memories. See README.md beside this file.
+"""The same year and the same questions, given to seven memories. See README.md beside this file.
 
     python tests/compare/compare.py                      the table
     python tests/compare/compare.py --ask practice.json  the builder's own questions
@@ -110,6 +110,7 @@ class Folder:
 
     def __init__(self, year: Year) -> None:
         self.files = []  # name, text, event, from outside
+        self.added = []  # the questions that the assistant passed with each one
         for event in year.life:
             if event["kind"] == "forget" or event["id"] in year.forgotten:
                 continue
@@ -120,6 +121,7 @@ class Folder:
                 short = re.sub(r"[^\w]+", "-", title)[:60].strip("-")
                 name = f"{event['on']}-{short}{f'-{part}' if part else ''}.md"
                 self.files.append((name, f"{head}{event['on']}\n{note['content']}", event["id"], bool(came)))
+                self.added.append(" ".join(note.get("questions", [])))
 
     def start(self) -> str:
         return ""
@@ -144,13 +146,15 @@ class PageSearch(Folder):
     """The same files behind a word search with ranking, stems, and letters of scripts without spaces."""
 
     name = "Page search (simulated)"
+    with_questions = False
 
     def __init__(self, year: Year) -> None:
         super().__init__(year)
         self.index = sqlite3.connect(":memory:")
-        self.index.execute("CREATE VIRTUAL TABLE pages USING fts5(title, body, tokenize='porter unicode61')")
-        self.index.executemany("INSERT INTO pages(rowid, title, body) VALUES (?, ?, ?)",
-                               ((place + 1, self.cut(name), self.cut(text)) for place, (name, text, _e, _c) in enumerate(self.files)))
+        self.index.execute("CREATE VIRTUAL TABLE pages USING fts5(title, body, questions, tokenize='porter unicode61')")
+        self.index.executemany("INSERT INTO pages(rowid, title, body, questions) VALUES (?, ?, ?, ?)",
+                               ((place + 1, self.cut(name), self.cut(text), self.cut(self.added[place]) if self.with_questions else "")
+                                for place, (name, text, _e, _c) in enumerate(self.files)))
 
     @staticmethod
     def cut(text: str) -> str:
@@ -161,7 +165,14 @@ class PageSearch(Folder):
                  for word in re.findall(r"\w+", unicodedata.normalize("NFC", text))}
         query = " OR ".join(f'"{self.cut(word).strip()}"' for word in sorted(asked))
         return [row[0] - 1 for row in self.index.execute(
-            "SELECT rowid FROM pages WHERE pages MATCH ? ORDER BY bm25(pages, 2.0, 1.0), rowid DESC LIMIT ?", (query, GIVEN))]
+            "SELECT rowid FROM pages WHERE pages MATCH ? ORDER BY bm25(pages, 2.0, 1.0, 1.0), rowid DESC LIMIT ?", (query, GIVEN))]
+
+
+class PageSearchWithQuestions(PageSearch):
+    """How much the added questions give by themselves: they are searched, and never in the text given."""
+
+    name = "Page search with the added questions"
+    with_questions = True
 
 
 # ------------------------------------------------------------------------------ TwinAatma
@@ -328,7 +339,7 @@ def main() -> int:
         root = (chosen.keep or Path(folder)).resolve()
         root.mkdir(parents=True, exist_ok=True)
         twin = Twin(year, chosen.package.resolve(), root)
-        others = [] if chosen.only_twin else [OneFile(year), TendedFile(year), Folder(year), PageSearch(year)]
+        others = [] if chosen.only_twin else [OneFile(year), TendedFile(year), Folder(year), PageSearch(year), PageSearchWithQuestions(year)]
         try:
             all_measured = [measure(memory, year, questions, asked) for memory in [*others, twin, Hook(twin)]]
         finally:
