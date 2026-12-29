@@ -40,7 +40,7 @@ The builder's Windows machine takes about four times as long as the times below 
 | Package | `python -B tests/package_smoke.py --wheel <wheel> --source .` or `--binary <executable>` | about 1 minute |
 | Recall evaluation | `python -B .agents/skills/verify-twinaatma/scripts/quality.py --output work/gc-artifacts/.knowledgeos/<new-name>` | about 17 minutes |
 
-CI (`.github/workflows/ci.yml`) runs the suite and the first-day journey on Linux, Windows and macOS with Python 3.11 and 3.13, the scorecard, the mutation check, the document check, a wheel install on Python 3.9 to 3.14 and both binaries.
+CI (`.github/workflows/ci.yml`) runs the suite and the first-day journey on Linux and Windows with Python 3.11 and 3.13, the scorecard, the mutation check, the document check, a wheel install on Python 3.9 to 3.14 and both binaries. No job runs on a Mac of GitHub, and no merge waits for GitHub (owner, 29 December 2026): the checks above on the owner's Mac decide.
 
 ### First-day journey
 
