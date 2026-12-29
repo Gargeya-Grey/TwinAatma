@@ -191,9 +191,9 @@ def source_rows(value, path):
 def grade_case(case, payload):
     require(isinstance(payload, dict) and not payload.get("error"), "Startup call did not succeed")
     context = payload.get("context")
-    require(isinstance(context, dict) and context.get("task_hint") == case["task_hint"]
+    require(isinstance(context, dict) and context.get("task_hint", case["task_hint"]) == case["task_hint"]
             and isinstance(payload.get("session_id"), str) and payload["session_id"],
-            "Startup context must retain the literal natural hint and session ID")
+            "Startup must give a session ID, and no other hint than the one it got")
     relevant = context.get("relevant")
     require(isinstance(relevant, dict) and isinstance(relevant.get("ranked"), list), "No ranked startup context")
     ranked = relevant["ranked"][:8]

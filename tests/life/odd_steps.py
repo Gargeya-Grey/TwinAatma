@@ -334,6 +334,8 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
 def correct_and_hide_the_new_one(w, rnd, data):
     """The newer note becomes private. The older one can be read by its name, and does not name it."""
     old_fact, new_fact = fresh(w, rnd, data, "facts"), fresh(w, rnd, data, "facts")
+    # A sentence of its own: the person can say the plain one again elsewhere, in a note that is not private.
+    new_fact = {**new_fact, "text": f"{new_fact['text']} That is matter {rnd.randrange(10**6)}."}
     old, new = (saved(w, w.tool("memory_capture", content=f["text"]), f["text"], f["ask"]) for f in (old_fact, new_fact))
     sha = {p: w.tool("memory_get_note", path_or_id=p)["sha256"] for p in (old, new)}
     if not w.tool("memory_supersede", path_or_id=old, expected_sha256=sha[old], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
@@ -464,15 +466,23 @@ def share_a_clause_with_a_forgotten_text(w, rnd, data):
     clause = rnd.choice(("as I said before", "and I said no", "you know how it is", "but only on Mondays", "wie immer am Montag", "como siempre los lunes"))
     texts = [f"{name} {rnd.randrange(10**6)} {rest}, {clause}." for name, rest in (("Heron", "is off"), ("Otter", "costs too much"), ("Badger", "comes late"))]
 
-    def keep(text):
-        return saved(w, w.tool("memory_capture", content=text), text, " ".join(text.split()[:2]), "a fact")
+    in_metadata = rnd.random() < 0.5
 
-    gone, kept = map(keep, texts[:2])
+    def keep(text):
+        name = " ".join(text.split()[:2])
+        if in_metadata:  # what a person writes above a note is taken apart in another way than its body
+            path = w.write(f"Research/{name}.md", f"---\nsummary: {text}\n---\n\n{text}\n")
+            w.facts[path] = {"text": text, "ask": name, "hand": True}
+            return path
+        return saved(w, w.tool("memory_capture", content=text), text, name, "a fact")
+
+    # Words that another note holds already are never taken, so sometimes there is none yet.
+    gone, *kept = map(keep, texts[:rnd.choice((1, 2))])
     if not forget_path(w, gone).get("ok"):
         raise Broken(6, "forgetting is refused")
     del w.facts[gone]
     is_gone(w, texts[0])
-    for path in (kept, keep(texts[2])):
+    for path in (*kept, keep(texts[2])):
         if path in w.facts and w.finds(path):
             raise Broken(1, f"forgetting a note hides another that shares a clause with it: {w.finds(path)}")
 

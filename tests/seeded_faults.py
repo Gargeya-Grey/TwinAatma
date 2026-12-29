@@ -164,7 +164,7 @@ FAULTS = [
         (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''',
          '''    if any(found[0].startswith("sk-") for found in _ISSUED.finditer(text)):'''),
         (K + "credentials.py", "    if _PIN_WORD.search(small) and _pins(text) or _NUMBERS.search(text) and _cards(text):\n", "    if False:\n"))),
-    Fault("the name of a note that just became private is given once", "test_left_out", "write_a_private_note write_a_note", (
+    Fault("the name of a note that just became private is given once", "test_left_out", "- the start of a chat gives an assistant no such reason any more", (
         (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"),)),
     Fault("a private block behind two rule lines is given", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", '''    if plain and all(map(_no_content, lines)) and not _ODD''', '''    if plain and not any(line.strip() for line in lines):
@@ -381,7 +381,7 @@ FAULTS = [
         (K + "remembering.py", """        if current_of(both["superseded"], record["replacement"]) != path:""", "        if True:"),)),
     Fault("a note under the name of a replaced one is hidden from its first minute", "test_todays_value", "save_again_where_a_replaced_note_was", (
         (K + "remembering.py", "return {*self.state[\"forgotten\"], *listed, ", "return {*self.state[\"forgotten\"], "),)),
-    Fault("doctor calls the index broken after an update", "test_index_update", "use_the_index_of_an_older_version", (
+    Fault("doctor calls the index broken after an update", "test_index_update", "save use_the_index_of_an_older_version", (
         (K + "doctor.py", "    elif db.exists() and is_of_an_older_version(db):", "    elif False:"),)),
     Fault("many old values take the places of other notes", "test_todays_value", "- it needs more old values than a life has", (
         (K + "search.py", "        if note not in ways and len(ways) == limit:", "        if len(kept) == limit:"),

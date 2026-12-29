@@ -731,8 +731,8 @@ def go_to_another_computer(w, rnd, data):
     """The vault travels in a synced folder. The state outside it does not."""
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
-    # The list of forgotten texts has a copy in the vault, and it goes on withholding them.
-    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files)
+    # The list of forgotten and replaced notes has a copy in the vault, and it goes on withholding them.
+    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files or w.replaced)
 
 
 @step(1)
