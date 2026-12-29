@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import sqlite3
 import stat
@@ -226,11 +227,15 @@ def wipe_with_a_word_for_no(w, rnd, data):
 def hide_a_note_in_an_odd_block(w, rnd, data):
     """The person marked the note. How neatly the block is written does not matter."""
     number = rnd.randrange(10**6)
-    begin = rnd.choice(("---\n", "---\n---\n", "---\n\n---\n", "---\n---\n---\n", "\ufeff---\n", "--- \n", "---\t\n", "\n---\n"))
+    begin = rnd.choice(("---\n", "---\n---\n", "---\n\n---\n", "---\n---\n---\n", "\ufeff---\n", "--- \n", "---\t\n", "\n---\n",
+                        "---\nMy zoo\n---\n", "---\nMy zoo\n---\n\n", "---\nMy zoo\nand its birds\n---\n---\n", "---\nMy zoo\n", "--- "))
     inside = rnd.choice(("", "... soon\n", "# mine\n", "\n", "tags: [a]\n", "note: |\n  a\n  b\n", "- a\n", "title: W\n"))
     line = f"The secret zebra {number} stands here."
-    more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---"))
-    text = f"{begin}{inside}privacy: private\n{more}{end}\n{line}\n"
+    mark = rnd.choice(("privacy: private", "privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private"))
+    more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---", ""))
+    if begin == "--- ":
+        inside = ""
+    text = f"{begin}{inside}{mark}\n{more}{end}\n{line}\n"
     how = rnd.choice(("file", "file", "import", "paste"))
     shape = short(text.replace(line, "…"), 70)
     try:
@@ -606,6 +611,35 @@ def read_without_a_right_to_write(w, rnd, data):
             raise Broken(1, f"a chat in a folder that nobody may write starts without memory: {short(start.get('error', ''), 80)}")
         if w.tool("memory_capture", content="A line that cannot be written.").get("ok"):
             raise Broken(3, "a save into a folder that nobody may write says ok")
+    undone(w, look)
+
+
+@step(1)
+def ask_on_a_full_disk(w, rnd, data):
+    """Nothing can be written. What is there is still read, and it is there afterwards."""
+    path, index = known(w, rnd), w.vault / "knowledge_index.db"
+    w.tool("memory_search", query="any")
+
+    def look():
+        if rnd.random() < 0.3:  # a note changed too, so the index has work to do
+            w.write("Inbox/last line.md", "The last line before the disk was full.\n")
+        before, limits = index.read_bytes(), resource.getrlimit(resource.RLIMIT_FSIZE)
+        w.new_chat()
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1, limits[1]))
+        try:
+            why = w.finds(path)
+            start = w.tool("memory_session_start", task_hint=w.facts[path]["ask"])
+            capture = w.tool("memory_capture", content="A line that cannot be written.")
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        if why:
+            raise Broken(1, f"with a full disk a fact is not found: {why}")
+        if "error" in start or not start.get("not_saved"):
+            raise Broken(1, f"with a full disk a chat starts without memory: {short(start.get('error', ''), 80)}")
+        if capture.get("ok"):
+            raise Broken(3, "a save on a full disk says ok")
+        if index.read_bytes() != before or list(w.vault.glob("knowledge_index.db.corrupt-*")):
+            raise Broken(3, "a full disk takes the index away")
     undone(w, look)
 
 

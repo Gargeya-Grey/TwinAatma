@@ -68,7 +68,6 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 # the test changes it too.
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
-_RULE_LINE = re.compile(r"[ \t]*---[ \t]*(?:#.*)?\Z")
 _BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")
 _BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
@@ -486,6 +485,7 @@ def _says_private(lines) -> bool:
         return chr(number) if number < 0x110000 else ""
 
     said = _CODE.sub(sign, "\n".join(line for line in lines if line.strip()))
+    said = re.sub("[" + _WIDE_BREAKS + "]", "\n", said)
     named = dict(re.findall(r"&([^\s,\[\]{}&]{1,100})[ \t]+([^\n,{}\[\]]{1,200})", said))
     said = re.sub(r"\*([^\s,\[\]{}:]{1,100})", lambda alias: named.get(alias[1], alias[0]), said)
     said = re.sub(r"\n[ \t]*:(?=\s)", ":", _NODE_SIGN.sub("", said))  # `? key`, and its value on the next line
@@ -510,16 +510,25 @@ def _says_private(lines) -> bool:
     return False
 
 
+def _first_paragraph(below: list[str]) -> tuple[list[str], list[str]]:
+    """What stands before the next words, and the lines from there on."""
+    at = next((number for number, line in enumerate(below) if not _no_content(line) and not _BARE_RULE.match(line)), len(below))
+    return below[:at], below[at:]
+
+
+def _to_an_empty_line(lines: list[str]) -> list[str]:
+    return lines[:next((number for number, line in enumerate(lines) if not line.strip()), len(lines))]
+
+
 def _reason_below_an_empty_block(below: list[str]):
     """The question for a text whose first block holds nothing: the next block is the one that was meant.
 
     ``below`` begins with the line that closes the empty block. More rule lines, comments and
     empty lines can follow it.
     """
-    at = next((number for number, line in enumerate(below) if not _no_content(line) and not _BARE_RULE.match(line)), None)
-    if at is None:
+    above, rest = _first_paragraph(below)
+    if not rest:
         return None
-    above, rest = below[:at], below[at:]
     if _ODD_CONTROL.search("\n".join(above)):
         return "not_understood"
     opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
@@ -529,10 +538,8 @@ def _reason_below_an_empty_block(below: list[str]):
     if reason is None or together and (opened or closing and all(map(str.strip, inside))):
         return reason  # it stands below the rule line, with an end and no empty line: a block like any other
     # An ordinary text can begin here (`Date: 2026-12-28`, and then a sentence). Only a mark counts.
-    if not closing:
-        inside = inside[:next((number for number, line in enumerate(inside) if not line.strip()), len(inside))]
-    if opens_as_prose(inside):
-        return None
+    if not closing or opens_as_prose(inside):
+        inside = _to_an_empty_line(inside)
     return "marked" if closing and reason == "marked" and _is_read(inside) or _says_private(inside) else None
 
 
@@ -586,9 +593,14 @@ def metadata_reason(text: str = ""):
         return "not_understood"
     try:
         lines = _plain_lines(lines)
-        return None if opens_as_prose(lines) else "marked" if _tree_excludes(_entries(lines)) else None
+        if not opens_as_prose(lines):
+            return "marked" if _tree_excludes(_entries(lines)) else None
     except _NotUnderstood:
         return "not_understood"
+    # Words between two rule lines are no metadata, so the person can have written the mark beside
+    # them or directly below. Nobody can say what such lines are, so only a known word counts.
+    beside = lines if below else _to_an_empty_line(lines)
+    return "marked" if _says_private(beside) or _says_private(_to_an_empty_line(_first_paragraph(below)[1])) else None
 
 
 def marked_excluded(text: str = "", metadata=None) -> bool:
@@ -603,24 +615,32 @@ def metadata_excludes(metadata) -> bool:
     return isinstance(metadata, dict) and _pairs_exclude(metadata.items())
 
 
+_LINES_BELOW = 20  # so many lines are read below a block that is pasted into a text
+
+
 def holds_marked_block(text: str = "") -> bool:
     """True when a metadata block that says "do not remember" opens on any line.
 
     For a text that comes in. A note that is pasted after a line of introduction, in a
-    code fence, with a margin or as a quotation still holds its own block between two `---` lines. Only
-    a block that is marked counts here: two rule lines around other words are ordinary
-    writing. A note that is typed again in another shape is not recognised; the policy
-    does not judge meaning.
+    code fence, with a margin or as a quotation still holds its own block below a `---` line. Each
+    such line is asked the question of `metadata_reason`, with what stands directly below its block.
+    A form that is not read is no reason to refuse: rule lines around other words are ordinary
+    writing. There only a mark with a known word counts. A note that is typed again in another
+    shape is not recognised; the policy does not judge meaning.
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
     inside = [line.lstrip(" \t>\ufeff") for line in lines]
-    rules = [number for number, line in enumerate(inside) if _RULE_LINE.match(line) or line.strip() == "..."]
-    for start, end in zip(rules, rules[1:]):
-        if inside[start].strip() == "...":
+    rules = [number for number, line in enumerate(inside) if _BLOCK_CLOSING.match(line)]
+    for start, end in zip(rules, [*rules[1:], None]):
+        if inside[start].startswith("..."):
             continue
         margin = lines[start][:len(lines[start]) - len(inside[start])]
-        block = [line[len(margin):] if line.startswith(margin) else line for line in lines[start:end + 1]]
-        if metadata_reason("\n".join(block)) == "marked":
+        cut = [line[len(margin):] if line.startswith(margin) else inside[start + number] if not inside[start + number].strip() else line
+               for number, line in enumerate(lines[start:len(lines) if end is None else end + _LINES_BELOW])]
+        # Without a line that ends it, only a known word counts: a rule line also stands below a heading.
+        reason = metadata_reason("\n".join(cut)) if end is not None else "not_understood"
+        cut = _to_an_empty_line(cut) if end is None else cut
+        if reason == "marked" or reason and _says_private([cut[0][3:], *_to_the_closing(cut[1:])[0]]):
             return True
     return False
 

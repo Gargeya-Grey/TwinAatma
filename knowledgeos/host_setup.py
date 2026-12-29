@@ -620,7 +620,7 @@ def main(argv: list[str] | None = None, source_root: Path | None = None) -> int:
 
     from knowledgeos.vault_resolve import require_vault
 
-    parser = argparse.ArgumentParser(prog="knowledgeos setup-host")
+    parser = argparse.ArgumentParser(prog="twinaatma setup-host")
     parser.add_argument("--host", choices=HOSTS, default="cursor")
     parser.add_argument("--vault", type=Path, default=None)
     parser.add_argument("--transport", choices=["stdio"], default="stdio")

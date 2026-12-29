@@ -255,9 +255,37 @@ class ANoteAboutPrivacy(TempVaultCase):
                     self.assertIsNotNone(metadata_reason(note.replace("title: D", "tags:\n  - a")))
         # An empty block and an ordinary note below it, with a rule line in the middle.
         for body in ("# Title\n\nWords: some more.\n\n---\n\nThe end.\n", "Words: some more.\n\n---\n\nThe end.\n",
-                     "The key is not here.\nprivacy: private\n---\n", "- a: b\n- c\n---\n", "{x\n---\n", "Private: no\n---\n"):
+                     "The key is not here.\n\nprivacy: private\n---\n", "- a: b\n- c\n---\n", "{x\n---\n", "Private: no\n---\n"):
             with self.subTest(body=body):
                 self.assertIsNone(metadata_reason("---\n---\n\n" + body))
+
+    def test_a_mark_near_the_top_counts_whatever_stands_around_it(self):
+        """In the first block or directly below it, beside words of any kind, in any form of a mapping."""
+        from knowledgeos.remembering import holds_marked_block, metadata_reason
+
+        words = ("My title", "Two lines\nof words", "- one\n- two", "[A link](https://example.org)", "**Note:** it is short.", "> A quotation.",
+                 "A sentence with six words before: this", "")
+        signs = ("privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private", "tags: [a, private]",
+                 "vertraulich: true", '"priv\\u0061cy": private', "&a privacy: private", "{a: b,\n privacy: private}",
+                 "a word\u2028privacy: private")
+        for text in words:
+            head = f"---\n{text}\n" if text else "---\n"
+            for sign in signs:
+                for shape in (f"{head}---\n{sign}\n\n", f"{head}---\n\n{sign}\n\n", f"{head}---\n{sign}\n---\n", f"{head}...\n---\n{sign}\n---\n",
+                              f"{head}---\n--- {sign}\n---\n", f"{head}{sign}\n---\n", f"{head}{sign}\n\n", f"{head}\n{sign}\n---\n", f"--- {sign}\n{text}\n---\n",
+                              f"{head}---\n# A heading\n{sign}\n"):
+                    note = shape + "The zebra stands here.\n"
+                    with self.subTest(note=note):
+                        self.assertIsNotNone(metadata_reason(note))
+                        for before, margin in (("Copied:\n", ""), ("Look:\n\n", "> "), ("- a\n\n---\n\nWords.\n\n", ""), ("```\n", "  ")):
+                            pasted = before + "".join(margin + line + "\n" for line in note.splitlines())
+                            self.assertTrue(holds_marked_block(pasted), pasted)
+        # Metadata that was read has an end, and words about privacy are no mark.
+        for note in ("---\ntitle: A\n---\nprivacy: private\n\nMore.\n", "---\nMy title\n---\nPrivate: call mom\n\nMore.\n",
+                     "---\nMy title\n---\nThe harbour.\n\nprivacy: private\n", "---\nWe spoke about privacy: it matters.\n---\nMore.\n",
+                     "---\nMy title\n---\nVisibility: good, wind: low\n"):
+            with self.subTest(note=note):
+                self.assertIsNone(metadata_reason(note))
 
     def test_a_private_note_that_is_pasted_in_is_not_saved_as_an_ordinary_note(self):
         from knowledgeos.memory import MemoryAPI, dispatch

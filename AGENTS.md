@@ -94,7 +94,7 @@ the check first, so that it fails on the fault, then the code.
 | Rule | What enforces it |
 |---|---|
 | A profile draft is not a note | `tests/test_draft_is_not_memory.py`: every tool is in a table, and every direct file list is named |
-| A note is shared only when its whole metadata block is read | `tests/test_privacy_yaml_oracle.py` (needs PyYAML; blocks changed at random against a full parser) and `tests/test_privacy_metadata_comments.py` |
+| A note is shared only when its whole metadata block is read, and no known mark stands beside or directly below words at its top | `tests/test_privacy_yaml_oracle.py` (needs PyYAML; blocks changed at random against a full parser) and `tests/test_privacy_metadata_comments.py` |
 | The toolkit reads every file it writes, and so does a full YAML parser; a saved fact is read back under any title | `tests/test_privacy_metadata_comments.py`, class `WhatTheToolkitWrites` (random titles, read back with both) |
 | A text that holds a marked metadata block, at its start or further down, is not saved as an ordinary note | `tests/test_privacy_metadata_comments.py`, class `ANoteAboutPrivacy` |
 | Import does not enter a link while it walks, and names what it skips or withholds | `tests/test_import_memory.py` |
@@ -113,7 +113,7 @@ the check first, so that it fails on the fault, then the code.
 | A change of the profile outside an approval is told and asked about, and a yes writes exactly what the screen showed | `tests/test_profile_changes.py` |
 | Setup runs again on any day and any disk, and a new vault takes nothing over from a deleted one | `tests/test_setup_again.py` |
 | An argument of another type is used in its one clear meaning or refused by name, and nothing is dropped | `tests/test_odd_arguments.py`: every tool, every argument, a list of odd values |
-| What a person meets in ordinary use works: odd titles, a second summary, a read-only vault | `tests/test_everyday_faults.py` |
+| What a person meets in ordinary use works: odd titles, a second summary, a read-only vault, a disk that takes no byte | `tests/test_everyday_faults.py` |
 | The value of today answers, also a question in the words of an old one, and says what was true before. Words of somebody else are marked, and a question that an assistant added to a note is shown nowhere | `tests/test_todays_value.py` |
 | The nine promises hold on random days | `tests/test_life.py` (short); `python tests/life/life.py --lives 300 --steps 40` before a release. A fault found in another way first becomes a step or a line of data there |
 | A seeded defect names code that exists, and its check still fails on it | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` and `python tests/seeded_faults.py` |

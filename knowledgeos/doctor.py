@@ -533,7 +533,10 @@ def run_doctor(vault: Path) -> int:
         state = "unsafe"
     if state == "unsafe":
         pass
-    elif state == "ok":
+    elif state in ("ok", "unwritable"):
+        if state == "unwritable":
+            print("  [WARNING] The index cannot be written: the disk is full, or the folder is read-only.")
+            print("          Search still answers from it. New notes are found when it can be written again.")
         # Shaped right is not the same as *holding the vault*. An index that is empty —
         # or missing most of its notes — answers every search with `[]`, which reads as
         # "nothing matches" and is the most confidently wrong answer the product can

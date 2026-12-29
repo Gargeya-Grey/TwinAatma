@@ -88,13 +88,31 @@ def _turns(value: str) -> int:
     return sum(a != b for a, b in zip(kinds, kinds[1:]))
 
 
+def _is_a_placeholder(value: str) -> bool:
+    """Whether a value only stands for a secret: `your-api-key`, `xxxxxxxx`, `<token>`.
+
+    A random token can hold `xxx` or `your` by chance. So the word is taken out, and the
+    rest is judged: when it is still as mixed as a random text, the value is a secret.
+    """
+    if not _PLACEHOLDER.search(value):
+        return False
+    if re.search(r"A-Z|a-z|\.\.\.|…|\*\*\*", value):
+        return True  # a pattern for tokens, or one that is shown in part
+    if value.startswith("eyJ") and value.count(".") == 2:
+        value = value.rpartition(".")[2]  # the first two parts of a web token are no secret
+    rest = re.sub(r"[^A-Za-z0-9]", "", _PLACEHOLDER.sub("", value))
+    words_in_one_case = re.sub(r"[A-Z][a-z]{2,}", lambda word: word[0].lower(), rest)
+    turns = _turns(words_in_one_case)
+    return turns < 4 or turns * 6 < len(rest)
+
+
 def _is_secret(value: str, sure: bool) -> bool:
     """Whether a value beside a word such as "password" is one. ``sure``: `:`, `=` or "is" stands between."""
     written = value
     value = value.strip(".,;:!)]}(。、\"'`*").rstrip("です입니다है")
     if len(value) < 6 or not _DIGIT.search(value) and (value.islower() or value.isupper()):
         return False  # the cheap question first: no rule below takes a word in one case for a secret
-    if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re.search(r"[A-Za-z0-9]", value):
+    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(value) or not re.search(r"[A-Za-z0-9]", value):
         return False
     if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|[A-Za-z]:\\|\d{4}-\d\d-\d\d(?:T[\d:.Z+-]+)?\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
         return False  # a call, a field of an object, an address, a path, a date
@@ -192,14 +210,14 @@ def holds_credential(text: str) -> bool:
             text = "".join(sign for sign in text if unicodedata.category(sign) != "Cf")
     small = text.replace("İ", "i").lower()  # the one letter that gets longer: the places in both texts must agree
     # Each question starts with a cheap one, because every request reads every note.
-    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):
+    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):
         return True
     if "private key" in small and _PRIVATE_KEY.search(text):
         return True
-    if "://" in text and any(not _PLACEHOLDER.search(found[1]) and not re.fullmatch(r"[a-z_]+", found[1])
+    if "://" in text and any(not _is_a_placeholder(found[1]) and not re.fullmatch(r"[a-z_]+", found[1])
                              for found in _ADDRESS.finditer(text)):
         return True
-    if "bearer" in small and any(not _PLACEHOLDER.search(found[1]) and any(c.isdigit() for c in found[1])
+    if "bearer" in small and any(not _is_a_placeholder(found[1]) and any(c.isdigit() for c in found[1])
                                  for found in _BEARER.finditer(text)):
         return True
     if any(stem in small for stem in _STEMS) and _labelled(text, small):

@@ -675,6 +675,26 @@ kept back, and about half the words.
 with many facts, of which one changed, is given as it is. A note that was saved without questions
 (by hand, by an import, by an older version) is found by its own words only.
 
+### Decisions of 29 December 2026: after the first verdict on 0.6.0
+
+An independent reviewer attacked the released version and said "not finished". The faults and what
+was changed as a rule, not as a case:
+
+- **A mark beside words counts.** The reader took two rule lines around a title for ordinary writing and
+  stopped there, so a mark below them was not seen. Now every form that is not a mapping is asked one
+  question: does a mark with a known word stand in it or in the first lines below it? The same question
+  is asked of a text that is pasted. A note that explains privacy marks at its very top is kept private; that is
+  the cheaper mistake, and `twinaatma doctor` counts it.
+- **A chance word does not excuse a key.** A random key can hold `xxx` or `your`. The word is taken out and the rest
+  is judged by how mixed it is.
+- **An index is given up only when a new one can be written.** Every error of the database used to mean "broken", so a
+  full disk put a sound index away. Now a sound index that cannot be written is read as it is, a new one is
+  tried only after a file of its size could be written, and a build that fails puts the old one back.
+  The test limits the size of a file in the operating system. The earlier one replaced a function of ours, and
+  so it could not find this.
+- Every help text names the command `twinaatma`. Files of imported notes keep their
+  names made of a number: it is what stops a second import from saving a fact twice.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)

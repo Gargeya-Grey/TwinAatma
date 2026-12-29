@@ -321,6 +321,43 @@ class EverydayFaults(TempVaultCase):
         self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
         self.assertIn("nothing", start["not_saved"])
 
+    @unittest.skipIf(os.name == "nt", "needs a limit for the size of a file")
+    def test_a_disk_that_takes_no_byte_leaves_the_index_and_the_answers(self):
+        """The operating system refuses each write. A stand-in for one function of ours did not find this."""
+        import resource
+
+        saved = self.call("memory_capture", content="The heron stands in the pond.")["path"]
+        index = self.vault / "knowledge_index.db"
+        limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+        for case in ("the same notes", "a new note", "no index"):
+            self.call("memory_search", query="heron")
+            if case == "a new note":
+                (self.vault / "Inbox" / "crane.md").write_text("The crane is new.\n", encoding="utf-8")
+            elif case == "no index":
+                index.unlink()
+            before = index.read_bytes() if index.exists() else None
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1, limits[1]))
+            try:
+                start = self.call("memory_session_start", task_hint="Where is the heron?")
+                found = self.call("memory_search", query="heron")
+                kept = self.call("memory_capture", content="One more line.")
+                code, told = self.doctor()
+            finally:
+                resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+            with self.subTest(case=case):
+                self.assertNotIn("error", start)
+                self.assertTrue(start["context"]["self"]["sections"])
+                self.assertIn("nothing", start["not_saved"])
+                self.assertFalse(kept.get("ok"), kept)
+                self.assertEqual(list(self.vault.glob("knowledge_index.db.corrupt-*")), [])
+                self.assertEqual(index.read_bytes() if index.exists() else None, before)
+                if before:
+                    self.assertEqual([row["path"] for row in start["context"]["relevant"]["ranked"]], [saved])
+                    self.assertEqual([row["path"] for row in found["ranked"]], [saved])
+                    self.assertNotIn("quarantined", told)
+                    self.assertIn("cannot be written", told)
+        self.assertEqual([row["path"] for row in self.call("memory_search", query="crane")["ranked"]], ["Inbox/crane.md"])
+
     def test_the_side_files_of_a_mac_are_no_notes(self):
         # On a USB stick macOS keeps the attributes of `x.md` in `._x.md`. That is no text of the person.
         from knowledgeos.importer import import_path

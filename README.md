@@ -69,7 +69,8 @@ twinaatma setup-host --host codex --global
 
 For Claude Code this also adds two entries under `hooks` in `~/.claude/settings.json`, so that
 your memory is read before each answer. Add `--print` to see what a step would do. For Cursor,
-open the vault folder in it. [Other hosts](docs/reference.md#what-setup-changes) take one
+open the vault folder in it. The assistant lists the server as `knowledgeos`, the name of the
+toolkit inside. [Other hosts](docs/reference.md#what-setup-changes) take one
 more step.
 
 **4. Chat.** Start a new chat in any folder and tell the assistant something to remember, in any
@@ -117,7 +118,8 @@ What it says, also where TwinAatma loses:
 
 - One big file finds everything, and costs its whole length in every chat.
 - Finding comes mostly from one idea: your assistant saves each fact with a few questions that it
-  answers. A page search that is given the same questions finds one fact more.
+  answers, also in English when the fact is in another language. A page search that is given the
+  same questions finds one fact more.
 - What is left to TwinAatma is that it knows which value is true today, keeps a private note to
   itself, and says it in about half the words.
 - It costs about 2,100 words in each new chat, for the tools and the rules. In a chat where you

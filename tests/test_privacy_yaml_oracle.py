@@ -335,8 +335,9 @@ class ChangedAtRandom(unittest.TestCase):
                           f"parsed: {first_document(text)!r}")
             if found == "agree" and text == note(block) and len(pool) < 3000 and rng.random() < 0.05:
                 pool.append(block)
-        # The hunt means nothing when most texts are withheld or cannot be parsed.
-        self.assertGreater(counts["agree"], self.ROUNDS // 5, counts)
+        # The hunt means nothing when most texts are withheld or cannot be parsed. Words around a known
+        # mark are withheld too, although a full parser sees only words there.
+        self.assertGreater(counts["agree"], self.ROUNDS // 6, counts)
         self.assertGreater(counts["withheld"], self.ROUNDS // 10, counts)
 
     def test_no_changed_block_is_shared_against_the_full_parser_seed_one(self):

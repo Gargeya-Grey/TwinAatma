@@ -110,8 +110,8 @@ A note also stays private when its metadata has a form that the toolkit does not
 `{...}` mapping that is not JSON, a tag, an anchor). Write plain `key: value` lines to share it.
 `doctor` tells you about these notes.
 
-Two rule lines with nothing or only a title between them are no metadata. When a mark such as
-`privacy: private` stands directly below them, the note is private too.
+Two rule lines with nothing or only words between them are no metadata. When a mark such as
+`privacy: private` stands beside those words or in the first lines below them, the note is private too.
 
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.
@@ -127,7 +127,8 @@ assistant. Recognised are:
 - a card number, a door code, recovery codes and the words of a wallet
 
 A number about such a thing (`token_count=4200`, `password_length=12`) and a name made of words
-(`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text.
+(`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text. So is a word that stands
+for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
 Not recognised are a password of ordinary words ("my password is sunshine"), a short one
 ("hunter2"), a password with no such word beside it, a bank account number and the number of a
@@ -139,7 +140,8 @@ One file that cannot be read takes nothing else away. `twinaatma doctor` names e
 not in memory although you did not ask for that, with the reason and what brings it back: an old
 encoding, a missing right, a link, a file with two names. An answer to an assistant says how many
 there are. In a vault that cannot be written, or on a full disk, a chat starts with your profile
-and your notes, questions are answered, and the assistant hears that nothing is kept.
+and your notes, questions are answered, and the assistant hears that nothing is kept. The search
+index stays as it is until it can be written again.
 
 ## How a change to your profile is decided
 

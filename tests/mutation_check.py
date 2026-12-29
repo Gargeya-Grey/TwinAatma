@@ -388,7 +388,7 @@ MUTATIONS = [
         # reported `ok` and every search comes back empty.
         "ops.a_directory_where_the_index_belongs_is_an_error",
         "knowledgeos/indexer.py",
-        '''    return "ok" if index_schema_problem(db_path) is None else "corrupt"''',
+        '''    return written if index_schema_problem(db_path) is None else "corrupt"''',
         '''    return "ok"''',
     ),
     (

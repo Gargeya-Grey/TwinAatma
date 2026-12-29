@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Iterator
 
 from knowledgeos.data_ops import is_side_file, personal_note_paths
-from knowledgeos.database import checked_database_path, connect_database
+from knowledgeos.database import ReadOnlyDatabase, checked_database_path, connect_database, is_busy, takes_new_data
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.words import composed, spaced, unspaced
@@ -520,7 +520,7 @@ def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> 
         return True, "index_digest_missing"
     db_path = vault / DB_NAME
     state = index_state(db_path)
-    if state != "ok":
+    if state not in ("ok", "unwritable"):
         return True, "index_" + state
     try:
         conn = connect_database(db_path, timeout=2.0)
@@ -698,9 +698,12 @@ def index_schema_problem(db_path: Path | str) -> str | None:
 
 
 def index_state(db_path: Path | str) -> str:
-    """One of ``ok``, ``missing``, ``corrupt``, ``locked``.
+    """One of ``ok``, ``missing``, ``corrupt``, ``locked``, ``unwritable``.
 
     Unsafe filesystem paths raise ValueError and are never quarantined.
+
+    ``unwritable`` is a sound index on a full disk or in a folder without the right to write.
+    It is read as before.
 
     ``locked`` is not corruption: another process is using the database and we
     must not move it aside.
@@ -723,24 +726,25 @@ def index_state(db_path: Path | str) -> str:
         return "missing"
     try:
         conn = connect_database(db_path, timeout=LOCK_PROBE_SECONDS)
+        written = "unwritable" if isinstance(conn, ReadOnlyDatabase) else "ok"
         try:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute("ROLLBACK")
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute("ROLLBACK")
+            except sqlite3.OperationalError as exc:
+                if is_busy(exc):
+                    return "locked"
+                written = "unwritable"
             conn.execute("SELECT count(*) FROM notes").fetchone()
             conn.execute("SELECT count(*) FROM notes_fts").fetchone()
         finally:
             conn.close()
-    except sqlite3.OperationalError as exc:
-        message = str(exc).lower()
-        if "locked" in message or "busy" in message:
-            return "locked"
-        return "corrupt"
-    except sqlite3.DatabaseError:
-        return "corrupt"
+    except sqlite3.DatabaseError as exc:
+        return "locked" if is_busy(exc) else "corrupt"
     # Locked is decided by the probe above; everything else must also be *shaped* like an
     # index. `BEGIN IMMEDIATE` succeeds on a database with the wrong tables, and `doctor`
     # then reported it healthy while `decisions()` raised `no such column: type`.
-    return "ok" if index_schema_problem(db_path) is None else "corrupt"
+    return written if index_schema_problem(db_path) is None else "corrupt"
 
 
 # --------------------------------------------------------------------------- #
@@ -771,6 +775,16 @@ def _quarantine(db_path: Path) -> Path | None:
         except OSError:
             return None
     return None
+
+
+def _take_back(db_path: Path, backup: Path | None) -> None:
+    """After a build that failed: no half index stays, and the old one is where it was."""
+    for suffix in ("", "-wal", "-shm"):
+        with contextlib.suppress(OSError):
+            Path(str(db_path) + suffix).unlink()
+        if backup:
+            with contextlib.suppress(OSError):
+                Path(str(backup) + suffix).replace(str(db_path) + suffix)
 
 
 class IndexBusyError(TimeoutError):
@@ -988,10 +1002,10 @@ def _update_index(vault: Path, sources: dict[Path, list[Any]] | None,
                 conn.execute("BEGIN IMMEDIATE")
                 trusted = index_digest(conn) == stored["index"]
             except sqlite3.Error as exc:
-                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                if is_busy(exc):
                     raise
                 trusted = False
-            if not trusted:
+            if not trusted or isinstance(conn, ReadOnlyDatabase):
                 return None
             sources = observe_sources(vault) if sources is None else sources
             files = stored["files"]
@@ -1105,19 +1119,27 @@ def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = Non
         state = index_state(db_path)
         if state == "corrupt" and is_of_an_older_version(db_path):
             state = "ok"
-        if state == "corrupt" or state == "ok" and not _can_be_emptied(db_path):
+        if state != "ok" and not takes_new_data(vault, db_path.stat().st_size if db_path.exists() else 0):
+            raise OSError("The disk is full, or the memory folder takes no writes")
+        backup = None
+        if state in ("corrupt", "unwritable") or state == "ok" and not _can_be_emptied(db_path):
             backup = _quarantine(db_path)
             if backup is None:
                 raise OSError("The unusable note index could not be moved aside; it may still be open")
             print(f"Moved unusable index to {backup.name}", file=sys.stderr)
 
-        conn = connect_database(db_path, timeout=30.0)
         try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA busy_timeout=15000")
-            counts, signatures = _write_index(conn, vault, md_files, lookup)
-        finally:
-            conn.close()
+            conn = connect_database(db_path, timeout=30.0)
+            try:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA busy_timeout=15000")
+                counts, signatures = _write_index(conn, vault, md_files, lookup)
+            finally:
+                conn.close()
+        except Exception:
+            if backup or state == "missing":
+                _take_back(db_path, backup)
+            raise
         final_state = index_state(db_path)
         if final_state != "ok":
             raise OSError(f"The rebuilt note index is not usable ({final_state})")

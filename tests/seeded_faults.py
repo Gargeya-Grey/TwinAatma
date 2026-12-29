@@ -98,9 +98,9 @@ FAULTS = [
     Fault("two harmless rules hide the whole profile", "test_left_out", "learn_rules_about_people learn_a_rule", (WORD_RULE, RELEASE_WHOLE)),
     Fault("one excerpt refuses a whole search", "test_left_out", "write_a_list_of_things save forget", (WORD_RULE, RELEASE_WHOLE)),
     Fault("a placeholder counts as a key, and nobody is told", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", '''    if _RATE.fullmatch(value) or value[0] in "@#" or _PLACEHOLDER.search(value) or not re''', '''    if value[0] in "@#" or not re'''),
-        (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''', '''    if any(_ISSUED.finditer(text)):'''),
-        (K + "credentials.py", '''any(not _PLACEHOLDER.search(found[1]) and any(c.isdigit() for c in found[1])
+        (K + "credentials.py", '''    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(value) or not re''', '''    if value[0] in "@#" or not re'''),
+        (K + "credentials.py", '''    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):''', '''    if any(_ISSUED.finditer(text)):'''),
+        (K + "credentials.py", '''any(not _is_a_placeholder(found[1]) and any(c.isdigit() for c in found[1])
 ''', '''any(True
 '''))),
     Fault("a new vault at the place of a deleted one keeps the old list", "test_left_out", "save forget begin_again_in_the_same_place", (
@@ -161,7 +161,7 @@ FAULTS = [
         return False
     odd ='''),)),
     Fault("usual passwords and keys are saved", "test_credentials", "save_a_secret", (
-        (K + "credentials.py", '''    if any(not _PLACEHOLDER.search(found[0]) for found in _ISSUED.finditer(text)):''',
+        (K + "credentials.py", '''    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):''',
          '''    if any(found[0].startswith("sk-") for found in _ISSUED.finditer(text)):'''),
         (K + "credentials.py", "    if _PIN_WORD.search(small) and _pins(text) or _NUMBERS.search(text) and _cards(text):\n", "    if False:\n"))),
     Fault("the name of a note that just became private is given once", "test_left_out", "- the start of a chat gives an assistant no such reason any more", (
@@ -251,7 +251,8 @@ FAULTS = [
                 headings.append''', '''            if previous and previous[0].isalnum():
                 headings.append'''))),
     Fault("a read-only vault answers with nothing", "test_everyday_faults", "save read_without_a_right_to_write", (
-        (K + "database.py", "    if path.exists() and not (os.access", "    if False and not (os.access"),)),
+        (K + "database.py", "    if not there or os.access(path, os.W_OK)", "    if True or os.access(path, os.W_OK)"),
+        (K + "database.py", "            if is_busy(error):\n", "            if True:\n"))),
     Fault("forgetting the newer note takes the older one away", "test_left_out", "correct_and_forget_the_new_one", (
         (K + "remembering.py", '''            replaced = {} if self.read(self.vault / record["replacement"]) is None else {''', '''            replaced = {} if False else {'''),)),
     Fault("doctor passes a vault in which nothing can be saved", "test_everyday_faults", "break_the_folder", (
@@ -400,6 +401,20 @@ FAULTS = [
         (K + "answers.py", """    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:""", """    if not (short.get("drift_tick") or {}).get("proposed"):"""))),
     Fault("forgetting a note hides another that answers the same question", "test_todays_value", "forget_one_of_two_with_the_same_question", (
         (K + "remembering.py", "phase proposal_target questions\"\"\".split())", "phase proposal_target\"\"\".split())"),)),
+    Fault("a mark below a framed title is not seen", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", """ if _says_private(beside) or _says_private(_to_an_empty_line(_first_paragraph(below)[1])) else None""", """ if _says_private(beside) else None"""),)),
+    Fault("a mark in braces beside words is not seen", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", """ if _says_private(beside) or _says_private(""", """ if _says_private("""),)),
+    Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", """        if reason == "marked" or reason and _says_private(""", """        if reason == "marked" or False and _says_private("""),)),
+    Fault("a chance word in a key excuses it", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", """    return turns < 4 or turns * 6 < len(rest)""", """    return True"""),)),
+    Fault("a full disk takes the index away", "test_everyday_faults", "save ask_on_a_full_disk", (
+        (K + "database.py", """            conn.close()
+        except sqlite3.DatabaseError:""", """            return conn
+        except sqlite3.DatabaseError:"""),
+        (K + "indexer.py", """        if state != "ok" and not takes_new_data(""", """        if False and not takes_new_data("""),
+        (K + "indexer.py", """                _take_back(db_path, backup)""", """                pass"""))),
 ]
 
 
