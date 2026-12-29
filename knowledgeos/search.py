@@ -311,7 +311,7 @@ def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool 
         return {"error": f"index missing: {db_path}"}
     conn.row_factory = sqlite3.Row
     try:
-        whole, by_words = _candidates(conn, query, other_words, limit, policy.state["superseded"], context)
+        whole, by_words = _candidates(conn, query, other_words, limit, policy.superseded, context)
     except sqlite3.OperationalError as error:
         whole, by_words = [], []
         results["fts_error"] = str(error)
@@ -400,7 +400,7 @@ def same_topic(api: Any, saved: str, words: str, questions: list[str]) -> list[d
     policy = RememberingPolicy(api.vault)
     with contextlib.closing(open_index(api.db_path, timeout=2.0)) as conn:
         conn.row_factory = sqlite3.Row
-        rows = _found_by_words(conn, words, questions, _MOST_SAME + _SCAFFOLD_POOL, policy.state["superseded"])
+        rows = _found_by_words(conn, words, questions, _MOST_SAME + _SCAFFOLD_POOL, policy.superseded)
     itself = next((row["score"] for row in rows if row["path"] == saved), 0.0)
     others = [row for row in without_scaffold(rows) if row["path"] not in (saved, "People/Self.md")]
     near = [row for row in others if row["score"] >= max(_NEAR_ITSELF * itself, _NEAR_THE_BEST * others[0]["score"])]

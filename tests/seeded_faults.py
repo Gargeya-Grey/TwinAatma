@@ -317,7 +317,7 @@ FAULTS = [
     Fault("no settings file is made on a disk without links", "test_claude_hook", "- a life changes no settings of a host", (
         (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
     Fault("a short sentence behind a date, a name or a tick box comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
+        (K + "remembering.py", "for words in (sentence, *_parts(sentence, cells=cells)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
     # ---------------------------------------------------------------- found by an update from 0.5.2
@@ -327,7 +327,7 @@ FAULTS = [
         (K + "memory.py", "        if self._waiting is not None:", "        if False:"),)),
     # ---------------------------------------------------------------- the value of today (0.6.0)
     Fault("a value that was replaced is given as true", "test_todays_value", "correct change_a_value_three_times", (
-        (K + "memory.py", "                    current = answers.current_of(policy.state[\"superseded\"], relative) if needle else relative\n",
+        (K + "memory.py", "                    current = answers.current_of(policy.superseded, relative) if needle else relative\n",
          "                    current = relative\n"),
         (K + "memory.py", "text = policy.read(path, historical=current != relative)", "text = policy.read(path)"))),
     Fault("a question in the words of an old value finds nothing", "test_todays_value", "correct change_a_value_three_times", (
@@ -370,8 +370,7 @@ FAULTS = [
     Fault("a list of notes does not say which words are somebody else's", "test_todays_value", "save_words_of_somebody_else ask_with_an_odd_count", (
         (K + "memory.py", "                answers.mark(updated, frontmatter)\n", "                if needle:\n                    answers.mark(updated, frontmatter)\n"),)),
     Fault("an old value that somebody else wrote is given as the person's", "test_todays_value", "save_words_of_somebody_else", (
-        (K + "answers.py", """            found.append(mark({"until":""", """            found.append(mark({}, {}) or {"until":"""),
-        (K + "answers.py", """"text": quote(said(body), EARLIER_CHARS)}, frontmatter))""", """"text": quote(said(body), EARLIER_CHARS)})"""))),
+        (K + "answers.py", """"text": quote(said(body), EARLIER_CHARS)}, frontmatter)""", """"text": quote(said(body), EARLIER_CHARS)}, {})"""),)),
     Fault("an old value names the newer note that is private", "test_todays_value", "correct_and_hide_the_new_one", (
         (K + "remembering.py", """{} if self.read(self.vault / record["replacement"]) is None else {""",
          """{} if record["replacement"] in self.state["forgotten"] else {"""),)),
@@ -395,7 +394,7 @@ FAULTS = [
     Fault("questions that are not kept still name a neighbour", "test_todays_value", "- a wrong neighbour breaks no promise", (
         (K + "search.py", "if question.strip()][:MOST_QUESTIONS]", "if question.strip()]"),)),
     Fault("the links that a person wrote are left out of an answer", "test_todays_value", "- a life looks for words of the text only", (
-        (K + "answers.py", r"""\n- \[Inbox Index\]\(_Index\.md\)\n- \[Self\]\(\.\./People/Self\.md\)\s*\Z""", r"""(?:\n- \[[^\n]*)*\s*\Z"""),)),
+        (K + "answers.py", r"""\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z""", r"""(?:\n- \[[^\n]*)*\s*\Z"""),)),
     Fault("the start of a chat leaves out the name and an error", "test_todays_value", "- a life reads no name and has no such error", (
         (K + "answers.py", """**({"title": title} if title else {})""", "**{}"),
         (K + "answers.py", """    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:""", """    if not (short.get("drift_tick") or {}).get("proposed"):"""))),
@@ -438,6 +437,31 @@ FAULTS = [
         (K + "indexer.py", """            _build_in_memory(vault, sources)
 """, """            pass
 """),)),
+    # ---------------------------------------------------------------- found by the verdict on 0.6.1
+    Fault("a sentence of three words behind a name can be said again", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", "(len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "len(parts) == 1]"),)),
+    Fault("forgetting a note hides every note with the name of the same client", "test_privacy_policy", "- the texts of a life hold few names of three words", (
+        (K + "remembering.py", " and (len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "]"),)),
+    Fault("an old value is true again when its note is moved", "test_moved_and_odd_notes", "save correct tidy_up", (
+        (K + "remembering.py", "            return self._listed.find(relative, self._known_by(sha256, text))\n", "            return None\n"),)),
+    Fault("a copy of an old value is given as true", "test_moved_and_odd_notes", "save correct tidy_up", (
+        (K + "remembering.py", "        if sha256 in self._by_text:\n", "        if False:\n"),
+        (K + "remembering.py", "            if known[\"words\"]:\n", "            if False:\n"))),
+    Fault("the new value does not answer an old question after it was moved", "test_moved_and_odd_notes", "- it says less, and nothing untrue", (
+        (K + "remembering.py", "            now = self._moved.get(record[\"replacement\"], name)\n", "            now = name\n"),)),
+    Fault("a note that a person wrote is true again when it is moved and written on", "test_moved_and_odd_notes", "- a life writes on no old note", (
+        (K + "remembering.py", "            elif gone and known[\"says\"]:\n", "            elif False:\n"),)),
+    Fault("a note that was made from an old one is hidden", "test_moved_and_odd_notes", "- a life makes no note from another", (
+        (K + "remembering.py", "            if gone and known[\"moment\"]:\n", "            if known[\"moment\"]:\n"),)),
+    Fault("a value that is true again is hidden as the old one", "test_moved_and_odd_notes", "- a life says each fact once", (
+        (K + "memory.py", """timestamp: {datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}""", "timestamp: {today}T00:00:00Z"),)),
+    Fault("a note with a colon or capitals in its name cannot be forgotten", "test_moved_and_odd_notes", "decide_about_a_note_with_an_odd_name", (
+        (K + "remembering.py", "            and value.lower().endswith(\".md\"))", "            and \":\" not in value and value.endswith(\".md\"))"),)),
+    Fault("a quotation of an import does not say where it came from", "test_todays_value", "- the simulator marks what is saved, not what is imported", (
+        (K + "importer.py", "\"import:\" + key, source=origin + context)", "\"import:\" + key)"),
+        (K + "answers.py", "\"imported\" in frontmatter[\"tags\"]:", "False:"))),
+    Fault("a short or a long rule is not drafted, and nobody is told", "test_import_memory", "- the count of a report breaks no promise", (
+        (K + "importer.py", "    if len(rule.split()) < 2:\n", "    if not 3 <= len(rule.split()) <= 40 or len(rule) > 200:\n"),)),
 ]
 
 

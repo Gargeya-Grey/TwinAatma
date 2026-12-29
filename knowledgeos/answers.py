@@ -16,7 +16,7 @@ MOST_EARLIER = 2
 _GOOD = 0.8
 
 # What `capture` writes around the words of the person.
-_LINKS_FOOTER = re.compile(r"\n## Links\n- \[Inbox Index\]\(_Index\.md\)\n- \[Self\]\(\.\./People/Self\.md\)\s*\Z")
+_LINKS_FOOTER = re.compile(r"\n## Links\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z")
 _HEAD = re.compile(r"\A\s*# ([^\n]*)\n+")
 
 
@@ -40,6 +40,9 @@ def said_on(frontmatter: dict[str, Any]) -> str:
 def came_from(frontmatter: dict[str, Any]) -> str:
     """Where a text comes from that is not the person's own: a page, a mail, a document."""
     source = frontmatter.get("source") or ""
+    if not source and isinstance(frontmatter.get("tags"), list) and "imported" in frontmatter["tags"]:
+        # Before 0.6.2 an import wrote this only into the text, where a quotation can leave it out.
+        source = next((str(tag)[5:] for tag in frontmatter["tags"] if str(tag).startswith("from-")), "an import")
     return " ".join(str("; ".join(map(str, source)) if isinstance(source, list) else source).split())[:120]
 
 
@@ -70,7 +73,8 @@ def earlier(policy: Any, path: str, most: int, quote: Callable[[str, int], str],
     from knowledgeos.parser import split_frontmatter
 
     before: dict[str, list[str]] = {}
-    for old, record in policy.state["superseded"].items():
+    replaced = policy.superseded
+    for old, record in replaced.items():
         before.setdefault(record["replacement"], []).append(old)
     order, waiting = [], [path]
     while waiting:
@@ -84,11 +88,13 @@ def earlier(policy: Any, path: str, most: int, quote: Callable[[str, int], str],
         if len(found) == most:
             break
         text = policy.read(policy.vault / old)
-        newer = policy.read(policy.vault / policy.state["superseded"][old]["replacement"])
+        newer = policy.read(policy.vault / replaced[old]["replacement"])
         if text is not None:
             frontmatter, body = split_frontmatter(text)
-            found.append(mark({"until": said_on(split_frontmatter(newer)[0]) if newer else "",
-                               "text": quote(said(body), EARLIER_CHARS)}, frontmatter))
+            row = mark({"until": said_on(split_frontmatter(newer)[0]) if newer else "",
+                        "text": quote(said(body), EARLIER_CHARS)}, frontmatter)
+            if row not in found:  # a copy of the old note says nothing more
+                found.append(row)
     return found
 
 

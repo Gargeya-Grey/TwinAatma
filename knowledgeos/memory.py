@@ -320,7 +320,7 @@ class MemoryAPI:
                         continue
                     # A question can use the words of a value that is no longer true. The note
                     # that replaced it answers, and says what was true before.
-                    current = answers.current_of(policy.state["superseded"], relative) if needle else relative
+                    current = answers.current_of(policy.superseded, relative) if needle else relative
                     text = policy.read(path, historical=current != relative)
                     today = path if current == relative else self._resolve(current)
                     new_text = text if current == relative else policy.read(today, historical=False)
@@ -873,7 +873,7 @@ schema: knowledgeos-v0.2
 status: draft
 created: {today}
 updated: {today}
-timestamp: {today}T00:00:00Z
+timestamp: {datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}
 tags: {tags_yaml}
 project:
 {_metadata_line("source", source)}{_metadata_line("questions", questions)}---
@@ -889,10 +889,12 @@ project:
         try:
             from knowledgeos.textio import atomic_write
             if path.exists() and request_id:
-                _, existing_body = split_frontmatter(path.read_text(encoding="utf-8"))
+                existing, existing_body = split_frontmatter(path.read_text(encoding="utf-8"))
                 _, expected_body = split_frontmatter(text)
                 if existing_body != expected_body:
                     return {"error": "request_id was already used for different capture content"}
+                if answers.came_from(existing) != answers.came_from(split_frontmatter(text)[0]):
+                    return {"error": "request_id was already used for these words with another source"}
             else:
                 atomic_write(path, text)
         except OSError as exc:

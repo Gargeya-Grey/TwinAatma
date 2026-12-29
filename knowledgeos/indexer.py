@@ -312,7 +312,7 @@ def observe_sources(vault: Path) -> Sources:
     The whole file is read and hashed. A same-size edit inside one filesystem timestamp
     tick, or by a tool that keeps the time, is invisible to size and time alone.
     """
-    from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource
+    from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource, notes_seen
 
     policy = RememberingPolicy(vault)
     sources = Sources()
@@ -322,6 +322,7 @@ def observe_sources(vault: Path) -> Sources:
             sources.left_out[path.relative_to(vault).as_posix()] = observed.reason
         elif isinstance(observed, _AdmittedSource):
             sources[path] = list(observed.signature)
+    notes_seen(vault, {path.relative_to(vault.resolve()).as_posix(): signature[-1] for path, signature in sources.items()})
     return sources
 
 

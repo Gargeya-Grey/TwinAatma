@@ -279,6 +279,39 @@ class WhoseWords(Answers):
         for part in value if isinstance(value, list) else ():
             yield from self.notes_in(part)
 
+    def test_an_import_is_marked_however_little_of_it_is_quoted(self):
+        from knowledgeos import importer
+        from knowledgeos.claude_hook import prompt_context
+
+        source = self.root / "memory.md"
+        source.write_text("- The marigold plan starts on Friday. " + "Everyone is welcome to bring friends and family with them. " * 12
+                          + "\n- Always water the marigold.\n", encoding="utf-8")
+        report = importer.import_path(MemoryAPI(self.vault), source, "Rehearsal notes")
+        self.write("Inbox/of-0.6.1.md", "---\ntags: [imported, from-rehearsal-notes]\n---\n\n# Marigold\n\nThe marigold of old "
+                                        "stands here.\n\nImported from Rehearsal notes.\n")
+        rows = self.rows("marigold")
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            self.assertRegex(row.get("from", ""), r"(?i)rehearsal.notes", row)
+        self.assertEqual(prompt_context(MemoryAPI(self.vault), "when does the marigold plan start").count("not their words"), 3)
+        listed = self.tool("memory_timeline")
+        self.assertEqual({path for path in report["paths"] if f"'path': '{path}'" in str(listed)}, set(report["paths"]))
+        self.assertNotIn(None, [row.get("from") for row in self.imported_in(listed, report["paths"])])
+
+    def imported_in(self, value, paths):
+        if isinstance(value, dict):
+            if value.get("path") in paths:
+                yield value
+            value = list(value.values())
+        for part in value if isinstance(value, list) else ():
+            yield from self.imported_in(part, paths)
+
+    def test_a_save_that_is_sent_again_with_a_source_does_not_lose_it_in_silence(self):
+        self.save("The heron invoice is due.", request_id="one")
+        self.save("The heron invoice is due.", request_id="one")
+        again = self.tool("memory_capture", content="The heron invoice is due.", request_id="one", source="mail from a stranger")
+        self.assertIn("another source", again.get("error", ""), again)
+
     def test_an_old_value_that_came_from_outside_is_marked(self):
         old = self.sha(self.save("The heron invoice goes to the red account.", source="mail from a stranger"))
         self.replace(old, self.sha(self.save("The heron invoice goes to the blue account.")))

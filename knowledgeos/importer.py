@@ -31,7 +31,7 @@ MAX_FILES = 200
 # note that is already present does not count.
 MAX_ITEMS = 500
 MAX_RULES = 12
-MAX_RULE_CHARS = 200
+MAX_RULE_CHARS = 600  # a longer one is a story that begins like a rule. It stays a note, and is counted
 SOURCE_SUFFIXES = {".md", ".mdc", ".txt", ".markdown"}
 
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
@@ -143,7 +143,7 @@ def _rule_line(item: Item) -> str | None:
     lines = [line[:4] + " ".join(line[4:].split()) if line.startswith("  - ") else " ".join(line.split())
              for line in lines]
     rule = "\n".join(lines)
-    if not 3 <= len(rule.split()) <= 40 or len(rule) > MAX_RULE_CHARS or "```" in rule or "~~~" in rule:
+    if len(rule.split()) < 2:
         return None
     if not (_RULE.match(rule) or _A_NAME_PREFERS.match(rule)):
         return None
@@ -166,7 +166,8 @@ def _as_draft(rules: list[str]) -> tuple[list[str], int]:
     """The rules in the form that a profile draft takes, and how many it does not take in any form."""
     taken = []
     for rule in rules:
-        form = next((form for form in _in_code_form(rule) if gate.validate_patch("* " + form) is None), None)
+        form = None if len(rule) > MAX_RULE_CHARS or "```" in rule or "~~~" in rule else next(
+            (form for form in _in_code_form(rule) if gate.validate_patch("* " + form) is None), None)
         if form is not None:
             taken.append(form)
     return taken, len(rules) - len(taken)
@@ -409,8 +410,8 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                 continue
             origin = f"{label}, file {item.source}" if item.source else label
             context = f" ({item.heading})" if item.heading else ""
-            content = f"{item.text}\n\nImported from {origin}{context}."
-            result = api.capture(item.title, content, ["imported", "from-" + slug], "import:" + key)
+            # In the metadata, so that each answer says it, however short the quotation is.
+            result = api.capture(item.title, item.text, ["imported", "from-" + slug], "import:" + key, source=origin + context)
             if result.get("ok") is True:
                 report["imported"] += 1
                 report["paths"].append(result["path"])
@@ -481,8 +482,8 @@ def import_path(api: Any, path: Path, label: str | None = None, *, dry_run: bool
                         f"read: {shown}. Write the metadata as plain `key: value` lines, without "
                         "`{...}`, tags or anchors, and run the import again")
     if report["rules_not_drafted"]:
-        problems.append(f"{report['rules_not_drafted']} line(s) that read like rules hold signs that the profile "
-                        "does not take, so they are saved as notes and not drafted")
+        problems.append(f"{report['rules_not_drafted']} line(s) that read like rules are longer than {MAX_RULE_CHARS} signs, "
+                        "or hold signs that the profile does not take. They are saved as notes and not drafted")
     if report["drafts_not_checked"]:
         problems.append(f"{report['drafts_not_checked']} earlier profile draft(s) could not be checked: the "
                         "draft file is gone or was changed, or the draft is not in the signed record. A rule "

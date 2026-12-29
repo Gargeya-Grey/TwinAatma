@@ -115,6 +115,7 @@ the check first, so that it fails on the fault, then the code.
 | An argument of another type is used in its one clear meaning or refused by name, and nothing is dropped | `tests/test_odd_arguments.py`: every tool, every argument, a list of odd values |
 | What a person meets in ordinary use works: odd titles, a second summary, a read-only vault, a disk that takes no byte | `tests/test_everyday_faults.py` |
 | The value of today answers, also a question in the words of an old one, and says what was true before. Words of somebody else are marked, and a question that an assistant added to a note is shown nowhere | `tests/test_todays_value.py` |
+| A decision about a note goes with the note: moved, renamed, copied, tagged, and under any name that a search finds | `tests/test_moved_and_odd_notes.py`. A new list that is kept by path belongs into it |
 | The nine promises hold on random days | `tests/test_life.py` (short); `python tests/life/life.py --lives 300 --steps 40` before a release. A fault found in another way first becomes a step or a line of data there |
 | A seeded defect names code that exists, and its check still fails on it | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` and `python tests/seeded_faults.py` |
 

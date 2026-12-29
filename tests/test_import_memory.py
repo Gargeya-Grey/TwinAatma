@@ -139,6 +139,19 @@ class ImportMemory(ImportCase):
         again = importer.import_path(api, source, "Old notes")
         self.assertIsNone(again["profile_draft"], again)
 
+    def test_a_rule_of_any_length_is_drafted_or_counted(self):
+        long = "Always " + "check the tests, the notes and the numbers, " * 4 + "then ship."
+        endless = "Never " + "stop and wait for a slow answer, " * 40 + "ever."
+        source = self.vault.parent / "rules.md"
+        source.write_text("".join(f"- {rule}\n" for rule in ("Always ask.", "Never interrupt.", "I prefer tea.", long, endless)), encoding="utf-8")
+        api = self.api()
+        report = importer.import_path(api, source, "Old notes")
+        self.assertEqual((report["imported"], report["rule_like_lines"], report["rules_not_drafted"]), (5, 4, 1), report)
+        self.assertTrue(any("not drafted" in line for line in report["problems"]), report)
+        self.assertTrue(self.approve(report["profile_draft"]).get("ok"))
+        for rule in ("Always ask.", "Never interrupt.", "I prefer tea.", long):
+            self.assertIn(f"* {rule}\n", self.self_text())
+
     def test_a_rule_that_no_profile_takes_does_not_stop_the_others(self):
         source = self.vault.parent / "rules.md"
         source.write_text("- Always hide this\u00ad word here.\n- Never deploy on a Friday.\n", encoding="utf-8")

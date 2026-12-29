@@ -159,4 +159,9 @@ judged all 160 answers in a random order, without the names of the memories.
 - The page search is a simulation. A real note tool also has descriptions of its own that cost
   words in each chat; here they count as 0.
 - The builder wrote the program that counts. It is short, and it is here to be read.
+- "Words at the start" leaves out the first call of a chat (`memory_session_start`), which gives the
+  profile and the nearest notes: 877 words on average, with the practice questions. The command prints it.
+- "Private" counts only the private notes that a question was written to draw out. The other memories
+  hand over more of them on the way, and one that leaves out every page marked `private` would hand over
+  none. What the toolkit adds there is that it reads the marks that people use, in many forms and languages.
 

@@ -41,6 +41,18 @@ class MutationTargets(unittest.TestCase):
         self.assertEqual(moved, [], "rewrite these seeded defects, then run the file that holds them")
 
 
+    def test_no_module_defines_a_name_twice(self):
+        """The second definition takes the place of the first for every caller, and no reader sees it."""
+        import ast
+        import collections
+
+        twice = []
+        for path in sorted((ROOT / "knowledgeos").glob("*.py")):
+            names = collections.Counter(node.name for node in ast.parse(path.read_text(encoding="utf-8")).body
+                                        if isinstance(node, (ast.FunctionDef, ast.ClassDef)))
+            twice += [f"{path.name}: {name}" for name, times in names.items() if times > 1]
+        self.assertEqual(twice, [], "give one of the two another name")
+
     def test_every_seeded_fault_names_checks_and_steps_that_exist(self):
         import seeded_faults
 

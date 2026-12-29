@@ -708,6 +708,37 @@ was changed as a rule, not as a case:
 - Every help text names the command `twinaatma`. Files of imported notes keep their
   names made of a number: it is what stops a second import from saving a fact twice.
 
+### Decisions of 29 December 2026: after the verdict on 0.6.1
+
+A second reviewer said "not finished", with five faults. What they have in common is a list or a
+limit that was right for the notes the toolkit writes, and not for the ones a person keeps.
+
+- **A decision goes with the note, not with its path.** The list of corrections named a note by its path
+  only, so an old value was true again after its note was moved. The path still decides first. A note with
+  the same words, saved at the same moment, is the same note or a copy; links and tags do not count. When nothing
+  lies at the path any more, the moment alone is enough, and of a note that a person wrote, its file name with half of its
+  sentences. So a save now writes the real time into `timestamp`: the same sentence said again later is a new note, and
+  is true, and so is a note that a person makes from an old one with another value. One class decides this
+  (`_Listed`). The place is worked out for each question from the notes that are there, and nothing is
+  written, so a note can also go back. Rejected: the file name alone (two folders often hold a
+  `notes.md`), and to write the new path into the signed list (a move and a way back give a circle). The record has
+  two more fields. A version before 0.6.2 does not read a list with them, and a correction that it recorded is followed only
+  while the text of the note stays the same.
+- **Any name that the search finds can be decided about.** The list refused `.MD`, a colon and a
+  backslash, because such a name means something else on another system. That is no reason to refuse the
+  person: nothing is read by a name before it is asked where the path leads.
+- **Three words are a sentence.** Behind a name they were left out, for `Status: on the way` says
+  little. Now only three words that begin with where or how, or that are a name, are left out, and an unknown case
+  counts. The simulator found the names: the first repair hid every note about a client.
+- **Where a text came from stands in the metadata.** An import wrote it at the end of the text, where a
+  short quotation cuts it off. A note of an earlier import is known by its tag.
+- **A limit is told.** The import left out rules of fewer than three and more than forty words in silence.
+  Two words are a rule now, and what is too long is counted and named.
+- **The comparison says what it leaves out:** the first call of a chat, and that a page search could leave out
+  marked pages too.
+- A test of speed uses processor time, because another program on the machine made it fail. It found a
+  square in the first repair of the three words.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)
