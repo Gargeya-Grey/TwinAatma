@@ -1914,6 +1914,18 @@
  ],
  "credentials": [
   {
+   "text": "The bucket key is AKIA¦RJXX¦XRWM¦CEYH¦2TPZ",
+   "shape": "aws_key_with_xxx_in_it"
+  },
+  {
+   "text": "password: Qxxx¦8!rT",
+   "shape": "short_password_with_xxx_in_it"
+  },
+  {
+   "text": "postgres:¦//db:Wxxx¦8!rT@db.local/app",
+   "shape": "address_with_xxx_in_the_password"
+  },
+  {
    "text": "The staging key is sk-p¦roj-¦Kx9m¦Pq2v¦RtxX¦xYz4¦bNc8¦fHj3¦dLs6¦gWn1¦eQu5¦a for now.",
    "shape": "issued_token_with_xxx_in_it"
   },
@@ -2235,6 +2247,13 @@
   }
  ],
  "not_credentials": [
+  "pass\u00a6word: ${APP1_DB2_PASS\u00a6WORD}",
+  "Auth\u00a6orization: Bearer your-oauth2-token-v1-here",
+  "API_\u00a6KEY=insert-key-1-here",
+  "api_\u00a6key: 'sk-...4kQ2'",
+  "token: {{ secrets.GITHUB_TOKEN_2 }}",
+  "password: test-placeholder1",
+  "secret: your-256-bit-secret",
   "Set it like sk_t¦e¦st_yourStripeKeyHere123 in the file.",
   "The mock is sk-xxxx¦x¦xxxxxxxxxxxxxxxxxxxxxxxxxxx.",
   "Write post¦gres://app:your_pass¦word@localhost/db there.",

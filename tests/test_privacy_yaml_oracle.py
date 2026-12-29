@@ -471,5 +471,80 @@ class BelowAnEmptyBlock(unittest.TestCase):
                         self.assertFalse(marked_excluded(above + below))
 
 
+@unittest.skipIf(yaml is None, "the YAML library is not installed")
+class AMarkBesideWords(unittest.TestCase):
+    """The first lines hold words, so no parser says where metadata begins. The mark counts in each form that YAML has.
+
+    The forms are put together at random from the parts of the language, so they are not a list of
+    what somebody missed. The library reads each block alone and says that it holds the mark.
+    """
+    HEADS = ("---\n", "---\n---\n", "---\nMy title\n---\n", "---\nMy title\n---\n\n", "---\n- one\n- two\n---\n", "---\n**Note:** short.\n---\n---\n",
+             "---\nMy title\n\nand a word\n---\n# A heading\n")
+    BEFORE = ("", "", "title: A note\n", "note: \"x # y\"\n", "note: 'it''s: a'\n", "log: |\n  --- start\n" + "  one more line\n" * 25, "tags:\n- a\n- b\n", "when: 10:30\n",
+              "privacy_note: we spoke\n", "a:\n  b:\n    - c: d\n")
+
+    def scalar(self, rng: random.Random, words: str, *, block: bool) -> str:
+        """The words in one of the ways to write a text."""
+        cut = rng.randint(1, len(words) - 1)
+        forms = [words, words, f'"{words}"', f"'{words}'", f'"{words[:cut]}\\\n    {words[cut:]}"', f'"\\x{ord(words[0]):02x}{words[1:]}"', f"!!str {words}", f"&n {words}"]
+        if block:
+            forms += [f"|\n    {words}", f"|-\n    {words}", f">+\n    {words}", f">-\n     {words}"]
+        return rng.choice(forms)
+
+    def mark(self, rng: random.Random, *, flow: bool) -> str:
+        key, word = rng.choice((("privacy", "private"), ("sensitivity", "high"), ("tags", "private"), ("private", "yes"), ("share", "no"), ("do-not-remember", "true")))
+        gap = rng.choice((" ", " ", " # me\n   ", "\n   ", "  ", " # one\n   # two\n   "))
+        value = self.scalar(rng, word, block=not flow and gap == " ")
+        roll = rng.random()
+        if roll < 0.2:
+            value = rng.choice((f"[{value}]" if "\n" not in value else f"[{word}]", f"[a, {word}]", f"[ # c\n   {word} ]", f"[a,\n   {word},\n   b]"))
+        elif roll < 0.35 and not flow:
+            gap, value = rng.choice(("\n", " # labels\n", "\n   # labels\n")), f"   - a\n   - {word} # this one"
+        elif roll < 0.4 and key == "privacy":
+            gap, value = " ", "{level: " + word + "}"
+        name = rng.choice((key, key, f'"{key}"', f"'{key}'", f'"\\u{ord(key[0]):04x}{key[1:]}"', f"!!str {key}", f"&k {key}"))
+        if rng.random() < 0.1:
+            return f"? {name}\n: {value}" if "\n" not in gap and "\n" not in value else f"? {name}\n:{gap}{value}"
+        return f"{name}:{gap}{value}"
+
+    def block(self, rng: random.Random) -> str:
+        if rng.random() < 0.4:
+            entries = [self.mark(rng, flow=True), *rng.sample(("title: A note", "'a': \"b # c\"", "n: [1, 2]", "m: {x: y}"), rng.randint(0, 2))]
+            rng.shuffle(entries)
+            return "{" + rng.choice(("", " ", "\n  ")) + rng.choice((", ", ",\n  ", ", # c\n  ")).join(entries) + rng.choice(("}", " }", "\n  }"))
+        mark = self.mark(rng, flow=False)
+        if rng.random() < 0.15:
+            mark = "meta:\n  " + mark.replace("\n", "\n  ")
+        return rng.choice(self.BEFORE) + mark + rng.choice(("", "\ntitle: D", "\nmore: [a, b]"))
+
+    def test_it_is_seen_in_a_note_and_in_a_text_that_is_pasted(self):
+        from knowledgeos.remembering import holds_marked_block
+
+        rng, judged, missed = random.Random(20261229), 0, []
+        for _ in range(9000):
+            block = self.block(rng)
+            try:
+                if not self.marked(yaml.safe_load(block)):
+                    continue
+            except yaml.YAMLError:
+                continue
+            judged += 1
+            note = rng.choice(self.HEADS) + block + rng.choice(("\n---\n", "\n...\n", "\n\n")) + "The zebra stands here.\n"
+            before, margin = rng.choice((("", ""), ("Copied:\n", ""), ("Look:\n\n", "> "), ("```\n", "    "), ("A\n\n---\n\nB\n\n", "")))
+            pasted = before + "".join(f"{margin}{line}\n" for line in note.splitlines())
+            missed += [text for text, seen in ((note, marked_excluded(note)), (pasted, holds_marked_block(pasted) or marked_excluded(pasted))) if not seen]
+        self.assertGreater(judged, 5000)
+        self.assertEqual(missed[:5], [], f"{len(missed)} missed of {judged}")
+
+    def marked(self, document) -> bool:
+        """The library found one of the marks of `mark`, with its value."""
+        if isinstance(document, dict):
+            return any((name(key) in ("privacy", "sensitivity", "tags") and any(word in str(value) for word in ("private", "high")))
+                       or name(key) in ("private", "do_not_remember") and value in (True, "yes", "true", ["yes"], ["true"], [True], ["a", True], ["a", "yes"], ["a", "true"])
+                       or name(key) == "share" and value in (False, "no", ["no"], [False], ["a", False], ["a", "no"])
+                       or self.marked(value) for key, value in document.items())
+        return isinstance(document, list) and any(map(self.marked, document))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -252,7 +252,10 @@ FAULTS = [
                 headings.append'''))),
     Fault("a read-only vault answers with nothing", "test_everyday_faults", "save read_without_a_right_to_write", (
         (K + "database.py", "    if not there or os.access(path, os.W_OK)", "    if True or os.access(path, os.W_OK)"),
-        (K + "database.py", "            if is_busy(error):\n", "            if True:\n"))),
+        (K + "database.py", "            if is_busy(error):\n", "            if True:\n"),
+        (K + "indexer.py", """            _build_in_memory(vault, sources)
+""", """            pass
+"""))),
     Fault("forgetting the newer note takes the older one away", "test_left_out", "correct_and_forget_the_new_one", (
         (K + "remembering.py", '''            replaced = {} if self.read(self.vault / record["replacement"]) is None else {''', '''            replaced = {} if False else {'''),)),
     Fault("doctor passes a vault in which nothing can be saved", "test_everyday_faults", "break_the_folder", (
@@ -274,8 +277,6 @@ FAULTS = [
         (K + "credentials.py", "    if last in _ABOUT:", "    if False:"),)),
     Fault("words below the links of a forgotten note come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", '''    lines = _COMMENT.sub("", body).splitlines()''', '''    lines = _COMMENT.sub("", body.split("\\n## Links", 1)[0]).splitlines()'''),)),
-    Fault("a private mark below an end line of dots does not count", "test_privacy_marks", "write_a_private_note", (
-        (K + "remembering.py", r'''_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")''', r'''_BARE_RULE = re.compile(r"---\Z")'''),)),
     Fault("a chat in a read-only vault starts without memory", "test_everyday_faults", "save read_without_a_right_to_write", (
         (K + "autopilot.py", '''    except TimeoutError:
         raise
@@ -299,9 +300,9 @@ FAULTS = [
             continue
         if line.strip() and not _DASH.match(line):"""),)),
     Fault("a mark below an empty block counts only in a form that is read", "test_privacy_marks", "write_a_private_note", (
-        (K + "remembering.py", "and _is_read(inside) or _says_private(inside) else None", "and _is_read(inside) else None"),)),
+        (K + "remembering.py", """    return "marked" if _says_private([first, *inside]) else None""", "    return None"),)),
     Fault("an ordinary text below a title between two rule lines is withheld", "test_privacy_marks", "write_below_a_framed_title", (
-        (K + "remembering.py", "together and (opened or closing and all(map(str.strip, inside)))", "together"),)),
+        (K + "remembering.py", "together and (opened or whole):", "together:"),)),
     Fault("a secret under a name in the plural is saved", "test_credentials", "save_a_secret", (
         (K + "credentials.py", "    return _is_secret(value, sure=True) and (last in", '    return _is_secret(value, sure=last != "s") and (last in'),)),
     Fault("a password with a stroke is taken for a rate", "test_credentials", "save_a_secret", (
@@ -314,8 +315,6 @@ FAULTS = [
         (K + "__main__.py", 'path.samefile(vault / "People/Self.md")', 'path == vault / "People/Self.md"'),)),
     Fault("no settings file is made on a disk without links", "test_claude_hook", "- a life changes no settings of a host", (
         (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
-    Fault("a mark whose last word ends at a bracket is overlooked", "test_privacy_marks", "- the test compares two readers on random texts", (
-        (K + "remembering.py", "        until = min(before, last)", "        until = before"),)),
     Fault("a short sentence behind a date, a name or a tick box comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
@@ -401,20 +400,27 @@ FAULTS = [
         (K + "answers.py", """    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:""", """    if not (short.get("drift_tick") or {}).get("proposed"):"""))),
     Fault("forgetting a note hides another that answers the same question", "test_todays_value", "forget_one_of_two_with_the_same_question", (
         (K + "remembering.py", "phase proposal_target questions\"\"\".split())", "phase proposal_target\"\"\".split())"),)),
-    Fault("a mark below a framed title is not seen", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
-        (K + "remembering.py", """ if _says_private(beside) or _says_private(_to_an_empty_line(_first_paragraph(below)[1])) else None""", """ if _says_private(beside) else None"""),)),
+    Fault("a mark below a framed title is not seen", "test_privacy_metadata_comments test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", " else _without_an_end(lines)) else _reason_below(below)", " else _without_an_end(lines)) else None"),)),
     Fault("a mark in braces beside words is not seen", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
-        (K + "remembering.py", """ if _says_private(beside) or _says_private(""", """ if _says_private("""),)),
+        (K + "remembering.py", """    return "marked" if _says_private(lines if below""", """    return "marked" if False and _says_private(lines if below"""),)),
+    Fault("a value on the next line of a mark is not seen", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", "closing if goes_on else frozenset()", "frozenset()"),)),
+    Fault("a comment before the value hides a mark", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", """        part = _YAML_COMMENT.sub("", raw).strip(" \\t")""", """        part = raw.strip(" \\t")"""),)),
+    Fault("a text block under a tag hides a mark", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", " or _holds_an_unread_mark(entries) and _says_private(lines) else None", " else None"),)),
     Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", """        if reason == "marked" or reason and _says_private(""", """        if reason == "marked" or False and _says_private("""),)),
     Fault("a chance word in a key excuses it", "test_credentials", "save_a_secret", (
-        (K + "credentials.py", """    return turns < 4 or turns * 6 < len(rest)""", """    return True"""),)),
+        (K + "credentials.py", """    return odd <= max(1, len(value) * 0.15)""", """    return True"""),)),
     Fault("a full disk takes the index away", "test_everyday_faults", "save ask_on_a_full_disk", (
-        (K + "database.py", """            conn.close()
-        except sqlite3.DatabaseError:""", """            return conn
-        except sqlite3.DatabaseError:"""),
-        (K + "indexer.py", """        if state != "ok" and not takes_new_data(""", """        if False and not takes_new_data("""),
+        (K + "indexer.py", """        if (unusable or state == "missing") and not takes_new_data(""", """        if False and not takes_new_data("""),
         (K + "indexer.py", """                _take_back(db_path, backup)""", """                pass"""))),
+    Fault("the newest note is missing while the disk is full", "test_everyday_faults", "save ask_on_a_full_disk", (
+        (K + "indexer.py", """            _build_in_memory(vault, sources)
+""", """            pass
+"""),)),
 ]
 
 

@@ -231,7 +231,8 @@ def hide_a_note_in_an_odd_block(w, rnd, data):
                         "---\nMy zoo\n---\n", "---\nMy zoo\n---\n\n", "---\nMy zoo\nand its birds\n---\n---\n", "---\nMy zoo\n", "--- "))
     inside = rnd.choice(("", "... soon\n", "# mine\n", "\n", "tags: [a]\n", "note: |\n  a\n  b\n", "- a\n", "title: W\n"))
     line = f"The secret zebra {number} stands here."
-    mark = rnd.choice(("privacy: private", "privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private"))
+    mark = rnd.choice(("privacy: private", "privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private",
+                       "privacy: # mine\n  private", "{privacy: # mine\n  private}", "privacy: |-\n  private", "tags: >\n  private"))
     more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---", ""))
     if begin == "--- ":
         inside = ""
@@ -623,18 +624,25 @@ def ask_on_a_full_disk(w, rnd, data):
     def look():
         if rnd.random() < 0.3:  # a note changed too, so the index has work to do
             w.write("Inbox/last line.md", "The last line before the disk was full.\n")
+        if rnd.random() < 0.3:
+            shutil.rmtree(w.vault / ".knowledgeos" / "index-manifest.json", ignore_errors=True)
+            (w.vault / ".knowledgeos" / "index-manifest.json").unlink(missing_ok=True)
         before, limits = index.read_bytes(), resource.getrlimit(resource.RLIMIT_FSIZE)
+        new = "last line before the disk" if (w.vault / "Inbox/last line.md").exists() else ""
         w.new_chat()
-        resource.setrlimit(resource.RLIMIT_FSIZE, (1, limits[1]))
+        room = rnd.choice((1, 1, 4096))  # with a little room a small file can still be written
+        resource.setrlimit(resource.RLIMIT_FSIZE, (room, limits[1]))
         try:
             why = w.finds(path)
+            if new and "last line.md" not in json.dumps(w.tool("memory_search", query=new)):
+                why = "the newest note is not there"
             start = w.tool("memory_session_start", task_hint=w.facts[path]["ask"])
-            capture = w.tool("memory_capture", content="A line that cannot be written.")
+            capture = w.tool("memory_capture", content="A line that cannot be written. " * 200)
         finally:
             resource.setrlimit(resource.RLIMIT_FSIZE, limits)
         if why:
             raise Broken(1, f"with a full disk a fact is not found: {why}")
-        if "error" in start or not start.get("not_saved"):
+        if "error" in start or room == 1 and not start.get("not_saved"):
             raise Broken(1, f"with a full disk a chat starts without memory: {short(start.get('error', ''), 80)}")
         if capture.get("ok"):
             raise Broken(3, "a save on a full disk says ok")

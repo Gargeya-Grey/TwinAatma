@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Iterator
 
 from knowledgeos.data_ops import is_side_file, personal_note_paths
-from knowledgeos.database import ReadOnlyDatabase, checked_database_path, connect_database, is_busy, takes_new_data
+from knowledgeos.database import ReadOnlyDatabase, checked_database_path, connect_database, is_busy, keep_in_memory, kept_in_memory, takes_new_data
 from knowledgeos.links import build_note_lookup, extract_raw_links, normalize_link
 from knowledgeos.parser import parse_frontmatter, split_frontmatter
 from knowledgeos.words import composed, spaced, unspaced
@@ -545,21 +545,26 @@ def ensure_index_fresh(vault: Path) -> dict[str, Any]:
     reported, not raised, because the rows already indexed are still useful: each is read
     from its note again before it is returned. ``busy``: another process holds the index and
     does the work. ``blocked``: a full disk, a lock that is a folder. Nobody else will finish
-    this, so the person has to hear about it. ``unread_notes``: so many notes could not be
+    this, so the person has to hear about it. This request then builds an index in memory from the
+    notes that it has read, and is answered from that. ``unread_notes``: so many notes could not be
     read. They are left out, and the next request tries again.
     """
     out: dict[str, Any] = {"rebuilt": False, "reason": "index_locked"}
     # Never write to a database that another process holds: a write waits for the whole timeout.
     if index_state(vault / DB_NAME) == "locked":
+        keep_in_memory(vault / DB_NAME, None, None)
         return {**out, "busy": True, "error": "another process is using the note index"}
+    sources = None
     try:
         sources = observe_sources(vault)
         if sources.unread:
             out["unread_notes"] = sources.unread
         changed, out["reason"] = manifest_diff(vault, sources)
         if not changed:
+            keep_in_memory(vault / DB_NAME, None, None)
             return out
         counts = rebuild_index(vault, sources)
+        keep_in_memory(vault / DB_NAME, None, None)
         # A note that changed between the two looks. Its name may be private by now.
         failed = len(counts.pop("failed", ()))
         if failed:
@@ -568,7 +573,23 @@ def ensure_index_fresh(vault: Path) -> dict[str, Any]:
     except TimeoutError as exc:  # `IndexBusyError`
         return {**out, "busy": True, "error": str(exc)}
     except Exception as exc:  # noqa: BLE001 - reported to the caller, see above
+        with contextlib.suppress(Exception):
+            _build_in_memory(vault, sources)
         return {**out, "blocked": True, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _build_in_memory(vault: Path, sources: dict[Path, list[Any]] | None) -> None:
+    """The index of a request that cannot write one. It is used again while no note changes."""
+    database = checked_database_path(vault / DB_NAME)
+    notes = None if sources is None else _relative_keys(vault, sources)
+    if notes is not None and kept_in_memory(database) == notes:
+        return
+    keep_in_memory(database, None, None)
+    if notes is not None:
+        conn = sqlite3.connect(":memory:", check_same_thread=False)
+        files = list(sources)
+        _write_index(conn, vault, files, build_note_lookup(files, vault))
+        keep_in_memory(database, notes, conn)
 
 
 # --------------------------------------------------------------------------- #
@@ -1119,16 +1140,19 @@ def rebuild_index(vault: Path | str, sources: dict[Path, list[Any]] | None = Non
         state = index_state(db_path)
         if state == "corrupt" and is_of_an_older_version(db_path):
             state = "ok"
-        if state != "ok" and not takes_new_data(vault, db_path.stat().st_size if db_path.exists() else 0):
+        # A write that fails says nothing about the index that is there. So it is given up only
+        # when a new one of its size can be written.
+        unusable = state in ("corrupt", "unwritable") or state == "ok" and not _can_be_emptied(db_path)
+        if (unusable or state == "missing") and not takes_new_data(vault, db_path.stat().st_size if db_path.exists() else 0):
             raise OSError("The disk is full, or the memory folder takes no writes")
         backup = None
-        if state in ("corrupt", "unwritable") or state == "ok" and not _can_be_emptied(db_path):
+        if unusable:
             backup = _quarantine(db_path)
             if backup is None:
                 raise OSError("The unusable note index could not be moved aside; it may still be open")
-            print(f"Moved unusable index to {backup.name}", file=sys.stderr)
-
         try:
+            if backup:
+                print(f"Moved unusable index to {backup.name}", file=sys.stderr)
             conn = connect_database(db_path, timeout=30.0)
             try:
                 conn.execute("PRAGMA journal_mode=WAL")

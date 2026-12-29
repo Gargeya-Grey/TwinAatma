@@ -712,7 +712,10 @@ def _cmd_import(argv: list[str], root: Path) -> int:
     if not args.dry_run:
         from knowledgeos.indexer import ensure_index_fresh
 
-        ensure_index_fresh(vault)  # the draft came last, and `doctor` is often the next command
+        fresh = ensure_index_fresh(vault)  # the draft came last, and `doctor` is often the next command
+        if fresh.get("blocked"):
+            report["problems"].append(f"The notes are saved, but the search index could not be written: {fresh['error']}. "
+                                      "`twinaatma doctor` names the cure")
     if args.as_json:
         print(json.dumps(report, indent=2))
     else:
@@ -750,9 +753,9 @@ def _cmd_memory(argv: list[str], root: Path) -> int:
         for t in TOOL_SPECS:
             print(f"  {t['name']}: {t['description']}")
         print("\nUsage:")
-        print('  twinaatma memory memory_search --args "{\"query\":\"Self\"}"')
+        print('''  twinaatma memory memory_search --args '{"query": "Self"}' ''')
         print("  twinaatma memory memory_self_get")
-        print("  twinaatma memory memory_bootstrap_context --args \"{\\\"task_hint\\\":\\\"MCP\\\"}\"")
+        print('''  twinaatma memory memory_bootstrap_context --args '{"task_hint": "MCP"}' ''')
         return 0
 
     parser = argparse.ArgumentParser(prog="twinaatma memory")

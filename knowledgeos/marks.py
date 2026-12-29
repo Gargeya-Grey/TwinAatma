@@ -60,6 +60,10 @@ KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medi
     family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
     高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च true yes on 1""")
 _CLOSING_LEVELS = KNOWN_LEVELS - OPEN
+# In ordinary writing "Visibility: high" is about the weather.
+_DEGREES = _set("""high higher highest medium moderate critical strict very_high max hoch mittel hohe haute élevée moyenne alta media alto
+    高 中 높음 중간 عالي عالية высокая средняя สูง ปานกลาง उच्च""")
+_SEEN = _set("visibility sichtbarkeit visibilité visibilidad visibilidade visibilità दृश्यता 可见性 可見性 видимость การมองเห็น")
 _LONGEST_WORD = 100  # signs; no word above is as long, so a longer text is compared with none of them
 _NO = _set("false no off 0 null none ~ nein non нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno")
 
@@ -110,7 +114,7 @@ def unknown_level(entries: dict) -> str | None:
 def closing_words(key) -> frozenset:
     """The known words that keep a note private under `key`, for a text that can be ordinary writing."""
     name = plain(key)
-    return _CLOSING_LEVELS if name in LEVELS else _YES if name in CLOSED_FLAGS else _NO if name in OPEN_FLAGS else (
+    return _CLOSING_LEVELS - _DEGREES if name in _SEEN else _CLOSING_LEVELS if name in LEVELS else _YES if name in CLOSED_FLAGS else _NO if name in OPEN_FLAGS else (
         CLOSED if name in GENERAL else frozenset())
 
 

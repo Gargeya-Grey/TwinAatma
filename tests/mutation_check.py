@@ -595,8 +595,7 @@ MUTATIONS = [
         [
             ("knowledgeos/indexer.py",
              '''            if backup is None:
-                raise OSError("The unusable note index could not be moved aside; it may still be open")
-            print(f"Moved unusable index to {backup.name}", file=sys.stderr)''',
+                raise OSError("The unusable note index could not be moved aside; it may still be open")''',
              '''            pass'''),
             ("knowledgeos/indexer.py",
              '''        if final_state != "ok":''',

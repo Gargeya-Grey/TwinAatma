@@ -272,7 +272,7 @@ class ANoteAboutPrivacy(TempVaultCase):
             head = f"---\n{text}\n" if text else "---\n"
             for sign in signs:
                 for shape in (f"{head}---\n{sign}\n\n", f"{head}---\n\n{sign}\n\n", f"{head}---\n{sign}\n---\n", f"{head}...\n---\n{sign}\n---\n",
-                              f"{head}---\n--- {sign}\n---\n", f"{head}{sign}\n---\n", f"{head}{sign}\n\n", f"{head}\n{sign}\n---\n", f"--- {sign}\n{text}\n---\n",
+                              f"{head}---\n--- {sign}\n---\n", f"{head}{sign}\n---\n", f"{head}{sign}\n\n", f"{head}\n{sign}\n---\n", f"--- {sign}\n{text}\n---\n", f"{head}\n{sign}\n\n",
                               f"{head}---\n# A heading\n{sign}\n"):
                     note = shape + "The zebra stands here.\n"
                     with self.subTest(note=note):
@@ -280,6 +280,8 @@ class ANoteAboutPrivacy(TempVaultCase):
                         for before, margin in (("Copied:\n", ""), ("Look:\n\n", "> "), ("- a\n\n---\n\nWords.\n\n", ""), ("```\n", "  ")):
                             pasted = before + "".join(margin + line + "\n" for line in note.splitlines())
                             self.assertTrue(holds_marked_block(pasted), pasted)
+        # What follows metadata that was read is the text of a note, for the file and for a text that comes in.
+        self.assertFalse(holds_marked_block("---\ntitle: Public\n---\nprivacy: private\n\nThe guide.\n"))
         # Metadata that was read has an end, and words about privacy are no mark.
         for note in ("---\ntitle: A\n---\nprivacy: private\n\nMore.\n", "---\nMy title\n---\nPrivate: call mom\n\nMore.\n",
                      "---\nMy title\n---\nThe harbour.\n\nprivacy: private\n", "---\nWe spoke about privacy: it matters.\n---\nMore.\n",

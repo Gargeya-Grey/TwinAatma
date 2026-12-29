@@ -88,22 +88,35 @@ def _turns(value: str) -> int:
     return sum(a != b for a, b in zip(kinds, kinds[1:]))
 
 
+_REFERENCE = re.compile(r"\$\{\{?[^{}]*\}\}?|\{\{[^{}]*\}\}|\$\([^()]*\)|\$\w+|%\([^()]*\)s|<[a-z _.:-]*>|.*(?:\.\.\.|…|\*\*\*|\[[A-Za-z0-9_^-]*[Aa]-[Zz]).*", re.I | re.S)
+_PIECE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]")
+_SHORT_WORDS = frozenset("a an as at by db go id in is it jwt key my no of on or pw sk so the to uk us v wtf".split())
+
+
+def _is_a_word(piece: str) -> bool:
+    small = piece.lower()
+    vowels = sum(small.count(sign) for sign in "aeiouy")
+    return small in _SHORT_WORDS or len(small) >= 3 and vowels * 5 >= len(small) and not re.search(r"[^aeiouy]{5}", small)
+
+
 def _is_a_placeholder(value: str) -> bool:
     """Whether a value only stands for a secret: `your-api-key`, `xxxxxxxx`, `<token>`.
 
-    A random token can hold `xxx` or `your` by chance. So the word is taken out, and the
-    rest is judged: when it is still as mixed as a random text, the value is a secret.
+    A random key can hold `xxx` or `your` by chance. So such a word excuses a value only when
+    the rest is made of words too, or when the whole value is a reference (`${DB_PASSWORD}`).
     """
     if not _PLACEHOLDER.search(value):
         return False
-    if re.search(r"A-Z|a-z|\.\.\.|…|\*\*\*", value):
-        return True  # a pattern for tokens, or one that is shown in part
+    if _REFERENCE.fullmatch(value.strip("\"'`,;")):
+        return True
     if value.startswith("eyJ") and value.count(".") == 2:
         value = value.rpartition(".")[2]  # the first two parts of a web token are no secret
-    rest = re.sub(r"[^A-Za-z0-9]", "", _PLACEHOLDER.sub("", value))
-    words_in_one_case = re.sub(r"[A-Z][a-z]{2,}", lambda word: word[0].lower(), rest)
-    turns = _turns(words_in_one_case)
-    return turns < 4 or turns * 6 < len(rest)
+    if value.startswith(("AKIA", "ASIA")):  # letters of one kind only, in which a word shows badly
+        return value.endswith("EXAMPLE") or "XXXXXX" in value
+    rest = _PLACEHOLDER.sub(" ", re.sub(r"\A[a-z]{2,6}[-_]", "", value))  # `ghp_` names the issuer
+    numbers = re.findall(r"\d+", rest)
+    odd = sum(len(piece) for piece in _PIECE.findall(rest) if not _is_a_word(piece)) + (sum(map(len, numbers)) if len(numbers) > 3 else 0)
+    return odd <= max(1, len(value) * 0.15)
 
 
 def _is_secret(value: str, sure: bool) -> bool:

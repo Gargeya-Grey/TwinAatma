@@ -681,17 +681,23 @@ An independent reviewer attacked the released version and said "not finished". T
 was changed as a rule, not as a case:
 
 - **A mark beside words counts.** The reader took two rule lines around a title for ordinary writing and
-  stopped there, so a mark below them was not seen. Now every form that is not a mapping is asked one
-  question: does a mark with a known word stand in it or in the first lines below it? The same question
-  is asked of a text that is pasted. A note that explains privacy marks at its very top is kept private; that is
-  the cheaper mistake, and `twinaatma doctor` counts it.
-- **A chance word does not excuse a key.** A random key can hold `xxx` or `your`. The word is taken out and the rest
-  is judged by how mixed it is.
-- **An index is given up only when a new one can be written.** Every error of the database used to mean "broken", so a
-  full disk put a sound index away. Now a sound index that cannot be written is read as it is, a new one is
-  tried only after a file of its size could be written, and a build that fails puts the old one back.
+  stopped there. The first repair looked for a mark with a few patterns for a value; a second reviewer
+  found four valid forms that they missed, and a generator that puts forms together at random then
+  found that they missed 7,013 of 17,422 texts. So the premise was wrong: no list of patterns says where a value
+  ends. Now the lines are cut at each sign that can end a key or a value, and a key about privacy stays in
+  force until its value is over. The generator (`AMarkBesideWords` in the oracle) finds no miss in 1.1 million forms.
+- **A pasted text is asked the reader's own question.** From each rule line on it is judged as if it were a note,
+  without a limit of lines of its own. A text with so many rule lines that this gets slow is refused.
+- **A placeholder is made of words.** `your-api-key` is one, and a random key that holds `xxx` or `your` by chance is not:
+  what is left without that word has to be words too, or the whole value is a reference such as `${DB_PASSWORD}`.
+- **No answer depends on a disk that can be written.** Every error of the database used to mean "broken", so a
+  full disk put a sound index away. A sound index is now given up only after a new one of its size could be
+  written. A request that cannot bring the index up to date builds one in memory from the notes that it reads anyway. So the
+  newest note is found, also when the index is missing, broken or left behind by a crash.
   The test limits the size of a file in the operating system. The earlier one replaced a function of ours, and
   so it could not find this.
+- `Sensitivity: high` directly below a framed title keeps the note private, although it can be about a camera. `Visibility: high`
+  does not: under that word a degree means that it is seen.
 - Every help text names the command `twinaatma`. Files of imported notes keep their
   names made of a number: it is what stops a second import from saving a fact twice.
 

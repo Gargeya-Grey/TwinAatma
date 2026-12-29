@@ -52,6 +52,35 @@ def connect_database(database: Path | str, *, timeout: float = 5.0) -> sqlite3.C
                            factory=ReadOnlyDatabase)
 
 
+# An index that a request built from the notes, because the one on the disk could not be brought up to date.
+_in_memory: dict[str, tuple[object, sqlite3.Connection]] = {}
+
+
+def keep_in_memory(database: Path, notes: object, conn: sqlite3.Connection | None) -> None:
+    """Let `open_index` read from ``conn``, or from the disk again (None). ``notes`` says what it was built from."""
+    if conn is None:
+        _in_memory.pop(str(database), None)
+    else:
+        _in_memory[str(database)] = (notes, conn)
+
+
+def kept_in_memory(database: Path) -> object:
+    return _in_memory.get(str(database), (None,))[0]
+
+
+def open_index(database: Path | str, *, timeout: float) -> sqlite3.Connection:
+    """The index that a question is answered from. FileNotFoundError: there is none."""
+    path = checked_database_path(database)
+    kept = _in_memory.get(str(path))
+    if kept:
+        conn = sqlite3.connect(":memory:")
+        kept[1].backup(conn)  # a copy, so no thread meets the connection of another
+        return conn
+    if not path.exists():
+        raise FileNotFoundError(f"Index missing and could not be built at {path}")
+    return connect_database(path, timeout=timeout)
+
+
 def is_busy(error: sqlite3.Error) -> bool:
     return "locked" in str(error).lower() or "busy" in str(error).lower()
 

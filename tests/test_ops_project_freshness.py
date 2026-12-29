@@ -135,10 +135,11 @@ class OpsProjectFreshnessTests(unittest.TestCase):
         self.assertIn("fixture disk full", result["index_blocked"])
         self.assertTrue(result["attention_needed"])
         self.assertIn(
-            "The note index cannot be rebuilt, so search may quote older text. "
+            "The note index cannot be rebuilt, so each question takes longer. "
             "This needs a one-time fix on the machine.", result["plain_language"])
+        # The project that came since the last index is counted too: the notes themselves were read.
         self.assertEqual(self.stale_message(result), [
-            "1 active project(s) look stale — mention only if advising on them."])
+            "2 active project(s) look stale — mention only if advising on them."])
 
     def test_twenty_one_day_boundary_and_undated_project_keep_current_semantics(self):
         cutoff = datetime.date.today() - datetime.timedelta(days=21)
