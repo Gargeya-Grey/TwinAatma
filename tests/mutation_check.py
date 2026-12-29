@@ -82,7 +82,7 @@ MUTATIONS = [
         "knowledgeos/memory.py",
         """        out: list[dict[str, Any]] = []
         matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
-        """        return [dict(row) for row in rows]
+        """        return [{**row, "note": ({}, "")} for row in rows]
         out: list[dict[str, Any]] = []
         matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
     ),
