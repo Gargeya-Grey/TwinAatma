@@ -320,7 +320,8 @@ def forget_a_list_of_links(w, rnd, data):
 def forget_a_note_with_words_in_every_corner(w, rnd, data):
     """The person forgets the whole note, so a sentence is gone from wherever it stood in it."""
     number = rnd.randrange(10**6)
-    said = rnd.choice((f"The quiet illness of number {number} is called zeta fever", f"I live in Zeta{number}", f"Zeta{number} fever came back", f"Zeta{number} lives upstairs"))
+    # The number stands in each run of eight words: two notes with eight equal words in a row, a date with them, are one sentence.
+    said = rnd.choice((f"Illness {number} is called quiet zeta fever {number}", f"I live in Zeta{number}", f"Zeta{number} fever came back", f"Zeta{number} lives upstairs"))
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
                          f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
                          f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",

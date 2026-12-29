@@ -65,6 +65,13 @@ class RememberingPolicyTests(unittest.TestCase):
                 name = next(name for name in ("Caf\u00e9 Sierra Alta", "Bank of America", "the blue door", "Haus am See") if name in line)
                 self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\nThe parcel for {name} is here.\n", later=True)
 
+    def test_a_sum_hides_no_other_note_that_holds_it(self):
+        for line, other in (("Budget ceiling: CAD 34,000 | Planned start: January 12", "The kitchen costs CAD 34,000 in all."),
+                            ("Budget: EUR 1.250.000,50", "The house costs EUR 1.250.000,50 in all."), ("Budget: CAD 34 000", "The kitchen costs CAD 34 000 in all."),
+                            ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
+            with self.subTest(line=line):
+                self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\n{other}\n", later=True)
+
     def forget_and_say_again(self, said):
         places = {
             "below the links": f"# Visit\n\nMet on Tuesday.\n\n## Links\n- [[Clinic]]\n\n## Private\n{said}.\n",

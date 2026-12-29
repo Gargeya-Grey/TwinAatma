@@ -1050,6 +1050,10 @@ ohne und von vor zu zum zur \u00e0 au aux avec chez dans de des du en et la le l
 _WHERE_OR_HOW = re.compile(f"(?:{'|'.join(_SMALL.split())})\\s", re.I)
 
 
+# `34,000`, `1.250.000,50` and `34 000` are one number. A telephone number is no amount, and stays several words.
+_AMOUNT = re.compile(r"(?<![\d+])(?<!\d[ .,])[1-9]\d{0,2}(?:(?:[.,'\u2019\u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?| \d{3})(?![ .,]?\d)")
+
+
 def _can_be_a_sentence(three):
     """Whether three words can be one. `on the way`, `Bank of America` and `Caf\u00e9 Sierra Alta` are none.
 
@@ -1076,13 +1080,14 @@ def _parts(sentence, *, cells=False):
         for part in _CUT.split(clause):
             words = part.split()
             first = next((place for place, word in enumerate(words)
-                          if word[0] not in "#^" and (word.isdigit() or any(map(str.isalpha, word)))), len(words))
+                          if word[0] not in "#^" and (word.isdigit() or _AMOUNT.fullmatch(word) or any(map(str.isalpha, word)))), len(words))
             words = words[first:]
             while words and words[-1][0] in "#^":
                 del words[-1]
             if sum(map(str.isalpha, "".join(words))) > 1:
                 said.append(" ".join(words))
-        parts += [(part, _length(part), len(said) == 1) for part in said]
+        # Many notes hold the same sum: `Budget: CAD 34,000` says two words behind the colon.
+        parts += [(part, _length(_AMOUNT.sub("0", part)), len(said) == 1) for part in said]
     others_are_short = sum(length > 2 for _part, length, _alone in parts) == 1
     return [part for part, length, alone in parts
             if length > 3 or length == 3 and (len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]

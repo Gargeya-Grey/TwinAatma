@@ -729,7 +729,8 @@ limit that was right for the notes the toolkit writes, and not for the ones a pe
   person: nothing is read by a name before it is asked where the path leads.
 - **Three words are a sentence.** Behind a name they were left out, for `Status: on the way` says
   little. Now only three words that begin with where or how, or that are a name, are left out, and an unknown case
-  counts. The simulator found the names: the first repair hid every note about a client.
+  counts. The simulator found the names: the first repair hid every note about a client. Then it found the sums:
+  `CAD 34,000` is one number and two words, not three.
 - **Where a text came from stands in the metadata.** An import wrote it at the end of the text, where a
   short quotation cuts it off. A note of an earlier import is known by its tag.
 - **A limit is told.** The import left out rules of fewer than three and more than forty words in silence.

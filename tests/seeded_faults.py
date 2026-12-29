@@ -93,7 +93,7 @@ FAULTS = [
     Fault("one assistant that forgets takes the answer of another one", "test_left_out", "two_at_a_time", (
         RELEASE_WHOLE, (K + "data_ops.py", "info.st_nlink > 1", "info.st_nlink != 1"))),
     # ---------------------------------------------------------------- memory is hidden or refused
-    Fault("forgetting one imported fact hides the whole import", "test_left_out", "import_own_words import_an_export forget", (
+    Fault("forgetting one imported fact hides the whole import", "test_left_out", "- since 0.6.2 only a note of an older version holds the line about the source", (
         (K + "remembering.py", '''    own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]''', "    own = [_OWN_LINE]"),)),
     Fault("words such as client and salary switch memory off", "test_privacy_sensitive_relations", "save save_a_piece_of_a_page save_with_title", (WORD_RULE,)),
     Fault("two harmless rules hide the whole profile", "test_left_out", "learn_rules_about_people learn_a_rule", (WORD_RULE, RELEASE_WHOLE)),
@@ -442,6 +442,8 @@ FAULTS = [
         (K + "remembering.py", "(len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "len(parts) == 1]"),)),
     Fault("forgetting a note hides every note with the name of the same client", "test_privacy_policy", "- the texts of a life hold few names of three words", (
         (K + "remembering.py", " and (len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "]"),)),
+    Fault("forgetting a budget hides every note with the same sum", "test_privacy_policy", "- few lives forget one of two notes with the same sum", (
+        (K + "remembering.py", '_length(_AMOUNT.sub("0", part))', "_length(part)"), (K + "remembering.py", " or _AMOUNT.fullmatch(word)", ""))),
     Fault("an old value is true again when its note is moved", "test_moved_and_odd_notes", "save correct tidy_up", (
         (K + "remembering.py", "            return self._listed.find(relative, self._known_by(sha256, text))\n", "            return None\n"),)),
     Fault("a copy of an old value is given as true", "test_moved_and_odd_notes", "save correct tidy_up", (

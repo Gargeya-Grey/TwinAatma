@@ -638,7 +638,9 @@ def import_text(w: World, name: str, text: str, label: str, phrases: list[str], 
         raise Broken(6, f"an import withholds an ordinary text: {short(lost[0], 70)!r}")
     for path in new:
         if path.startswith("Inbox/"):
-            ask = " ".join(re.findall(r"\w{4,}", w.read(path).split("---", 2)[-1])[:3])
+            # A question holds words of the note, not of the links that each note ends with. A vowel sign of Hindi is no `\w`.
+            own = w.read(path).split("---", 2)[-1].split("\n## Links\n")[0]
+            ask = " ".join([word for word in own.split() if len(re.findall(r"\w", word)) > 3][:3])
             if ask:
                 w.facts[path] = {"text": w.read(path), "ask": ask, "hand": True}
     drafts = "\n".join(w.read(p) for p in new if p.startswith("People/Self-Proposals/"))
