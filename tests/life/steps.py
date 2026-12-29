@@ -430,8 +430,21 @@ def correct(w, rnd, data):
                     replacement_path_or_id=new, replacement_sha256=w.tool("memory_get_note", path_or_id=new)["sha256"])
     if not answer.get("ok"):
         raise Broken(6, "a correction is refused: " + short(answer.get("error") or answer, 90))
-    del w.facts[old]
+    before = w.facts.pop(old)
     w.replaced |= {old}
+    is_today(w, before, new)
+
+
+def is_today(w: World, before: dict, new: str) -> None:
+    """Who asks in the words of the old value gets the new one, and the old one only as the past."""
+    answer = w.tool("memory_search", query=before["ask"], limit=50)
+    rows = {row["path"]: row for row in answer.get("ranked", []) + answer.get("possibly_related", [])}
+    if new not in rows:
+        raise Broken(4, "a question in the words of an old value does not find the new one")
+    if any(old in rows for old in w.replaced):
+        raise Broken(4, "a value that was replaced is given as true")
+    if flat(before["text"])[:60] not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
+        raise Broken(4, "the answer does not say what was true before")
 
 
 # -------------------------------------------------------------------- the profile

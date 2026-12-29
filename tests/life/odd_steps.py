@@ -12,7 +12,7 @@ import re
 import shutil
 import stat
 
-from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, import_text, is_gone, known, saved, step)
+from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, import_text, is_gone, is_today, known, saved, step)
 from world import Broken, World, flat, short
 
 NO = ("false", "no", "False", "0", 0, "off", False, None)
@@ -346,6 +346,78 @@ def correct_and_forget_the_new_one(w, rnd, data):
         raise Broken(1, f"forgetting the new version hides the old one too: {short(read['error'], 80)}")
     if new in json.dumps(read, ensure_ascii=False):
         raise Broken(5, "the old version names the forgotten one")
+
+
+@step(3)
+def save_with_questions(w, rnd, data):
+    """The assistant adds what the person may ask later, in any words and signs."""
+    fact, number = fresh(w, rnd, data, "facts"), rnd.randrange(10**9)
+    word = f"quv{number}"
+    odd = rnd.choice(("", ": yes", " # not", ' "so"', " [a, b]", " {x: y}", "\nprivacy: private", "\n---", " 猫はどこ", " | >", "'"))
+    questions = rnd.sample([f"Where is {word}{odd}?", "Who?", "", "What do I do then? " * rnd.choice((1, 40))], rnd.randint(1, 4))
+    questions += [f"And {word}?"] * rnd.choice((1, 1, 12))
+    answer = w.tool("memory_capture", content=fact["text"], questions=questions)
+    path = saved(w, answer, fact["text"], fact["ask"], "a fact with questions")
+    w.unshown.append(word)
+    if word in " ".join(questions[:8]) and not any(row["path"] == path for row in w.tool("memory_search", query=word)["ranked"]):
+        raise Broken(1, "a note is not found by a question that it answers")
+
+
+@step(2)
+def save_words_of_somebody_else(w, rnd, data):
+    """A mail or a page is kept. Every answer says that these are not the person's words."""
+    fact, number = fresh(w, rnd, data, "facts"), rnd.randrange(10**9)
+    came = rnd.choice(("web page", "mail from: the landlord", "https://example.org/a?b=c#d", "{offer}", "- a list", "“Ann” & co"))
+    text = f"{fact['text']} Offer zuv{number}."
+    path = saved(w, w.tool("memory_capture", content=text, source=came), text, fact["ask"], "a text of somebody else")
+    row = next((row for row in w.tool("memory_search", query=f"zuv{number}")["ranked"] if row["path"] == path), {})
+    if flat(row.get("from", "")) != flat(came):
+        raise Broken(4, "a search does not say that a text is not the person's")
+    said = w.hook(hook_event_name="UserPromptSubmit", prompt=f"What about the offer zuv{number} now?")
+    if f"zuv{number}" in said and flat(came) not in flat(said):
+        raise Broken(4, "the hook does not say that a text is not the person's")
+
+
+@step(1)
+def forget_one_of_two_with_the_same_question(w, rnd, data):
+    """Several things answer one question. Forgetting one takes no other, before it or after it."""
+    question = f"Which of my {rnd.randrange(10**6)} things was it?"
+    facts = [fresh(w, rnd, data, "facts") for _ in range(3)]
+
+    def keep(fact):
+        return saved(w, w.tool("memory_capture", content=fact["text"], questions=[question]), fact["text"], fact["ask"], "an answer to a question")
+
+    gone, *kept = map(keep, facts[:rnd.randint(1, 2)])
+    if not forget_path(w, gone).get("ok"):
+        raise Broken(6, "forgetting is refused")
+    del w.facts[gone]
+    is_gone(w, facts[0]["text"])
+    for path in (*kept, keep(facts[2])):
+        if path in w.facts and w.finds(path):
+            raise Broken(1, f"forgetting a note hides another that answers the same question: {w.finds(path)}")
+
+
+@step(1)
+def change_a_value_three_times(w, rnd, data):
+    """The value of today answers a question in the words of any old one."""
+    number, before = rnd.randrange(10**6), []
+    path = ""
+    for day, place in enumerate(("Lamp Street", "Harbour Row", "Mill Lane")):
+        text = f"My office {number} is at {place} {day + 1}, desk k{number}v{day}."
+        answer = w.tool("memory_capture", content=text, questions=[f"Where is my office {number}?"])
+        new = saved(w, answer, text, f"office {number} k{number}v{day}")
+        offered = {row["path"]: row["sha256"] for row in answer.get("same_topic", [])}
+        if path:
+            if path not in offered:
+                raise Broken(4, "saving a new value does not name the old one")
+            if not w.tool("memory_supersede", path_or_id=path, expected_sha256=offered[path], replacement_path_or_id=new,
+                          replacement_sha256=answer["sha256"]).get("ok"):
+                raise Broken(6, "a correction is refused")
+            before.append(w.facts.pop(path))
+            w.replaced |= {path}
+        path = new
+    for old in before:
+        is_today(w, old, path)
 
 
 # -------------------------------------------------------------------- commands, broken folders, arguments

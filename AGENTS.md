@@ -113,6 +113,7 @@ the check first, so that it fails on the fault, then the code.
 | Setup runs again on any day and any disk, and a new vault takes nothing over from a deleted one | `tests/test_setup_again.py` |
 | An argument of another type is used in its one clear meaning or refused by name, and nothing is dropped | `tests/test_odd_arguments.py`: every tool, every argument, a list of odd values |
 | What a person meets in ordinary use works: odd titles, a second summary, a read-only vault | `tests/test_everyday_faults.py` |
+| The value of today answers, also a question in the words of an old one, and says what was true before. Words of somebody else are marked, and a question that an assistant added to a note is shown nowhere | `tests/test_todays_value.py` |
 | The nine promises hold on random days | `tests/test_life.py` (short); `python tests/life/life.py --lives 300 --steps 40` before a release. A fault found in another way first becomes a step or a line of data there |
 | A seeded defect names code that exists, and its check still fails on it | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` and `python tests/seeded_faults.py` |
 

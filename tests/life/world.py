@@ -125,6 +125,7 @@ class World:
         self.gone: list[str] = []              # sentences that were forgotten
         self.gone_files: list[str] = []        # files of the person that were forgotten, whole
         self.secrets: list[str] = []
+        self.unshown: list[str] = []           # words of questions that only help to find a note
         self.odd: set[str] = set()             # files that no program can read as text
         self.signed: bytes | None = None       # the profile after the last yes
         self.mine = False                      # the person edited the profile, and said no yes to that yet
@@ -255,6 +256,9 @@ class World:
         for needle in self.secrets:
             if needle in plain:
                 raise Broken(5, f"{where} gives a secret")
+        for needle in self.unshown:
+            if needle in plain:
+                raise Broken(4, f"{where} shows a question that an assistant wrote beside a fact")
 
     def finds(self, path: str) -> str | None:
         """Why a good note is not found, or None."""

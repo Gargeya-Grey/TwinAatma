@@ -31,9 +31,21 @@ words and the same other words. All of them hold the same text for each fact.
 ## Who wrote what
 
 The year and the 100 questions were written by a model of another vendor, which saw neither the
-code nor this product's way to search. The builder tunes on 40 other questions (`practice.json`).
+code nor this product's way to search. The builder tunes on other questions (`practice.json`).
 The 100 are asked twice: once before the first change, and once at the end. If they are asked
 again, this page says how often and why.
+
+**Added while the work went on.** The targets did not change.
+
+- `practice.json` began with 40 questions by the same writer. 99 more came from a fresh model
+  that saw only the year (`life.json`), because 40 were too few to tell two ways of ranking apart.
+- The English sentence that stands beside each fact in another language (`said.json`) was
+  recorded in a second pass. The assistant saw the new tool description and its own first calls,
+  and still no question. Every memory that searches notes was built from the same facts. Only
+  TwinAatma keeps what the assistant adds at a save, since only it has a place for that.
+- `pairs.json` holds what an assistant decided when a save named an older note on the same
+  topic: replaced, or both are true.
+- So far the 100 were asked once, of version 0.5.2, before the first change.
 
 ## What is counted
 

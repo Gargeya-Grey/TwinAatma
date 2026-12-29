@@ -434,6 +434,8 @@ class WhatTheToolkitWrites(TempVaultCase):
         import random
 
         from knowledgeos.init_vault import _self_note
+        from knowledgeos.memory import _metadata_line
+        from knowledgeos.parser import split_frontmatter
         from knowledgeos.remembering import metadata_reason, metadata_text
 
         pieces = ["privacy", "private", ": ", ":", " #", "#", "-", "- ", "?", "? ", "&a", "*a", "!", "!!str ", "{", "}",
@@ -448,7 +450,8 @@ class WhatTheToolkitWrites(TempVaultCase):
         for number in range(4000):
             text = "".join(rng.choice(pieces) for _ in range(rng.randint(0, 9)))
             block = (f"---\ntitle: {metadata_text(text)}\n"
-                     f"description: {metadata_text('Inbox capture — ' + text)}\nstatus: draft\n---\n\nBody.\n")
+                     f"description: {metadata_text('Inbox capture — ' + text)}\nstatus: draft\n"
+                     f"{_metadata_line('source', text)}{_metadata_line('questions', [text, text[::-1], 'Who?'])}---\n\nBody.\n")
             if metadata_reason(block) is not None:
                 self.fail(f"case {number}: {text!r} was written as {block!r}")
             if number < 400:
@@ -463,6 +466,10 @@ class WhatTheToolkitWrites(TempVaultCase):
                     self.fail(f"case {number}: {text!r} was written as {block!r}, which a full parser refuses: {error}")
                 self.assertEqual(parsed["description"], "Inbox capture — " + words if words else "Inbox capture —",
                                  repr(text))
+                self.assertEqual(parsed["questions"], split_frontmatter(block)[0]["questions"], repr(text))
+                self.assertEqual(parsed["questions"][-1], "Who?")
+                if words:
+                    self.assertEqual(str(parsed["source"]), str(split_frontmatter(block)[0]["source"]), repr(text))
                 if isinstance(parsed["title"], str):
                     self.assertEqual(parsed["title"], words, repr(text))
 

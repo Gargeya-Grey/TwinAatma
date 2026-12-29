@@ -313,6 +313,30 @@ FAULTS = [
         (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
+    # ---------------------------------------------------------------- the value of today (0.6.0)
+    Fault("a value that was replaced is given as true", "test_todays_value", "correct change_a_value_three_times", (
+        (K + "memory.py", "                    current = answers.current_of(policy.state[\"superseded\"], relative) if needle else relative\n",
+         "                    current = relative\n"),
+        (K + "memory.py", "text = policy.read(path, historical=current != relative)", "text = policy.read(path)"))),
+    Fault("a question in the words of an old value finds nothing", "test_todays_value", "correct change_a_value_three_times", (
+        (K + "memory.py", "text = policy.read(path, historical=current != relative)", "text = policy.read(path, historical=False)"),)),
+    Fault("of many old values another one is told than the one that was asked for", "test_todays_value", "change_a_value_three_times", (
+        (K + "answers.py", "sorted(order, key=lambda old: old != met)", "order[:1]"),)),
+    Fault("a note stands twice in one answer", "test_todays_value", "- an answer with one note twice costs words and breaks no promise", (
+        (K + "search.py", "if row[\"path\"] not in taken]", "if True]"),)),
+    Fault("saving a third value does not name the present one", "test_todays_value", "change_a_value_three_times", (
+        (K + "memory.py", "            others = same_topic(self, saved, f\"{title}\\n{content}\", questions)\n",
+         """            others = [row for row in same_topic(self, saved, f"{title}\\n{content}", questions)
+                      if row["path"] not in {old["replacement"] for old in RememberingPolicy(self.vault).state["superseded"].values()}]
+"""),)),
+    Fault("the words of somebody else are given as the person's", "test_todays_value", "save_words_of_somebody_else", (
+        (K + "memory.py", ", (\"from\", answers.came_from(frontmatter)),", ","),)),
+    Fault("a question that an assistant wrote is shown as part of a note", "test_todays_value", "save_with_questions", (
+        (K + "memory.py", """{key: value for key, value in fm.items() if key != "questions"}""", "fm"),)),
+    Fault("a note is not found by a question that it answers", "test_todays_value", "save_with_questions", (
+        (K + "indexer.py", """            "\\n".join(questions_of(fm)))""", """            "")"""),)),
+    Fault("forgetting a note hides another that answers the same question", "test_todays_value", "forget_one_of_two_with_the_same_question", (
+        (K + "remembering.py", "phase proposal_target questions\"\"\".split())", "phase proposal_target\"\"\".split())"),)),
 ]
 
 
