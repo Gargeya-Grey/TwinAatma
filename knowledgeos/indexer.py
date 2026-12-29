@@ -488,6 +488,7 @@ def save_manifest(vault: Path, manifest: dict[str, Any]) -> None:
     if mac:
         manifest["mac"] = mac
     atomic_write(path, json.dumps(manifest, indent=0, sort_keys=True) + "\n", "\n")
+    keep_in_memory(vault / DB_NAME, None, None)  # the index on the disk is the newer one from here on
 
 
 def manifest_diff(vault: Path, sources: dict[Path, list[Any]] | None = None) -> tuple[bool, str]:

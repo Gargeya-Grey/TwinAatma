@@ -1914,6 +1914,18 @@
  ],
  "credentials": [
   {
+   "text": "password: $Go¦ld77¦9!Mine",
+   "shape": "password_that_begins_like_a_variable"
+  },
+  {
+   "text": "password: Kxx¦x92¦!4#86",
+   "shape": "signs_and_xxx"
+  },
+  {
+   "text": "Connect to postg¦res://db:Wx¦xx82¦3!@db.local/app",
+   "shape": "address_with_xxx_in_it"
+  },
+  {
    "text": "The bucket key is AKIA¦RJXX¦XRWM¦CEYH¦2TPZ",
    "shape": "aws_key_with_xxx_in_it"
   },
@@ -2247,6 +2259,9 @@
   }
  ],
  "not_credentials": [
+  "pass¦word: ${DB2¦_PWD}",
+  "pass¦word: ${PG_¦PWD_V2}",
+  "The key is in ${AWS_¦KMS_KEY_2}, api_¦key: ${AWS_¦KMS_KEY_2}.",
   "pass\u00a6word: ${APP1_DB2_PASS\u00a6WORD}",
   "Auth\u00a6orization: Bearer your-oauth2-token-v1-here",
   "API_\u00a6KEY=insert-key-1-here",

@@ -559,7 +559,7 @@ def run_doctor(vault: Path) -> int:
             if coverage:
                 print(f"  [WARNING] Index is incomplete: {coverage}.")
                 if state == "ok":
-                    print("          The next memory call will rebuild it.")
+                    print("          The next memory call brings it up to date, when the disk has room.")
             else:
                 print(f"  [OK] Index healthy ({db.stat().st_size} bytes).")
     elif state == "missing":

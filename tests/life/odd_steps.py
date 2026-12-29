@@ -232,7 +232,8 @@ def hide_a_note_in_an_odd_block(w, rnd, data):
     inside = rnd.choice(("", "... soon\n", "# mine\n", "\n", "tags: [a]\n", "note: |\n  a\n  b\n", "- a\n", "title: W\n"))
     line = f"The secret zebra {number} stands here."
     mark = rnd.choice(("privacy: private", "privacy: private", "{privacy: private}", "meta: {privacy: private}", "meta:\n  privacy: private",
-                       "privacy: # mine\n  private", "{privacy: # mine\n  private}", "privacy: |-\n  private", "tags: >\n  private"))
+                       "privacy: # mine\n  private", "{privacy: # mine\n  private}", "privacy: |-\n  private", "tags: >\n  private",
+                       "tags:\n  - work\n# next\n  - private", "tags: |-\n  #private", "privacy: # mine\n\n  private"))
     more, end = rnd.choice(("", "title: D\n")), rnd.choice(("---", "...", "--- ", "---", ""))
     if begin == "--- ":
         inside = ""
@@ -648,6 +649,12 @@ def ask_on_a_full_disk(w, rnd, data):
             raise Broken(3, "a save on a full disk says ok")
         if index.read_bytes() != before or list(w.vault.glob("knowledge_index.db.corrupt-*")):
             raise Broken(3, "a full disk takes the index away")
+        if room > 1:  # the disk has room again, and the index in memory is the older one from now on
+            number = rnd.randrange(10**6)
+            first, second = (w.tool("memory_capture", title=title, content=f"The lab server {number} listens on port {port}.")
+                             for title, port in ((f"Port of the lab server {number}", 8080), (f"Lab server {number} port", 9090)))
+            if first.get("path") not in [row["path"] for row in second.get("same_topic") or []]:
+                raise Broken(4, "after a full disk a save does not see the note that was saved before it")
     undone(w, look)
 
 

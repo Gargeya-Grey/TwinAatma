@@ -56,6 +56,16 @@ class EverydayFaults(TempVaultCase):
                             ("It is late. I sleep.", "It is late"), ("Dr.", "Dr")):
             self.assertEqual(title_from_text(text), title)
 
+    def test_a_text_that_begins_with_a_line_is_saved_without_a_title(self):
+        """The title came from the first words, `--- Lunch ---`, and the text was refused for its own title."""
+        for content in ("---\nLunch\n---\nBring the sandwiches.", "---\n\nBring the sandwiches.", "...\nBring the sandwiches.", "---\ntitle: Lunch\n---\nBring the sandwiches."):
+            with self.subTest(content=content):
+                saved = self.call("memory_capture", content=content)
+                self.assertTrue(saved.get("ok"), saved)
+                found = self.call("memory_search", query="sandwiches")["ranked"]
+                self.assertIn(saved["path"], [row["path"] for row in found])
+                (self.vault / saved["path"]).unlink()
+
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_the_report_of_the_last_days_names_folders_in_every_script(self):
         folders = ("Büro", "कार्य", "会議", "My plans")
@@ -372,7 +382,16 @@ class EverydayFaults(TempVaultCase):
                 self.assertNotIn("quarantined", told)
                 self.assertNotIn("will rebuild", told)
                 self.assertNotIn("move it aside", told)
+        # The disk has room again. A save answers from the disk at once, and not from what was held in memory.
         crane.write_text("The crane is new.\n", encoding="utf-8")
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1, limits[1]))
+        try:
+            self.call("memory_search", query="crane")
+        finally:
+            resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+        first = self.call("memory_capture", title="Port of the lab server", content="The lab server listens on port 8080.")
+        second = self.call("memory_capture", title="Lab server port", content="The lab server listens on port 9090.")
+        self.assertIn(first["path"], json.dumps(second.get("same_topic")), second)
         self.assertEqual([row["path"] for row in self.call("memory_search", query="crane")["ranked"]], ["Inbox/crane.md"])
         self.assertEqual(self.api()._check_index().get("blocked"), None)
 

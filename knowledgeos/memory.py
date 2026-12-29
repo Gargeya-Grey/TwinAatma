@@ -2182,7 +2182,8 @@ _ABBREVIATION = re.compile(
 
 def title_from_text(text: Any, max_len: int = 70) -> str:
     """A short title from a thought's first sentence, for a capture given without one."""
-    words = " ".join(str(text or "").split())
+    # A line of `---` begins metadata, and a title that begins with it makes the whole note look like that.
+    words = " ".join(" ".join(line for line in str(text or "").splitlines() if not re.fullmatch(r"\s*(?:-{3,}|\.{3,})\s*", line)).split())
     end = next((end for end in SENTENCE_END.finditer(words) if not _ABBREVIATION.search(words[:end.end()])), None)
     first = words[:end.end()].rstrip() if end else words
     if len(first) > max_len:

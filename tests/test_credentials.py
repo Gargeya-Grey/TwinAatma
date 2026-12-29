@@ -6,7 +6,9 @@ that is missed goes into memory, and an ordinary text that is refused is lost, s
 from __future__ import annotations
 
 import json
+import random
 import re
+import string
 import unittest
 from pathlib import Path
 
@@ -51,6 +53,33 @@ class WhatIsACredential(unittest.TestCase):
             for text in ORDINARY:
                 with self.subTest(word=word, text=text):
                     self.assertFalse(holds_credential(f"{word}. {text}"))
+
+    def test_a_chance_word_inside_does_not_excuse_it(self):
+        """A random password with `xxx`, `your` or a `$` in it is judged like the same one with `zzz` or `Q`."""
+        rng, missed, judged = random.Random(20261229), {"signs": [], "letters": []}, 0
+        letters = string.ascii_letters + string.digits
+        for _ in range(20000):
+            kind, size = rng.choice((("signs", rng.randint(9, 16)), ("letters", rng.randint(20, 40))))
+            signs = [rng.choice(letters + "!#%*@^?+~" * (kind == "signs")) for _ in range(size)]
+            word, plain = rng.choice((("xxx", "zzz"), ("XXX", "ZZZ"), ("your", "zoqz"), ("fake", "zqke"), ("sample", "zqmqle"), ("$", "Q"), ("abcdef", "zbqdzf")))
+            at = 0 if word == "$" else rng.randint(0, size - len(word))
+            shape = rng.choice(("password: {}", "password = '{}'", "The API key is {}", "postgres://db:{}@db.local/app"))
+            texts = [shape.format("".join(signs[:at]) + part + "".join(signs[at + len(word):])) for part in (word, plain)]
+            if kind == "signs" and not re.search(r"[!#%*^?+~]", texts[0]) or "://" in shape and "@" in "".join(signs):
+                continue
+            if holds_credential(texts[1]):
+                judged += 1
+                missed[kind] += [] if holds_credential(texts[0]) else [texts[0]]
+        self.assertGreater(judged, 10000)
+        self.assertLess(len(missed["signs"]), judged // 1000, missed["signs"][:9])  # `3sampleuhd` is made of words
+        self.assertLess(len(missed["letters"]), judged // 200, missed["letters"][:9])
+
+    def test_a_reference_to_a_variable_is_none(self):
+        rng = random.Random(20261229)
+        for _ in range(3000):
+            name = rng.choice(string.ascii_uppercase) + "".join(rng.choice(string.ascii_uppercase + string.digits + "_") for _ in range(rng.randint(3, 24)))
+            for shape in ("password: ${%s}", "password=${%s}", "(password: ${%s}).", "PASSWORD=$%s", "token: {{ %s }}", "Bearer ${%s}", "postgres://db:${%s}@db.local/app"):
+                self.assertFalse(holds_credential(shape % name), shape % name)
 
     def test_no_ordinary_text_is_taken_for_one(self):
         for text in ORDINARY:

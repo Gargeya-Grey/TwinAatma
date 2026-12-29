@@ -98,7 +98,7 @@ FAULTS = [
     Fault("two harmless rules hide the whole profile", "test_left_out", "learn_rules_about_people learn_a_rule", (WORD_RULE, RELEASE_WHOLE)),
     Fault("one excerpt refuses a whole search", "test_left_out", "write_a_list_of_things save forget", (WORD_RULE, RELEASE_WHOLE)),
     Fault("a placeholder counts as a key, and nobody is told", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", '''    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(value) or not re''', '''    if value[0] in "@#" or not re'''),
+        (K + "credentials.py", '''    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(written) or not re''', '''    if value[0] in "@#" or not re'''),
         (K + "credentials.py", '''    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):''', '''    if any(_ISSUED.finditer(text)):'''),
         (K + "credentials.py", '''any(not _is_a_placeholder(found[1]) and any(c.isdigit() for c in found[1])
 ''', '''any(True
@@ -300,7 +300,7 @@ FAULTS = [
             continue
         if line.strip() and not _DASH.match(line):"""),)),
     Fault("a mark below an empty block counts only in a form that is read", "test_privacy_marks", "write_a_private_note", (
-        (K + "remembering.py", """    return "marked" if _says_private([first, *inside]) else None""", "    return None"),)),
+        (K + "remembering.py", """    return "marked" if _says_private(inside) else None""", "    return None"),)),
     Fault("an ordinary text below a title between two rule lines is withheld", "test_privacy_marks", "write_below_a_framed_title", (
         (K + "remembering.py", "together and (opened or whole):", "together:"),)),
     Fault("a secret under a name in the plural is saved", "test_credentials", "save_a_secret", (
@@ -401,13 +401,29 @@ FAULTS = [
     Fault("forgetting a note hides another that answers the same question", "test_todays_value", "forget_one_of_two_with_the_same_question", (
         (K + "remembering.py", "phase proposal_target questions\"\"\".split())", "phase proposal_target\"\"\".split())"),)),
     Fault("a mark below a framed title is not seen", "test_privacy_metadata_comments test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
-        (K + "remembering.py", " else _without_an_end(lines)) else _reason_below(below)", " else _without_an_end(lines)) else None"),)),
+        (K + "remembering.py", " else _paragraphs(lines, 2)) else _reason_below(below)", " else _paragraphs(lines, 2)) else None"),)),
     Fault("a mark in braces beside words is not seen", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", """    return "marked" if _says_private(lines if below""", """    return "marked" if False and _says_private(lines if below"""),)),
     Fault("a value on the next line of a mark is not seen", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", "closing if goes_on else frozenset()", "frozenset()"),)),
     Fault("a comment before the value hides a mark", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
-        (K + "remembering.py", """        part = _YAML_COMMENT.sub("", raw).strip(" \\t")""", """        part = raw.strip(" \\t")"""),)),
+        (K + "remembering.py", "    return any(\"#\" in line for line in given) and any(map(", "    return False and any(map("),)),
+    Fault("a comment sign in a text block hides a mark", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", "    if _names_a_closed_value(given):\n", "    if not any(\"#\" in line for line in given) and _names_a_closed_value(given):\n"),
+        (K + "remembering.py", "for tags in (False, True))", "for tags in (False,))"))),
+    Fault("an empty line in a value ends the metadata", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
+        (K + "remembering.py", "not (depth or waits or indented and key or listed and holds_list or text[0] in \":}]\")", "True"),)),
+    Fault("a name beside a key counts as its value", "test_privacy_metadata_comments test_privacy_yaml_oracle", "write_below_a_framed_title", (
+        (K + "remembering.py", "        if closing and not beside and not _NO_VALUE", "        if closing and not _NO_VALUE"),)),
+    Fault("a text that begins with a rule line is refused for its own title", "test_everyday_faults", "write_below_a_framed_title", (
+        (K + "memory.py", """ if not re.fullmatch(r"\\s*(?:-{3,}|\\.{3,})\\s*", line)).split())""", ").split())"),)),
+    Fault("the index in memory answers after the disk took a newer one", "test_everyday_faults", "ask_on_a_full_disk save", (
+        (K + "indexer.py", "    keep_in_memory(vault / DB_NAME, None, None)  # the index on the disk", "    pass  # the index on the disk"),)),
+    Fault("a sign that no name has does not count in a key with a chance word", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", "    if _STRONG.search(rest):", "    if False:"),
+        (K + "credentials.py", "(?-i:\\$[A-Z_][A-Z0-9_]*|\\$[a-z_][a-z0-9_]*)", "\\$\\w+"))),
+    Fault("a variable with a number in its name is taken for a secret", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "_is_a_placeholder(written)", "_is_a_placeholder(value)"),)),
     Fault("a text block under a tag hides a mark", "test_privacy_yaml_oracle", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", " or _holds_an_unread_mark(entries) and _says_private(lines) else None", " else None"),)),
     Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (

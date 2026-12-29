@@ -685,15 +685,22 @@ was changed as a rule, not as a case:
   found four valid forms that they missed, and a generator that puts forms together at random then
   found that they missed 7,013 of 17,422 texts. So the premise was wrong: no list of patterns says where a value
   ends. Now the lines are cut at each sign that can end a key or a value, and a key about privacy stays in
-  force until its value is over. The generator (`AMarkBesideWords` in the oracle) finds no miss in 1.1 million forms.
+  force until its value is over. The next review found that a comment at the margin, an empty line and a `#` inside a
+  text block still ended a value too early. So where the metadata ends is now a question of its own (`_paragraphs`), and the
+  lines are read with their comments and without them. The generator (`AMarkBesideWords` in the oracle) puts such lines
+  anywhere, and finds no miss in 1.1 million forms. A second one puts ordinary entries together (`Status: active, owner: Ava`):
+  what is no mark alone is none beside others.
 - **A pasted text is asked the reader's own question.** From each rule line on it is judged as if it were a note,
   without a limit of lines of its own. A text with so many rule lines that this gets slow is refused.
 - **A placeholder is made of words.** `your-api-key` is one, and a random key that holds `xxx` or `your` by chance is not:
-  what is left without that word has to be words too, or the whole value is a reference such as `${DB_PASSWORD}`.
+  what is left without that word has to be words too, or the whole value is a reference such as `${DB_PASSWORD}`. A sign such as `!`
+  or `%` with a number beside it is never a placeholder. The check compares 20,000 random secrets, each with a chance word and with
+  a word that means nothing: both have to be judged alike.
 - **No answer depends on a disk that can be written.** Every error of the database used to mean "broken", so a
   full disk put a sound index away. A sound index is now given up only after a new one of its size could be
   written. A request that cannot bring the index up to date builds one in memory from the notes that it reads anyway. So the
-  newest note is found, also when the index is missing, broken or left behind by a crash.
+  newest note is found, also when the index is missing, broken or left behind by a crash. The first write that succeeds
+  ends the index in memory.
   The test limits the size of a file in the operating system. The earlier one replaced a function of ours, and
   so it could not find this.
 - `Sensitivity: high` directly below a framed title keeps the note private, although it can be about a camera. `Visibility: high`

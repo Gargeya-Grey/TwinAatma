@@ -35,7 +35,7 @@ try:
 except ImportError:  # pragma: no cover - the toolkit itself has no dependencies
     yaml = None
 
-from knowledgeos.remembering import marked_excluded
+from knowledgeos.remembering import marked_excluded, metadata_reason
 
 # The rule, as the documents state it.
 PRIVACY = {"privacy", "memory_privacy", "sensitivity", "memory_policy"}
@@ -479,7 +479,7 @@ class AMarkBesideWords(unittest.TestCase):
     what somebody missed. The library reads each block alone and says that it holds the mark.
     """
     HEADS = ("---\n", "---\n---\n", "---\nMy title\n---\n", "---\nMy title\n---\n\n", "---\n- one\n- two\n---\n", "---\n**Note:** short.\n---\n---\n",
-             "---\nMy title\n\nand a word\n---\n# A heading\n")
+             "---\nMy title\n\nand a word\n---\n# A heading\n", "---\nMy title\n", "---\nMy title\n\n")
     BEFORE = ("", "", "title: A note\n", "note: \"x # y\"\n", "note: 'it''s: a'\n", "log: |\n  --- start\n" + "  one more line\n" * 25, "tags:\n- a\n- b\n", "when: 10:30\n",
               "privacy_note: we spoke\n", "a:\n  b:\n    - c: d\n")
 
@@ -488,12 +488,12 @@ class AMarkBesideWords(unittest.TestCase):
         cut = rng.randint(1, len(words) - 1)
         forms = [words, words, f'"{words}"', f"'{words}'", f'"{words[:cut]}\\\n    {words[cut:]}"', f'"\\x{ord(words[0]):02x}{words[1:]}"', f"!!str {words}", f"&n {words}"]
         if block:
-            forms += [f"|\n    {words}", f"|-\n    {words}", f">+\n    {words}", f">-\n     {words}"]
+            forms += [f"|\n    {words}", f"|-\n    {words}", f"|-\n    #{words}", f">+\n    {words}", f">-\n     {words}"]
         return rng.choice(forms)
 
     def mark(self, rng: random.Random, *, flow: bool) -> str:
         key, word = rng.choice((("privacy", "private"), ("sensitivity", "high"), ("tags", "private"), ("private", "yes"), ("share", "no"), ("do-not-remember", "true")))
-        gap = rng.choice((" ", " ", " # me\n   ", "\n   ", "  ", " # one\n   # two\n   "))
+        gap = rng.choice((" ", " ", " # me\n   ", "\n   ", "  ", " # one\n   # two\n   ", " #me\n   "))
         value = self.scalar(rng, word, block=not flow and gap == " ")
         roll = rng.random()
         if roll < 0.2:
@@ -504,8 +504,15 @@ class AMarkBesideWords(unittest.TestCase):
             gap, value = " ", "{level: " + word + "}"
         name = rng.choice((key, key, f'"{key}"', f"'{key}'", f'"\\u{ord(key[0]):04x}{key[1:]}"', f"!!str {key}", f"&k {key}"))
         if rng.random() < 0.1:
-            return f"? {name}\n: {value}" if "\n" not in gap and "\n" not in value else f"? {name}\n:{gap}{value}"
-        return f"{name}:{gap}{value}"
+            return self.loosened(rng, f"? {name}\n: {value}" if "\n" not in gap and "\n" not in value else f"? {name}\n:{gap}{value}")
+        return self.loosened(rng, f"{name}:{gap}{value}")
+
+    def loosened(self, rng: random.Random, text: str) -> str:
+        """With comments and empty lines between its lines, at any column, as people leave them."""
+        if rng.random() < 0.5:
+            return text
+        extra = ("\n", "\n\n", "\n# next\n", "\n  # a: b, c: d\n", "\n      # see [1]\n", "\n\n# x\n\n", "\n#\n")
+        return "".join(rng.choice(extra) if sign == "\n" and rng.random() < 0.5 else sign for sign in text)
 
     def block(self, rng: random.Random) -> str:
         if rng.random() < 0.4:
@@ -535,6 +542,20 @@ class AMarkBesideWords(unittest.TestCase):
             missed += [text for text, seen in ((note, marked_excluded(note)), (pasted, holds_marked_block(pasted) or marked_excluded(pasted))) if not seen]
         self.assertGreater(judged, 5000)
         self.assertEqual(missed[:5], [], f"{len(missed)} missed of {judged}")
+
+    def test_words_that_are_no_mark_alone_are_none_together(self):
+        """`Status: active, owner: Ava` below a title: `owner` is a name here, and no answer to `Status`."""
+        keys = ("Status", "Access", "Type", "Level", "Audience", "Tags", "owner", "Privacy", "Topic", "When", "Share", "Secret", "Visibility", "Personal")
+        values = ("active", "public", "Ava", "none", "10:30", "a short visit", "team and friends", "https://example.org/a", "no", "yes", "[a, b]", "good # so far", "")
+        alone = [(key, value) for key in keys for value in values if metadata_reason(f"---\nMy title\n---\n{key}: {value}\n\nMore.\n") is None]
+        self.assertGreater(len(alone), 100)
+        rng, withheld = random.Random(20261230), []
+        for _ in range(6000):
+            line = "".join(f"{key}: {value}{rng.choice((', ', chr(10), ', ', chr(10) + '# next' + chr(10)))}" for key, value in rng.sample(alone, rng.randint(2, 4)) if value)
+            note = rng.choice(self.HEADS[2:4]) + line.rstrip(", \n") + "\n\nThe zebra stands here.\n"
+            if metadata_reason(note) is not None:
+                withheld.append(note)
+        self.assertEqual(sorted(withheld, key=len)[:5], [], f"{len(withheld)} withheld")
 
     def marked(self, document) -> bool:
         """The library found one of the marks of `mark`, with its value."""

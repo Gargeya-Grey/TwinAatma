@@ -88,7 +88,7 @@ def _turns(value: str) -> int:
     return sum(a != b for a, b in zip(kinds, kinds[1:]))
 
 
-_REFERENCE = re.compile(r"\$\{\{?[^{}]*\}\}?|\{\{[^{}]*\}\}|\$\([^()]*\)|\$\w+|%\([^()]*\)s|<[a-z _.:-]*>|.*(?:\.\.\.|…|\*\*\*|\[[A-Za-z0-9_^-]*[Aa]-[Zz]).*", re.I | re.S)
+_REFERENCE = re.compile(r"\$\{\{?[^{}]*\}\}?|\{\{[^{}]*\}\}|\$\([^()]*\)|(?-i:\$[A-Z_][A-Z0-9_]*|\$[a-z_][a-z0-9_]*)|%\([^()]*\)s|<[a-z _.:-]*>|.*(?:\.\.\.|…|\*\*\*|\[[A-Za-z0-9_^-]*[Aa]-[Zz]).*", re.I | re.S)
 _PIECE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[A-Z]")
 _SHORT_WORDS = frozenset("a an as at by db go id in is it jwt key my no of on or pw sk so the to uk us v wtf".split())
 
@@ -107,7 +107,8 @@ def _is_a_placeholder(value: str) -> bool:
     """
     if not _PLACEHOLDER.search(value):
         return False
-    if _REFERENCE.fullmatch(value.strip("\"'`,;")):
+    closers = "\"'`,;:.)]" + "*!" * (value[:2] in ("${", "{{"))  # `*` and `!` can be signs of a password in `$Gold!`
+    if _REFERENCE.fullmatch(value.strip("\"'`,;")) or _REFERENCE.fullmatch(value.strip(closers)):
         return True
     if value.startswith("eyJ") and value.count(".") == 2:
         value = value.rpartition(".")[2]  # the first two parts of a web token are no secret
@@ -116,6 +117,8 @@ def _is_a_placeholder(value: str) -> bool:
     rest = _PLACEHOLDER.sub(" ", re.sub(r"\A[a-z]{2,6}[-_]", "", value))  # `ghp_` names the issuer
     numbers = re.findall(r"\d+", rest)
     odd = sum(len(piece) for piece in _PIECE.findall(rest) if not _is_a_word(piece)) + (sum(map(len, numbers)) if len(numbers) > 3 else 0)
+    if _STRONG.search(rest):  # `$Gold779!Mine`: nobody writes such signs into the name of a thing
+        return not numbers and all(len(piece) > 2 and _is_a_word(piece) for piece in _PIECE.findall(rest))
     return odd <= max(1, len(value) * 0.15)
 
 
@@ -125,7 +128,7 @@ def _is_secret(value: str, sure: bool) -> bool:
     value = value.strip(".,;:!)]}(。、\"'`*").rstrip("です입니다है")
     if len(value) < 6 or not _DIGIT.search(value) and (value.islower() or value.isupper()):
         return False  # the cheap question first: no rule below takes a word in one case for a secret
-    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(value) or not re.search(r"[A-Za-z0-9]", value):
+    if _RATE.fullmatch(value) or value[0] in "@#" or _is_a_placeholder(written) or not re.search(r"[A-Za-z0-9]", value):
         return False
     if re.match(r"[A-Za-z][\w]*(?:\(|\.[A-Za-z_]+\(?)|https?:|/|[A-Za-z]:\\|\d{4}-\d\d-\d\d(?:T[\d:.Z+-]+)?\Z", value) and not re.match(r"\D*\d.*[!#$%&*@^]", value):
         return False  # a call, a field of an object, an address, a path, a date

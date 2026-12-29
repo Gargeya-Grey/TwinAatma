@@ -285,9 +285,12 @@ class ANoteAboutPrivacy(TempVaultCase):
         # Metadata that was read has an end, and words about privacy are no mark.
         for note in ("---\ntitle: A\n---\nprivacy: private\n\nMore.\n", "---\nMy title\n---\nPrivate: call mom\n\nMore.\n",
                      "---\nMy title\n---\nThe harbour.\n\nprivacy: private\n", "---\nWe spoke about privacy: it matters.\n---\nMore.\n",
-                     "---\nMy title\n---\nVisibility: good, wind: low\n"):
+                     "---\nMy title\n---\nVisibility: good, wind: low\n", "---\nMy title\n---\nStatus: active, owner: Ava\n",
+                     "---\nMy title\n---\nAccess: public, owner: Ava\n\nMore.\n",
+                     "---\nMy title\n---\nStatus: done\n\n- private\n- work\n", "---\nMy title\n---\nAccess: public\n# private\nowner: Ava\n"):
             with self.subTest(note=note):
                 self.assertIsNone(metadata_reason(note))
+        self.assertFalse(holds_marked_block("Copied:\n\n---\nMy title\n---\nStatus: done\n\n- private\n- work\n"))
 
     def test_a_private_note_that_is_pasted_in_is_not_saved_as_an_ordinary_note(self):
         from knowledgeos.memory import MemoryAPI, dispatch

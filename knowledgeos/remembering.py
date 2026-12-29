@@ -480,53 +480,81 @@ _NODE_SIGN = re.compile(r"(?<![^\s\[{,])[&!*][^\s,\]}]*")  # a tag, an anchor or
 
 _PART_SIGN = re.compile(r"[\n{}\[\],:]")
 _NO_VALUE = re.compile(r"[|>][+\-\d]*|[?-]?")  # what announces a value that stands on the next line
+_QUOTED_OR_COMMENT = re.compile(r"""((?<![^\s\[{,:])(?:"(?:\\.|[^"\\])*"|'[^']*'))|(?<!\S)#.*""")
+_TAG_SIGN = re.compile(r"(?<!\S)#([^\s#]+)")
+
+
+def _without_comment(line: str, tags: bool = False) -> str:
+    """``tags``: `#private` without a space stays, because a person can mean a tag."""
+    def kept(found) -> str:
+        return found[0] if found[1] or tags and _TAG_SIGN.match(found[0]) else ""
+
+    return _QUOTED_OR_COMMENT.sub(kept, line) if "#" in line else line
 
 
 def _says_private(lines) -> bool:
     """Whether an entry that closes a note stands anywhere in these lines, in any form that YAML has.
 
     For lines of which nobody can say whether they are metadata or ordinary words. So the
-    value has to be a known word: `Private: call mom` is no mark.
+    value has to be a known word: `Private: call mom` is no mark. The lines are read without
+    their comments, and again with them, for `#` is a sign like any other inside a text block.
+    """
+    given = [line for line in re.split("[" + _WIDE_BREAKS + "]", "\n".join(lines)) if line.strip()]
+    if _names_a_closed_value(given):
+        return True
+    readings = ([kept for line in given if (kept := _without_comment(line, tags)).strip()] for tags in (False, True))
+    return any("#" in line for line in given) and any(map(_names_a_closed_value, readings))
 
-    The form is not judged. The lines are cut at each sign that can end a key or a value. A key
-    about privacy stays in force until its value ends: over a comment, the sign of a text block, a list, a
-    line that goes on, and a key below it.
+
+def _names_a_closed_value(lines: list[str]) -> bool:
+    """The form is not judged. The lines are cut at each sign that can end a key or a value.
+
+    A key about privacy stays in force until its value ends: over the sign of a text block, a
+    list, a line that goes on, and a key below it.
     """
     def sign(code):
         number = int(code[1] or code[2] or code[3], 16)
         return chr(number) if number < 0x110000 else ""
 
-    said = re.sub("[" + _WIDE_BREAKS + "]", "\n", "\n".join(line for line in lines if line.strip()))
-    said = _CODE.sub(sign, re.sub(r"\\\n[ \t]*", "", said))
+    said = _CODE.sub(sign, re.sub(r"\\\n[ \t]*", "", "\n".join(lines)))
     named = dict(re.findall(r"&([^\s,\[\]{}&]{1,100})\s+([^\n,{}\[\]]{1,200})", said))
     said = re.sub(r"\*([^\s,\[\]{}:]{1,100})", lambda alias: named.get(alias[1], alias[0]), said)
     said = re.sub(r"\n[ \t]*:(?=\s)", ":", _NODE_SIGN.sub("", said))  # `? key`, and its value on the next line
     closing: frozenset = frozenset()  # the words that close a note under the key in force
-    value, before, at, depth = "", "", 0, 0  # the value so far, the part before this one, its start, the open brackets
+    value, before, at = "", "", 0  # the value so far, the part before this one, its start
+    in_list = False  # the value so far is a list
+    begun, depth, level = "\n", 0, 0  # the sign before this part, the open brackets, those around the key in force
     for end in [*_PART_SIGN.finditer(said), None]:
         raw = said[at:end.start() if end else len(said)]
-        part = _YAML_COMMENT.sub("", raw).strip(" \t")
+        part = raw.strip(" \t")
         label = part.lstrip("-? \t").strip(" \t\"'")
-        if closing and not _NO_VALUE.fullmatch(part):
-            value = f"{value} {label}".strip()[:300]
-            if marks.is_one_of(label, closing) or marks.is_one_of(value, closing):
+        # `Status: active, owner: Ava`: a name that stands beside the key in force is no value of it.
+        beside = end is not None and end[0] == ":" and (
+            begun == "," and depth <= level or begun == "\n" and not depth and raw[:1] not in (" ", "\t", "-", ""))
+        if closing and not beside and not _NO_VALUE.fullmatch(part):
+            value, in_list = f"{value} {label}".strip()[:300], in_list or begun == "\n" and part[0] == "-"
+            words = [value, *re.split("[;、，]", label), *_TAG_SIGN.findall(label)] if len(label) <= 300 else []
+            if any(word[:2] != "# " and marks.is_one_of(word, closing) for word in words):
                 return True
         if end is None:
             return False
         if end[0] == ":":
             # A key can be cut in two by a line break, and it can follow a value on the same line.
-            found = marks.closing_words(label) or marks.closing_words(f"{before} {label}") if len(raw) <= 100 else frozenset()
-            closing = found | closing if not value or value == label else found
-            value = before = ""
+            found = marks.closing_words(label) or marks.closing_words(f"{before} {label}") if len(raw) <= 100 and "#" not in part else frozenset()
+            if found or beside:
+                level = depth
+            closing = found | closing if not beside and (not value or value == label) else found
+            value, before, in_list = "", "", False
         elif end[0] == "\n":
             before = label
-            goes_on = depth or not value or said[end.end():end.end() + 1] in (" ", "\t", "-")
+            following = said[end.end():end.end() + 1]
+            goes_on = depth or not value or following in (" ", "\t") or following == "-" and in_list
             closing = closing if goes_on else frozenset()
         else:
             before = ""
             depth = max(0, depth + (end[0] in "{[") - (end[0] in "}]"))
             value = "" if end[0] == "," else value
-        at = end.end()
+        begun, at = end[0], end.end()
 
 
 def _first_paragraph(below: list[str]) -> tuple[list[str], list[str]]:
@@ -535,14 +563,35 @@ def _first_paragraph(below: list[str]) -> tuple[list[str], list[str]]:
     return below[:at], below[at:]
 
 
-def _to_an_empty_line(lines: list[str]) -> list[str]:
-    return lines[:next((number for number, line in enumerate(lines) if not line.strip()), len(lines))]
+def _paragraphs(lines: list[str], wanted: int = 1) -> list[str]:
+    """The first paragraphs of lines that can be metadata without an end.
 
-
-def _without_an_end(lines: list[str]) -> list[str]:
-    """What can be metadata when no line closes the block: the first words and the paragraph below them."""
-    head = _to_an_empty_line(lines)
-    return head + _to_an_empty_line(_first_paragraph(lines[len(head):])[1])
+    An empty line ends one, but not inside a value: after a key whose value has not come yet, in
+    open brackets, and before an indented line or a list below its key.
+    """
+    ended, content = None, False  # the empty line behind the last words
+    depth, waits, key, holds_list = 0, False, False, False
+    for number, line in enumerate(lines):
+        if not line.strip():
+            ended = number if content and ended is None else ended
+            continue
+        text = _without_comment(line)
+        if not text.strip():
+            continue
+        listed, indented = bool(_DASH.match(text)), text[0] in " \t"
+        if ended is not None and not (depth or waits or indented and key or listed and holds_list or text[0] in ":}]"):
+            wanted -= 1
+            if not wanted:
+                return lines[:ended]
+        ended, content = None, True
+        found = _KEY_END.search(text)
+        said = _NODE_SIGN.sub("", text[found.end():] if found else text.strip()).lstrip("-? \t").rstrip()
+        waits = bool(found or listed or text[0] == "?") and bool(_NO_VALUE.fullmatch(said))
+        if not indented and not listed and not depth:
+            key, holds_list = bool(found) or text[0] == "?", bool(found) and not said
+        if depth or said[:1] in ("{", "["):
+            depth = max(0, depth + sum(map(text.count, "{[")) - sum(map(text.count, "}]")))
+    return lines
 
 
 def _reason_below(below: list[str]):
@@ -564,15 +613,16 @@ def _reason_below(below: list[str]):
     whole = closing and all(map(str.strip, inside))  # it has an end, and no empty line
     if reason is _WORDS or reason and together and (opened or whole):
         # A block that stands below the rule line, with an end and no empty line, is one like any other.
-        return "marked" if _says_private(_to_an_empty_line(rest)) else None if reason is _WORDS else reason
+        return "marked" if _says_private(_paragraphs([first, *rest[1:]] if opened else rest)) else None if reason is _WORDS else reason
     if reason is None:
         return None
     # An ordinary text can begin here (`Date: 2026-12-28`, and then a sentence). Only a mark counts.
     if whole and reason == "marked" and _is_read(inside):
         return "marked"
-    if not closing or opens_as_prose(inside):
-        inside = _to_an_empty_line(inside)
-    return "marked" if _says_private([first, *inside]) else None
+    inside = [first, *inside]
+    if not closing or opens_as_prose(inside[1:]):
+        inside = _paragraphs(inside)
+    return "marked" if _says_private(inside) else None
 
 
 def _is_read(lines) -> bool:
@@ -643,7 +693,7 @@ def metadata_reason(text: str = ""):
         return reason
     # Words between two rule lines are no metadata, so the person can have written the mark beside
     # them or directly below. Nobody can say what such lines are, so only a known word counts.
-    return "marked" if _says_private(lines if below else _without_an_end(lines)) else _reason_below(below)
+    return "marked" if _says_private(lines if below else _paragraphs(lines, 2)) else _reason_below(below)
 
 
 def marked_excluded(text: str = "", metadata=None) -> bool:
@@ -670,8 +720,9 @@ def holds_marked_block(text: str = "") -> bool:
     """
     lines = re.split("\r\n|[" + _WIDE_BREAKS + "]", str(text or ""))
     inside = [line.lstrip(" \t>\ufeff") for line in lines]
-    work = 40 * len(lines) + 4000
+    work = 8 * (sum(map(len, inside)) + len(lines)) + 20_000  # signs
     closed: set[int] = set()  # the lines that close a block that was read
+    asked = set()  # the words below several rule lines are asked about once
     for start, opening in enumerate(inside):
         if not _BLOCK_CLOSING.match(opening) or opening[0] == ".":
             continue
@@ -693,10 +744,10 @@ def holds_marked_block(text: str = "") -> bool:
         if block and _BLOCK_CLOSING.match(block[0]):
             block = block[:1]
         ends = bool(block) and bool(_BLOCK_CLOSING.match(block[-1]))
-        within = block[:-1] if ends else _without_an_end(block)
+        within = block[:-1] if ends else _paragraphs(block, 2)
         first = opening[3:].strip()
         reason = _reason_of_a_block(within, not first or first.startswith("#")) if ends else "not_understood"
-        work -= len(block)
+        work -= sum(map(len, block)) + len(block)
         if ends and reason is None:
             closed.add(start + len(block))
         if not ends and start in closed:
@@ -705,9 +756,13 @@ def holds_marked_block(text: str = "") -> bool:
             return True
         if reason is _WORDS:
             below = the_rest(start + len(block), lambda line: not _no_content(line) and not _BARE_RULE.match(line))
+            above = len(_first_paragraph(below)[0])
             work -= len(below)
-            if _reason_below(below) == "marked":
-                return True
+            if (start + len(block) + above, margin, above > 0) not in asked:
+                asked.add((start + len(block) + above, margin, above > 0))
+                work -= sum(map(len, below))
+                if _reason_below(below) == "marked":
+                    return True
         if work < 0:
             return True  # so many rule lines that nobody reads them all
     return False

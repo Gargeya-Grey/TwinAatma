@@ -163,6 +163,8 @@ class EveryReader(unittest.TestCase):
                 "holds_marked_block": remembering.holds_marked_block,
                 "holds_marked_block of blocks": lambda text: remembering.holds_marked_block("---\nwords\n\n".join(text.split("\n"))),
                 "holds_marked_block of words": lambda text: remembering.holds_marked_block("---\nwords\n" * (len(text) // 10)),
+                "holds_marked_block of rules and long lines": lambda text: remembering.holds_marked_block(
+                    "---\n" * int(len(text) ** 0.5) + text.replace("\n", " ") + "\n---\n" + "\n" * (len(text) // 60)),
                 "content_reason": policy.content_reason,
                 "release": policy.release,
                 "excerpt": lambda text: matcher.excerpt(text, 180),
