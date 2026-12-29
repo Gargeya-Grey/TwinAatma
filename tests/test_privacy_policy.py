@@ -48,7 +48,7 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(all(token.encode() not in path.read_bytes() for path in self.vault.rglob("*") if path.is_file()), "capture persisted excluded material")
 
     def test_a_sentence_of_a_forgotten_note_is_withheld_wherever_it_stood(self):
-        for said in ("My rare illness is called the zeta fever", "I live in zeta", "zeta fever came back", "zeta lives upstairs"):
+        for said in ("My rare illness is called the zeta fever", "I live in zeta", "zeta fever came back", "zeta lives upstairs", "The zeta changed"):
             self.forget_and_say_again(said)
 
     def test_a_line_that_only_says_where_or_how_hides_no_other_note(self):
@@ -60,14 +60,17 @@ class RememberingPolicyTests(unittest.TestCase):
 
     def test_a_name_of_three_words_hides_no_other_note_that_holds_it(self):
         for line in ("Our client \u00abCaf\u00e9 Sierra Alta\u00bb orders roasted beans every second Monday.", "Client: Caf\u00e9 Sierra Alta", "Client: Bank of America",
+                     "Client: IBM India Ltd", "Client: ACME Consulting Group", "Client: Tata Consultancy Services Limited", "- Tata Consultancy Services Limited",
                      "Paid **the blue door** for the lamps of last week.", "We met (Caf\u00e9 Sierra Alta) on Monday.", "Bank: Haus am See"):
             with self.subTest(line=line):
-                name = next(name for name in ("Caf\u00e9 Sierra Alta", "Bank of America", "the blue door", "Haus am See") if name in line)
+                name = next(name for name in ("Caf\u00e9 Sierra Alta", "Bank of America", "the blue door", "Haus am See",
+                                         "IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited") if name in line)
                 self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\nThe parcel for {name} is here.\n", later=True)
 
     def test_a_sum_hides_no_other_note_that_holds_it(self):
         for line, other in (("Budget ceiling: CAD 34,000 | Planned start: January 12", "The kitchen costs CAD 34,000 in all."),
                             ("Budget: EUR 1.250.000,50", "The house costs EUR 1.250.000,50 in all."), ("Budget: CAD 34 000", "The kitchen costs CAD 34 000 in all."),
+                            ("Budget: USD 34.50", "The cost is USD 34.50 for the show."), ("Budget: INR 1,50,000", "The hall costs INR 1,50,000 a day."),
                             ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
             with self.subTest(line=line):
                 self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\n{other}\n", later=True)
@@ -97,8 +100,9 @@ class RememberingPolicyTests(unittest.TestCase):
                 "{0} ^block1", "{0} #health", "#health {0}.", "{0} [^1]", "{0} \u2705 2026-12-28", "{0} (10:30)", "<b>{0}</b>", "{0}<br>More words", "<p class='x'>{0}.</p>")},
             **{f"in a table, as {form!r}": f"# Visit\n\n| a | b |\n|---|---|\n| {form.format(said)} | x |\n" for form in ("2026-12-28: {0}.", "- [x] {0}", "{0}<br>More words")},
         }
-        if len(said.split()) < 4:
-            del places["in a table"]  # the reference says so: a whole cell of three words stands in many notes
+        first, rest = said.split(" ", 1)
+        places.update({f"with a sign inside, as {form!r}": f"# Visit\n\nMet on Tuesday.\n\n{form.format(first, rest)}.\n" for form in (
+            "Mira: **{0}** {1}", "- [ ] *{0}* {1}", "Mira: \"{0}\" {1}", "Mira: [[{0}]] {1}", "2026-12-28 - ~~{0}~~ {1}")})
         for number, (place, text) in enumerate(places.items()):
             with self.subTest(place=place, said=said):
                 word = f"zeta{len(said)}x{number}"

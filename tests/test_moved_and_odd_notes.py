@@ -50,6 +50,8 @@ class MovedNotes(ChangedValues):
             "copied": {"keep": True},
             "copied and given a tag": {"keep": True, "change": lambda text: text.replace("tags: [", "tags: [archive, ")},
             "copied and given a tag in the text": {"keep": True, "change": lambda text: text.replace("\n## Links", "\n#archive #old/2026\n\n## Links")},
+            "copied and given a tag at the end": {"keep": True, "change": lambda text: text + "\n#archive\n"},
+            "copied and given a tag at the start": {"keep": True, "change": lambda text: text.replace("---\n\n# ", "---\n\n#archive\n# ", 1)},
             "copied by a program that corrects the links": {"keep": True, "change": lambda text: text.replace("(_Index.md)", "(../Inbox/_Index.md)")},
         }
         for number, (way, how) in enumerate(ways.items()):
@@ -121,6 +123,43 @@ class MovedNotes(ChangedValues):
         self.move(moved, new["path"])  # and back again
         self.assert_old(older, new["path"])
 
+    def test_a_value_changes_twice_and_each_note_is_moved_in_between(self):
+        for tag in ("", "archive, "):
+            with self.subTest(tag=tag):
+                self.tearDown()
+                self.setUp()
+                old, new = self.values("The train departs from Chelsea station.", "The train departs from Leeds station.")
+                moved = self.sha({"path": self.move(new["path"], "Projects/trip.md", change=lambda text: text.replace("tags: [", "tags: [" + tag))})
+                last = self.sha(self.save("The tram leaves at the harbour."))
+                self.replace(moved, last)
+                for town, note in (("Chelsea", old["path"]), ("Leeds", moved["path"])):
+                    row, = self.rows(f"train departs {town}")
+                    self.assertEqual(row["path"], last["path"])
+                    self.assertIn(town, row["earlier"][0]["text"])
+                again = self.move(moved["path"], "Archive/trip.md")
+                row, = self.rows("train departs Chelsea")
+                self.assertEqual((row["path"], len(row["earlier"])), (last["path"], 2))
+                self.assertEqual(self.tool("memory_get_note", path_or_id=again)["memory_status"], "historical")
+
+    def test_another_note_at_the_old_place_of_a_note_is_another_note(self):
+        """The person moves a note and gives its name to another one."""
+        for which in (0, 1):
+            for tag in ("", "archive, "):
+                with self.subTest(which=which, tag=tag):
+                    self.tearDown()
+                    self.setUp()
+                    notes = [self.sha(self.tool("memory_capture", title=f"Trip {town[0]}", content=f"The train departs from {town} station.")) for town in ("Chelsea", "Leeds")]
+                    self.replace(*notes)
+                    paths = [note["path"] for note in notes]
+                    place, paths[which] = paths[which], "Projects/trip.md"
+                    self.move(place, paths[which], change=lambda text: text.replace("tags: [", "tags: [" + tag))
+                    (self.vault / place).write_text("The groceries are ready for pickup.\n", encoding="utf-8")
+                    self.assert_old(*paths)
+                    self.assertEqual([row["path"] for row in self.rows("groceries pickup")], [place])
+                    self.assertEqual(self.tool("memory_get_note", path_or_id=place)["memory_status"], "current")
+                    os.unlink(self.vault / paths[1])  # nothing true is left to say
+                    self.assertNotIn("groceries", str(self.rows("train departs Chelsea")))
+
     def test_of_many_old_values_none_comes_back_when_all_are_moved(self):
         towns = ["Chelsea", "York", "Bath", "Hull", "Leeds"]
         saved = self.values(*(f"The train departs from {town} station." for town in towns))
@@ -160,6 +199,17 @@ class MovedNotes(ChangedValues):
         self.assertTrue(self.tool("memory_forget", path_or_id=saved["path"], expected_sha256=saved["sha256"]).get("ok"))
         self.move(saved["path"], "Archive/maya.md", change=lambda text: text.replace("tags: [", "tags: [archive, "))
         self.assertNotIn("upstairs", str(self.rows("Maya upstairs")))
+
+    def test_a_forgotten_note_of_one_word_stays_forgotten_when_it_is_moved(self):
+        for line in ("Vegetarian", "- Vegetarian", "Salary 900"):
+            for keep in (False, True):
+                with self.subTest(line=line, keep=keep):
+                    self.tearDown()
+                    self.setUp()
+                    saved = self.sha(self.save(line))
+                    self.assertTrue(self.tool("memory_forget", path_or_id=saved["path"], expected_sha256=saved["sha256"]).get("ok"))
+                    self.move(saved["path"], "Archive/menu.md", keep=keep, change=lambda text: text.replace("tags: [", "tags: [archive, ") + "\n#old\n")
+                    self.assertEqual(self.rows(line), [])
 
 
 class NotesWithAnyName(Answers):

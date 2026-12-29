@@ -1,7 +1,9 @@
 """Importing memory from other assistants: useful on day one, and never past the gates."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -173,6 +175,29 @@ class ImportMemory(ImportCase):
         again = importer.import_path(self.api(), source, "Other assistant", draft_profile=False)
         self.assertEqual((again["imported"], again["already_present"]), (0, 5), again)
         self.assertEqual(sorted(p.name for p in (self.vault / "Inbox").iterdir()), before)
+
+    def test_importing_twice_adds_nothing_when_a_fact_lies_elsewhere(self):
+        """Moved and tagged, also a fact that an older version imported, whose source stood in its body."""
+        text = "## About me\n\n- My dentist is Doctor Heron in Lamp Street.\n- Vegetarian\n\n## Travel\n\n- Vegetarian\n"
+        for old in (False, True):
+            with self.subTest(old=old):
+                self.tearDown()
+                self.setUp()
+                source = self.source("list.md", text)
+                first = importer.import_path(self.api(), source, "Other assistant")
+                (self.vault / "Archive").mkdir(exist_ok=True)
+                for number, name in enumerate(first["paths"]):
+                    note = (self.vault / name).read_text(encoding="utf-8").replace("tags: [", "tags: [archive, ")
+                    if old:
+                        said = re.search(r"(?m)^source: (.*)\n", note)
+                        note = note.replace(said[0], "").replace("\n## Links", f"\nImported from {json.loads(said[1]) if said[1][0] == chr(34) else said[1]}.\n\n## Links")
+                    (self.vault / f"Archive/fact {number}.md").write_text(note, encoding="utf-8")
+                    (self.vault / name).unlink()
+                again = importer.import_path(self.api(), source, "Other assistant")
+                self.assertEqual((again["imported"], again["already_present"]), (0, 2), again)
+                self.assertEqual(sorted(again["paths"]), [f"Archive/fact {number}.md" for number in range(2)])
+                other = importer.import_path(self.api(), source, "A third assistant")
+                self.assertEqual(other["imported"], 2)
 
     def test_importing_twice_drafts_one_profile_change(self):
         source = self.source("assistant-memory.md", EXPORT)

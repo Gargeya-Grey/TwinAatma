@@ -289,6 +289,8 @@ class WhoseWords(Answers):
         report = importer.import_path(MemoryAPI(self.vault), source, "Rehearsal notes")
         self.write("Inbox/of-0.6.1.md", "---\ntags: [imported, from-rehearsal-notes]\n---\n\n# Marigold\n\nThe marigold of old "
                                         "stands here.\n\nImported from Rehearsal notes.\n")
+        for path in ("Inbox/of-0.6.1.md", report["paths"][0]):
+            self.assertRegex(self.tool("memory_get_note", path_or_id=path, max_chars=20)["frontmatter"]["source"], r"(?i)rehearsal.notes")
         rows = self.rows("marigold")
         self.assertEqual(len(rows), 3)
         for row in rows:

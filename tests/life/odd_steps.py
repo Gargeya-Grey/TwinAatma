@@ -325,7 +325,7 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
                          f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
                          f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",
-                         f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", f"| 28.12.2026: {said} | x |"))
+                         f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", "Mira: **{}** {}".format(*said.split(" ", 1)), "- [x] \"{}\" {}".format(*said.split(" ", 1)), f"| 28.12.2026: {said} | x |"))
     place = rnd.choice(("", "summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
     if place:
         head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, f"Lamps and chairs for number {number}."))
@@ -335,6 +335,9 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     if not forget_path(w, path).get("ok"):
         raise Broken(6, "forgetting is refused")
     w.gone.append(said)
+    if rnd.random() < 0.3:  # it is tidied away like any other note
+        w.write(f"Archive/visit {number}.md", "#old\n" + w.read(path) if not head else w.read(path).replace("---\n", "---\ntags: [old]\n", 1))
+        (w.vault / path).unlink()
     if w.tool("memory_capture", _scan=False, content=f"{said}.").get("ok"):
         raise Broken(5, "a sentence of a forgotten note is saved again")
 

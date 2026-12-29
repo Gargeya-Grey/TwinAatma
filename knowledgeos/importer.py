@@ -20,9 +20,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from knowledgeos import gate
+from knowledgeos import answers, gate
 from knowledgeos.data_ops import is_side_file
+from knowledgeos.indexer import iter_notes
 from knowledgeos.parser import split_frontmatter
+from knowledgeos.remembering import RememberingPolicy
 from knowledgeos.words import spaced
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -358,6 +360,36 @@ def _undrafted(api: Any, rules: list[str]) -> tuple[list[str], str | None, int]:
     return [rule for rule in rules if not held.issuperset(gate.asked_lines(rule))], waiting, unchecked
 
 
+def _words_of(text: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"\w+", text))
+
+
+class _Imported:
+    """The imported facts that lie elsewhere now. A person tidies, and the same file twice still adds nothing."""
+
+    def __init__(self, api: Any):
+        self.api, self.known = api, None
+
+    def path(self, item: Item, origin: str) -> str | None:
+        if self.known is None:
+            self.known = {}
+            policy = RememberingPolicy(self.api.vault)
+            for path in iter_notes(self.api.vault):
+                text = policy.read(path) or ""
+                frontmatter, body = split_frontmatter(text) if "imported" in text[:4000] else ({}, "")
+                tags = frontmatter.get("tags")
+                if isinstance(tags, list) and "imported" in tags:
+                    where = str(frontmatter.get("source") or "")
+                    legacy = "" if where else (re.findall(r"(?m)^Imported from ([^\n]+)\.\s*$", body) or [""])[-1]
+                    body = answers.said(re.sub(r"(?<!\S)#[^\s#]+", "", body))
+                    if legacy:
+                        body = body.rpartition(f"Imported from {legacy}.")[0]
+                    self.known.setdefault(_words_of(body), []).append((where or legacy, path.relative_to(self.api.vault.resolve()).as_posix()))
+        # The heading behind the origin is left out: the same fact under another heading is the same fact.
+        return next((path for words in (_words_of(item.text), _words_of(f"{item.title} {item.text}"))
+                     for where, path in self.known.get(words, ()) if where == origin or where.startswith(origin + " (")), None)
+
+
 def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool = False,
                  draft_profile: bool = True) -> dict[str, Any]:
     """Capture each item once, then draft one profile change from the rule-like lines.
@@ -380,6 +412,7 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                                     + _older_drafts_not_checked(api))
     rules: list[str] = []
     seen: set[str] = set()
+    elsewhere = _Imported(api)
     with api.many_captures():
         for item in items:
             # The exact label and the exact text: `Chat GPT` and `chat-gpt` are two sources,
@@ -405,11 +438,18 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                 if rule:
                     rules.append(rule)
                 continue
+            origin = f"{label}, file {item.source}" if item.source else label
+            context = f" ({item.heading})" if item.heading else ""
+            lies_at = elsewhere.path(item, " ".join(origin.split()))
+            if lies_at:
+                report["already_present"] += 1
+                report["paths"].append(lies_at)
+                if rule:
+                    rules.append(rule)
+                continue
             if report["imported"] >= MAX_ITEMS:
                 report["left_for_next_run"] += 1
                 continue
-            origin = f"{label}, file {item.source}" if item.source else label
-            context = f" ({item.heading})" if item.heading else ""
             # In the metadata, so that each answer says it, however short the quotation is.
             result = api.capture(item.title, item.text, ["imported", "from-" + slug], "import:" + key, source=origin + context)
             if result.get("ok") is True:

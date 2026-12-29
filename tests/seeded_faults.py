@@ -317,7 +317,7 @@ FAULTS = [
     Fault("no settings file is made on a disk without links", "test_claude_hook", "- a life changes no settings of a host", (
         (K + "host_setup.py", "            textio._create_from(staged, path)", "            os.link(staged, path)"),)),
     Fault("a short sentence behind a date, a name or a tick box comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", "for words in (sentence, *_parts(sentence, cells=cells)))", "for words in (sentence,))"),)),
+        (K + "remembering.py", "for words in (sentence, *_parts(sentence)))", "for words in (sentence,))"),)),
     Fault("a name that Windows refuses is claimed in another way", "test_atomic_create", "- a life has no such disk", (
         (K + "textio.py", "in {5, 32, 33}:", "in ():"),)),
     # ---------------------------------------------------------------- found by an update from 0.5.2
@@ -439,18 +439,28 @@ FAULTS = [
 """),)),
     # ---------------------------------------------------------------- found by the verdict on 0.6.1
     Fault("a sentence of three words behind a name can be said again", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", "(len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "len(parts) == 1]"),)),
-    Fault("forgetting a note hides every note with the name of the same client", "test_privacy_policy", "- the texts of a life hold few names of three words", (
-        (K + "remembering.py", " and (len(parts) == 1 or (alone or others_are_short) and _can_be_a_sentence(part))]", "]"),)),
+        (K + "remembering.py", "for part, length in lengths.items() if length > 2]", "for part, length in lengths.items() if length > 3]"),)),
+    Fault("three words behind a colon hide every sentence that holds them", "test_privacy_policy", "- the texts of a life hold few such lines", (
+        (K + "remembering.py", "[part if length > 3 else _Alone(part) for", "[part for"),)),
+    Fault("forgetting a note hides every note with the name of the same client", "test_privacy_policy", "- the texts of a life hold few long names", (
+        (K + "remembering.py", "    return 0 < len(said) < 6 and all(", "    return False and all("),)),
     Fault("forgetting a budget hides every note with the same sum", "test_privacy_policy", "- few lives forget one of two notes with the same sum", (
-        (K + "remembering.py", '_length(_AMOUNT.sub("0", part))', "_length(part)"), (K + "remembering.py", " or _AMOUNT.fullmatch(word)", ""))),
+        (K + "remembering.py", '_length(_NUMBER.sub("0", part))', "_length(part)"),)),
+    Fault("a word in bold cuts a forgotten sentence in two", "test_privacy_policy", "- the texts of a life hold no such line", (
+        (K + "remembering.py", 'dict.fromkeys([*said, " ".join(said)])', "dict.fromkeys(said)"),)),
+    Fault("a forgotten note of one word comes back when it is moved", "test_moved_and_odd_notes", "- each fact of a life has more words", (
+        (K + "remembering.py", "        if self._is_forgotten(relative, signature.sha256, text):", "        if False:"),)),
+    Fault("another note at the place of the new value is given as that value", "test_moved_and_odd_notes", "- no life gives a used name to another note", (
+        (K + "remembering.py", "        look = None if known and known[\"moment\"] else os", "        look = os"),)),
+    Fault("importing the same file again doubles each fact that was moved", "test_import_memory", "- no life imports a file again after it moved the notes", (
+        (K + "importer.py", "            if lies_at:", "            if False:"),)),
     Fault("an old value is true again when its note is moved", "test_moved_and_odd_notes", "save correct tidy_up", (
-        (K + "remembering.py", "            return self._listed.find(relative, self._known_by(sha256, text))\n", "            return None\n"),)),
+        (K + "remembering.py", "        return self._by_text.get(sha256) or self._found_in(self._listed, relative, sha256, text)\n", "        return self._by_text.get(sha256)\n"),)),
     Fault("a copy of an old value is given as true", "test_moved_and_odd_notes", "save correct tidy_up", (
-        (K + "remembering.py", "        if sha256 in self._by_text:\n", "        if False:\n"),
+        (K + "remembering.py", "        return self._by_text.get(sha256) or ", "        return "),
         (K + "remembering.py", "            if known[\"words\"]:\n", "            if False:\n"))),
     Fault("the new value does not answer an old question after it was moved", "test_moved_and_odd_notes", "- it says less, and nothing untrue", (
-        (K + "remembering.py", "            now = self._moved.get(record[\"replacement\"], name)\n", "            now = name\n"),)),
+        (K + "remembering.py", "        return {name: {**record, \"replacement\": self._moved.get(record[\"replacement\"], record[\"replacement\"])}\n", "        return {name: record\n"),)),
     Fault("a note that a person wrote is true again when it is moved and written on", "test_moved_and_odd_notes", "- a life writes on no old note", (
         (K + "remembering.py", "            elif gone and known[\"says\"]:\n", "            elif False:\n"),)),
     Fault("a note that was made from an old one is hidden", "test_moved_and_odd_notes", "- a life makes no note from another", (

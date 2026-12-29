@@ -727,10 +727,15 @@ limit that was right for the notes the toolkit writes, and not for the ones a pe
 - **Any name that the search finds can be decided about.** The list refused `.MD`, a colon and a
   backslash, because such a name means something else on another system. That is no reason to refuse the
   person: nothing is read by a name before it is asked where the path leads.
-- **Three words are a sentence.** Behind a name they were left out, for `Status: on the way` says
-  little. Now only three words that begin with where or how, or that are a name, are left out, and an unknown case
-  counts. The simulator found the names: the first repair hid every note about a client. Then it found the sums:
-  `CAD 34,000` is one number and two words, not three.
+- **Three words are a sentence where they are said alone.** Behind a name they were left out, for
+  `Status: on the way` says little. The first repair judged by the words whether three of them can be a
+  sentence. It hid notes with the name of a client or the same sum, and it let `The diagnosis changed` through. So the
+  words are not judged any more: the same three words count as a whole sentence, and never inside a longer one. A name in
+  capitals counts nowhere, however long it is, and a sum is one word.
+- **A decision is about a note, not about a path.** The path is only the first place to look. A note is known by the moment
+  it was saved and by its words. So a forgotten note of one word stays forgotten in another folder, a chain of corrections
+  holds when a note in its middle was moved, and another note that now has the old name is another note. An import knows
+  its own facts by their words and origin, wherever they lie.
 - **Where a text came from stands in the metadata.** An import wrote it at the end of the text, where a
   short quotation cuts it off. A note of an earlier import is known by its tag.
 - **A limit is told.** The import left out rules of fewer than three and more than forty words in silence.

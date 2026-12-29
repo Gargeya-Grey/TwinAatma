@@ -612,6 +612,8 @@ class MemoryAPI:
         if text is None:
             raise PolicyError(EXCLUDED)
         fm, body = split_frontmatter(composed(text))
+        if not fm.get("source") and answers.came_from(fm):
+            fm["source"] = answers.came_from(fm)  # an older import says it only in its text, which can be cut here
         body_length = len(body)
         body_start = 0
         try:
