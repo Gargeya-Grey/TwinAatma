@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as futures
+import json
 import os
 import re
 import subprocess
@@ -475,7 +476,13 @@ def by_checks(copy: Path, fault: Fault) -> tuple[bool, str]:
     return bool(failed), ", ".join(failed)[:150]
 
 
+WHOLE_LIST = {"save_a_secret": "credentials", "save_what_looks_like_a_secret": "not_credentials"}
+"""Steps that take one entry of a list. One entry may be the only one that shows a fault, so a life goes through all of them."""
+
+
 def by_life(copy: Path, fault: Fault, lives: int, steps: int) -> tuple[bool, str]:
+    if fault.steps in WHOLE_LIST:
+        lives, steps = 4, len(json.loads((copy / "tests/life/data.json").read_text(encoding="utf-8"))[WHOLE_LIST[fault.steps]])
     said = _run(copy, "tests/life/life.py", "--jobs", "4", "--lives", str(lives), "--steps", str(steps), "--only", *fault.steps.split())
     found = re.search(r"^promise .*\n +(.*)", said, re.M)
     return bool(found), found[1][:150] if found else said.strip().splitlines()[-1]

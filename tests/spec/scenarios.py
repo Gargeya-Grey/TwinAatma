@@ -2254,6 +2254,15 @@ def drift_fields(case: Case) -> None:
         conn.commit()
     finally:
         conn.close()
+    # Another program holds the index: the answer comes from the forged rows on the disk.
+    holder = sqlite3.connect(api.db_path, isolation_level=None)
+    try:
+        holder.execute("BEGIN IMMEDIATE")
+        row = next(r for r in api.drift(30)["recent_notes"] if r["path"] == "Concepts/real.md")
+        expect_equal(row["title"], "Review required", "drift served a forged title while the index was held")
+    finally:
+        holder.close()
+    # Nobody will finish the rebuild: the answer comes from an index in memory.
     (case.vault / indexer.LOCK_REL).mkdir()
     result = api.drift(30)
     row = next(r for r in result["recent_notes"] if r["path"] == "Concepts/real.md")
