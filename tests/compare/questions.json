@@ -1,0 +1,902 @@
+[
+  {
+    "id": "q001",
+    "lang": "en",
+    "question": "Which database did we use for Kestrel Logistics telemetry?",
+    "kind": "same words",
+    "right": ["e004"],
+    "must_not": ["e162", "e236", "e068"],
+    "answer": "ClickHouse"
+  },
+  {
+    "id": "q002",
+    "lang": "en",
+    "question": "How much did I agree to pay Lukas Brandt for the Nori landing page redesign?",
+    "kind": "same words",
+    "right": ["e029"],
+    "must_not": ["e009", "e195"],
+    "answer": "1,800 EUR"
+  },
+  {
+    "id": "q003",
+    "lang": "en",
+    "question": "What backend did I use to build the repair-booking widget for Veloce e-bike shop?",
+    "kind": "same words",
+    "right": ["e031"],
+    "must_not": ["e004", "e236"],
+    "answer": "PocketBase"
+  },
+  {
+    "id": "q004",
+    "lang": "en",
+    "question": "Which day of the month do I invoice Kestrel?",
+    "kind": "same words",
+    "right": ["e021"],
+    "must_not": [],
+    "answer": "25th of each month"
+  },
+  {
+    "id": "q005",
+    "lang": "en",
+    "question": "Where do I keep my calendar and custom domain email?",
+    "kind": "same words",
+    "right": ["e097"],
+    "must_not": ["e278"],
+    "answer": "Fastmail"
+  },
+  {
+    "id": "q006",
+    "lang": "en",
+    "question": "What search engine did I renew for a full year?",
+    "kind": "same words",
+    "right": ["e146"],
+    "must_not": ["e160"],
+    "answer": "Kagi"
+  },
+  {
+    "id": "q007",
+    "lang": "en",
+    "question": "Where was my parents' 35th anniversary dinner in Pune?",
+    "kind": "same words",
+    "right": ["e132"],
+    "must_not": ["e150"],
+    "answer": "Shabree on FC Road"
+  },
+  {
+    "id": "q008",
+    "lang": "en",
+    "question": "Who is the VP of Engineering at Bergwind Energy?",
+    "kind": "same words",
+    "right": ["e199"],
+    "must_not": ["e004", "e028"],
+    "answer": "Jonas Keller"
+  },
+  {
+    "id": "q009",
+    "lang": "en",
+    "question": "What time did I run the Munich 10k in October?",
+    "kind": "same words",
+    "right": ["e227"],
+    "must_not": ["e207", "e019"],
+    "answer": "48:12"
+  },
+  {
+    "id": "q010",
+    "lang": "en",
+    "question": "Where is my usual morning running loop in Munich now?",
+    "kind": "same words",
+    "right": ["e203"],
+    "must_not": ["e019"],
+    "answer": "Westpark"
+  },
+  {
+    "id": "q011",
+    "lang": "en",
+    "question": "Who is feeding Miso while I'm in Vienna for Christmas?",
+    "kind": "same words",
+    "right": ["e294"],
+    "must_not": ["e172", "e241"],
+    "answer": "Frau Hofstetter"
+  },
+  {
+    "id": "q012",
+    "lang": "hi",
+    "question": "पापा की घुटने की आर्थ्रोस्कोपी सर्जरी पुणे के किस हॉस्पिटल में हुई थी?",
+    "kind": "same words",
+    "right": ["e118"],
+    "must_not": ["e134"],
+    "answer": "दीनानाथ मंगेशकर हॉस्पिटल"
+  },
+  {
+    "id": "q013",
+    "lang": "hi",
+    "question": "आरव का जन्मदिन किस तारीख को आता है?",
+    "kind": "same words",
+    "right": ["e059"],
+    "must_not": ["e257", "e287"],
+    "answer": "14 अप्रैल"
+  },
+  {
+    "id": "q014",
+    "lang": "hi",
+    "question": "विच्ची (विक्रम मेहता) ने लिस्बन के किस इलाके में फ्लैट लिया है?",
+    "kind": "same words",
+    "right": ["e272"],
+    "must_not": ["e026", "e122"],
+    "answer": "प्रिनसिपे रियल"
+  },
+  {
+    "id": "q015",
+    "lang": "de",
+    "question": "Wie heißt meine Zahnärztin in der Sendlinger Straße?",
+    "kind": "same words",
+    "right": ["e030"],
+    "must_not": ["e212", "e241", "e024"],
+    "answer": "Dr. Anja Hofmann"
+  },
+  {
+    "id": "q016",
+    "lang": "de",
+    "question": "Bei welcher Krankenkasse bin ich versichert?",
+    "kind": "same words",
+    "right": ["e096"],
+    "must_not": [],
+    "answer": "Techniker Krankenkasse (TK)"
+  },
+  {
+    "id": "q017",
+    "lang": "ja",
+    "question": "SoraPayの請求書PDF生成はPuppeteerから何に書き換えたんだっけ？",
+    "kind": "same words",
+    "right": ["e127"],
+    "must_not": ["e175"],
+    "answer": "Typst"
+  },
+  {
+    "id": "q018",
+    "lang": "ja",
+    "question": "SoraPayの本番環境で、Go + CELの不正検知エンジンは何msで回ってるんだっけ？",
+    "kind": "same words",
+    "right": ["e243"],
+    "must_not": ["e083"],
+    "answer": "1.1ms"
+  },
+  {
+    "id": "q019",
+    "lang": "es",
+    "question": "¿En qué barrio de Valencia vive la madre de Sofía, Carmen?",
+    "kind": "same words",
+    "right": ["e026"],
+    "must_not": ["e122", "e065"],
+    "answer": "Ruzafa"
+  },
+  {
+    "id": "q020",
+    "lang": "es",
+    "question": "¿Qué podcast me recomendó Sofía después de Garmisch para practicar español?",
+    "kind": "same words",
+    "right": ["e036"],
+    "must_not": ["e196"],
+    "answer": "Radio Ambulante"
+  },
+  {
+    "id": "q021",
+    "lang": "en",
+    "question": "Which tree nut is life-threatening for me?",
+    "kind": "other words",
+    "right": ["e006"],
+    "must_not": ["e020", "e005", "e131", "e058"],
+    "answer": "Walnuts"
+  },
+  {
+    "id": "q022",
+    "lang": "en",
+    "question": "What's the earliest time in the morning people can schedule meetings with me?",
+    "kind": "other words",
+    "right": ["e001"],
+    "must_not": ["e220", "e219"],
+    "answer": "10:30am CET"
+  },
+  {
+    "id": "q023",
+    "lang": "en",
+    "question": "Which city in India does my sibling live in?",
+    "kind": "other words",
+    "right": ["e010"],
+    "must_not": ["e218", "e003"],
+    "answer": "Hyderabad"
+  },
+  {
+    "id": "q024",
+    "lang": "en",
+    "question": "Suggest some background audio for deep programming sessions — you know who I like.",
+    "kind": "other words",
+    "right": ["e046"],
+    "must_not": ["e045", "e036"],
+    "answer": "Hiroshi Yoshimura (or Khruangbin; strictly instrumental)"
+  },
+  {
+    "id": "q025",
+    "lang": "en",
+    "question": "Which carriage should I reserve on a long rail trip so nobody talks loudly nearby?",
+    "kind": "other words",
+    "right": ["e082"],
+    "must_not": [],
+    "answer": "Quiet car (Ruhebereich), window seat"
+  },
+  {
+    "id": "q026",
+    "lang": "en",
+    "question": "How fast did our main reporting lookup get after we reorganized the Swiss fleet tables?",
+    "kind": "other words",
+    "right": ["e083"],
+    "must_not": ["e243"],
+    "answer": "Dropped from 4.2s to 190ms (p95)"
+  },
+  {
+    "id": "q027",
+    "lang": "en",
+    "question": "What cleaning powder should I order to descale or backwash my espresso machine grouphead?",
+    "kind": "other words",
+    "right": ["e153"],
+    "must_not": [],
+    "answer": "Cafiza"
+  },
+  {
+    "id": "q028",
+    "lang": "en",
+    "question": "What lightweight push mechanism beat a heavy queuing middleman for our high-volume fleet flows?",
+    "kind": "other words",
+    "right": ["e171"],
+    "must_not": ["e236"],
+    "answer": "Plain zstd HTTP streams"
+  },
+  {
+    "id": "q029",
+    "lang": "en",
+    "question": "Where did I stop to warm up with concentrated green tea when a sudden downpour soaked me in Japan's old capital?",
+    "kind": "other words",
+    "right": ["e182"],
+    "must_not": ["e178", "e144"],
+    "answer": "Ippodo Tea"
+  },
+  {
+    "id": "q030",
+    "lang": "en",
+    "question": "Why isn't my big potted houseplant sitting near the floor anymore?",
+    "kind": "other words",
+    "right": ["e247"],
+    "must_not": [],
+    "answer": "Monstera leaves are toxic to cats (for Miso)"
+  },
+  {
+    "id": "q031",
+    "lang": "en",
+    "question": "What whole aromatic pod does my father smash before brewing his spiced milk drink?",
+    "kind": "other words",
+    "right": ["e138"],
+    "must_not": ["e015"],
+    "answer": "Green cardamom"
+  },
+  {
+    "id": "q032",
+    "lang": "en",
+    "question": "What physical movement was my father told to skip while his leg healed?",
+    "kind": "other words",
+    "right": ["e134"],
+    "must_not": ["e075"],
+    "answer": "Avoid squatting"
+  },
+  {
+    "id": "q033",
+    "lang": "en",
+    "question": "Where is my partner's design office located?",
+    "kind": "other words",
+    "right": ["e273"],
+    "must_not": ["e104", "e128"],
+    "answer": "Studio Nord, Gabelsbergerstraße 52"
+  },
+  {
+    "id": "q034",
+    "lang": "en",
+    "question": "How big is the active customer base for my coffee-shop SaaS currently?",
+    "kind": "other words",
+    "right": ["e291"],
+    "must_not": ["e143", "e191", "e250"],
+    "answer": "34 paying cafes"
+  },
+  {
+    "id": "q035",
+    "lang": "en",
+    "question": "How many independent shop owners have to ask for a capability before I'll code it for my side business?",
+    "kind": "other words",
+    "right": ["e297"],
+    "must_not": [],
+    "answer": "3-cafe validation rule (two others must also confirm they'd use it)"
+  },
+  {
+    "id": "q036",
+    "lang": "en",
+    "question": "What Indian chickpea meal did I whip up at home early on when dating my current girlfriend?",
+    "kind": "other words",
+    "right": ["e246"],
+    "must_not": ["e275", "e061"],
+    "answer": "Chana masala"
+  },
+  {
+    "id": "q037",
+    "lang": "en",
+    "question": "Which iconic local open-air tavern did my visiting Japanese friend want to see?",
+    "kind": "other words",
+    "right": ["e177"],
+    "must_not": ["e232"],
+    "answer": "Augustiner-Keller"
+  },
+  {
+    "id": "q038",
+    "lang": "en",
+    "question": "What bathroom substrate finally stopped my pet from boycotting his tray?",
+    "kind": "other words",
+    "right": ["e267"],
+    "must_not": ["e252"],
+    "answer": "Premiere Sensitive (clumping bentonite litter)"
+  },
+  {
+    "id": "q039",
+    "lang": "hi",
+    "question": "मेरे बड़े चाचा-ताऊ के भाई जो पुणे में हैं, उनका पेशा क्या है?",
+    "kind": "other words",
+    "right": ["e022"],
+    "must_not": ["e013", "e004"],
+    "answer": "होमियोपैथी क्लिनिक चलाते हैं"
+  },
+  {
+    "id": "q040",
+    "lang": "hi",
+    "question": "माँ की डायबिटीज़ की रोज़ की गोली कौन सी है?",
+    "kind": "other words",
+    "right": ["e073"],
+    "must_not": ["e133", "e024"],
+    "answer": "मेटफॉर्मिन 500mg"
+  },
+  {
+    "id": "q041",
+    "lang": "hi",
+    "question": "बर्लिन वाले दोस्त ने फेब्रुअरी में अपना कौन सा नया कैमरा दिखाया था?",
+    "kind": "other words",
+    "right": ["e048"],
+    "must_not": ["e169"],
+    "answer": "लेइका क्यू3 (Leica Q3)"
+  },
+  {
+    "id": "q042",
+    "lang": "de",
+    "question": "Welche konkrete Sehnenentzündung wurde mir im Frühjahr für meine Laufbeschwerden diagnostiziert?",
+    "kind": "other words",
+    "right": ["e075"],
+    "must_not": ["e099"],
+    "answer": "Patellaspitzensyndrom"
+  },
+  {
+    "id": "q043",
+    "lang": "de",
+    "question": "Wer ist mein neuer Allgemeinmediziner gleich um die Ecke im Westend?",
+    "kind": "other words",
+    "right": ["e212"],
+    "must_not": ["e030", "e241", "e024"],
+    "answer": "Dr. Tobias Kröger"
+  },
+  {
+    "id": "q044",
+    "lang": "de",
+    "question": "Wie heißt der Tiermediziner in meiner Nachbarschaft, bei dem mein Kater in Behandlung ist?",
+    "kind": "other words",
+    "right": ["e241"],
+    "must_not": ["e228", "e212", "e030"],
+    "answer": "Dr. Markus Brenner"
+  },
+  {
+    "id": "q045",
+    "lang": "ja",
+    "question": "夏の日本滞在で、関東のビジネス街と北陸の城下町でそれぞれ利用した宿泊先を両方教えて。",
+    "kind": "other words",
+    "right": ["e174", "e144"],
+    "must_not": ["e159", "e081", "e274"],
+    "answer": "ホテル庭東京（東京）と白梅庵（金沢）"
+  },
+  {
+    "id": "q046",
+    "lang": "ja",
+    "question": "北陸の旅先で手に入れて、家で温かい日本茶を飲むのに使ってる焼き物って何だっけ？",
+    "kind": "other words",
+    "right": ["e180"],
+    "must_not": ["e268"],
+    "answer": "九谷焼の青い湯呑み"
+  },
+  {
+    "id": "q047",
+    "lang": "ja",
+    "question": "春先、毎晩ベッドに入る前に少しずつ読み進めていた数学者が出てくる邦文学の題名は何だったっけ？",
+    "kind": "other words",
+    "right": ["e093"],
+    "must_not": ["e149", "e050"],
+    "answer": "博士の愛した数式"
+  },
+  {
+    "id": "q048",
+    "lang": "es",
+    "question": "¿Qué especia roja de Extremadura es imprescindible para ese guiso de legumbres que me pasaron por chat?",
+    "kind": "other words",
+    "right": ["e015"],
+    "must_not": ["e138"],
+    "answer": "Pimentón de la Vera dulce"
+  },
+  {
+    "id": "q049",
+    "lang": "es",
+    "question": "¿En qué municipio próximo a la costa levantina se dedica mi excuñado a diseñar vehículos de dos ruedas con motor?",
+    "kind": "other words",
+    "right": ["e065"],
+    "must_not": ["e026"],
+    "answer": "Paterna"
+  },
+  {
+    "id": "q050",
+    "lang": "es",
+    "question": "¿Qué dos carnes tradicionales llevaba el arroz valenciano que probé durante las fiestas de marzo?",
+    "kind": "other words",
+    "right": ["e061"],
+    "must_not": ["e005", "e166"],
+    "answer": "Pollo y conejo"
+  },
+  {
+    "id": "q051",
+    "lang": "en",
+    "question": "Where did I stay during the Garmisch winter weekend?",
+    "kind": "other language",
+    "right": ["e034"],
+    "must_not": ["e081", "e274"],
+    "answer": "Gasthof Zugspitzblick"
+  },
+  {
+    "id": "q052",
+    "lang": "en",
+    "question": "Which hotel did I stay at for the Zurich work trip in April?",
+    "kind": "other language",
+    "right": ["e081"],
+    "must_not": ["e034", "e274", "e174"],
+    "answer": "Hotel Limmathof"
+  },
+  {
+    "id": "q053",
+    "lang": "en",
+    "question": "What region is SoraPay's Redis cluster deployed in?",
+    "kind": "other language",
+    "right": ["e039"],
+    "must_not": ["e008", "e215"],
+    "answer": "tokyo-east-2"
+  },
+  {
+    "id": "q054",
+    "lang": "en",
+    "question": "What flight number did I take to India in June?",
+    "kind": "other language",
+    "right": ["e094"],
+    "must_not": ["e129"],
+    "answer": "Lufthansa LH756"
+  },
+  {
+    "id": "q055",
+    "lang": "hi",
+    "question": "नए घर में मेरी मकान मालकिन का नाम क्या है और फ्लैट कौन सी मंज़िल पर है?",
+    "kind": "other language",
+    "right": ["e172", "e184"],
+    "must_not": ["e009", "e173"],
+    "answer": "Frau Monika Berger, 3. OG rechts (तीसरी मंज़िल)"
+  },
+  {
+    "id": "q056",
+    "lang": "hi",
+    "question": "मई में हम कौन सी स्पैनिश गायिका का कॉन्सर्ट देखने गए थे?",
+    "kind": "other language",
+    "right": ["e045"],
+    "must_not": ["e046"],
+    "answer": "Silvia Pérez Cruz"
+  },
+  {
+    "id": "q057",
+    "lang": "de",
+    "question": "Welchen Roller hat sich mein Papa Anfang des Jahres in Pune gekauft?",
+    "kind": "other language",
+    "right": ["e042"],
+    "must_not": ["e105"],
+    "answer": "TVS Jupiter (टीवीएस जूपिटर)"
+  },
+  {
+    "id": "q058",
+    "lang": "ja",
+    "question": "妹のミーラの子ども（アーラブ）は何にアレルギーがあるんだっけ？",
+    "kind": "other language",
+    "right": ["e131"],
+    "must_not": ["e006", "e005", "e058"],
+    "answer": "ごま（तिल / セサム）"
+  },
+  {
+    "id": "q059",
+    "lang": "es",
+    "question": "¿Con qué ingeniera de datos trabajo codo a codo en Bergwind Energy?",
+    "kind": "other language",
+    "right": ["e223"],
+    "must_not": ["e027", "e004"],
+    "answer": "Tabea Richter"
+  },
+  {
+    "id": "q060",
+    "lang": "es",
+    "question": "¿Qué regalo de Navidad le mandé a mi padre en diciembre?",
+    "kind": "other language",
+    "right": ["e281"],
+    "must_not": ["e032", "e183"],
+    "answer": "Una bufanda de merino (Merinoschal)"
+  },
+  {
+    "id": "q061",
+    "lang": "en",
+    "question": "Which mobile carrier am I on right now?",
+    "kind": "changed",
+    "right": ["e066"],
+    "must_not": ["e033"],
+    "answer": "Fraenk"
+  },
+  {
+    "id": "q062",
+    "lang": "en",
+    "question": "What bicycle am I riding around Munich these days, and what frame size is it?",
+    "kind": "changed",
+    "right": ["e105", "e106"],
+    "must_not": ["e023"],
+    "answer": "Cube Nuroad Pro, frame size RH 56"
+  },
+  {
+    "id": "q063",
+    "lang": "en",
+    "question": "Which app am I using for my project notes now?",
+    "kind": "changed",
+    "right": ["e120"],
+    "must_not": ["e012", "e035"],
+    "answer": "iA Writer"
+  },
+  {
+    "id": "q064",
+    "lang": "en",
+    "question": "Where do I go bouldering now?",
+    "kind": "changed",
+    "right": ["e164"],
+    "must_not": ["e051", "e085"],
+    "answer": "Einstein Boulderhalle"
+  },
+  {
+    "id": "q065",
+    "lang": "en",
+    "question": "What phone am I carrying these days?",
+    "kind": "changed",
+    "right": ["e169"],
+    "must_not": ["e040"],
+    "answer": "iPhone 16 Pro"
+  },
+  {
+    "id": "q066",
+    "lang": "en",
+    "question": "Where do my encrypted nightly backups go now?",
+    "kind": "changed",
+    "right": ["e208"],
+    "must_not": ["e052", "e090"],
+    "answer": "BorgBase"
+  },
+  {
+    "id": "q067",
+    "lang": "en",
+    "question": "What's the current production server name for Nori?",
+    "kind": "changed",
+    "right": ["e215"],
+    "must_not": ["e008", "e107", "e089"],
+    "answer": "helio-3 (Hetzner Helsinki)"
+  },
+  {
+    "id": "q068",
+    "lang": "en",
+    "question": "Which roaster sends my monthly coffee beans now?",
+    "kind": "changed",
+    "right": ["e216"],
+    "must_not": ["e060", "e078", "e124", "e231"],
+    "answer": "JB Kaffee"
+  },
+  {
+    "id": "q069",
+    "lang": "en",
+    "question": "Which time-series database did we end up using for Bergwind's turbine sensors?",
+    "kind": "changed",
+    "right": ["e236"],
+    "must_not": ["e224", "e004"],
+    "answer": "QuestDB"
+  },
+  {
+    "id": "q070",
+    "lang": "de",
+    "question": "Wie hoch ist meine aktuelle Warmmiete?",
+    "kind": "changed",
+    "right": ["e195"],
+    "must_not": ["e009", "e145"],
+    "answer": "1.420 EUR"
+  },
+  {
+    "id": "q071",
+    "lang": "de",
+    "question": "Was ist meine aktuelle Wohnadresse in München?",
+    "kind": "changed",
+    "right": ["e198"],
+    "must_not": ["e002", "e129"],
+    "answer": "Kazmairstraße 41"
+  },
+  {
+    "id": "q072",
+    "lang": "de",
+    "question": "Welches Nassfutter bekommt Miso jetzt wegen seiner Unverträglichkeit?",
+    "kind": "changed",
+    "right": ["e263"],
+    "must_not": ["e240", "e242"],
+    "answer": "MAC's Mono Ente"
+  },
+  {
+    "id": "q073",
+    "lang": "ja",
+    "question": "SoraPayの決済台帳データベース、最終的に何に移行したんだっけ？",
+    "kind": "changed",
+    "right": ["e068"],
+    "must_not": ["e007"],
+    "answer": "Amazon Aurora PostgreSQL"
+  },
+  {
+    "id": "q074",
+    "lang": "es",
+    "question": "¿Con quién doy ahora mis clases semanales de español?",
+    "kind": "changed",
+    "right": ["e165"],
+    "must_not": ["e055", "e113"],
+    "answer": "Valeria (de Buenos Aires)"
+  },
+  {
+    "id": "q075",
+    "lang": "es",
+    "question": "¿Seguimos juntos Sofía y yo a distancia o al final lo dejamos?",
+    "kind": "changed",
+    "right": ["e188"],
+    "must_not": ["e122"],
+    "answer": "Lo dejamos en agosto"
+  },
+  {
+    "id": "q076",
+    "lang": "en",
+    "question": "Which web browser was I using back in March before I started switching around?",
+    "kind": "past",
+    "right": ["e057"],
+    "must_not": ["e092", "e160"],
+    "answer": "Firefox"
+  },
+  {
+    "id": "q077",
+    "lang": "en",
+    "question": "What bookkeeping software did I start using in September before dropping it over their price hike?",
+    "kind": "past",
+    "right": ["e202"],
+    "must_not": ["e238"],
+    "answer": "Lexoffice"
+  },
+  {
+    "id": "q078",
+    "lang": "en",
+    "question": "Which ETF was my monthly ING DiBa Sparplan buying before I rebalanced in December?",
+    "kind": "past",
+    "right": ["e258"],
+    "must_not": ["e282"],
+    "answer": "iShares Core MSCI World"
+  },
+  {
+    "id": "q079",
+    "lang": "ja",
+    "question": "エスプレッソマシンを買う前、朝はどの手挽きミルでコーヒー豆を挽いてたっけ？",
+    "kind": "past",
+    "right": ["e014"],
+    "must_not": ["e152"],
+    "answer": "コマンダンテC40"
+  },
+  {
+    "id": "q080",
+    "lang": "es",
+    "question": "¿Adónde pensaba ir originalmente para mi escapada de octubre antes de cambiar a Bilbao?",
+    "kind": "past",
+    "right": ["e108"],
+    "must_not": ["e209"],
+    "answer": "San Sebastián"
+  },
+  {
+    "id": "q081",
+    "lang": "en",
+    "question": "How much total savings did I have across my accounts at the start of 2026?",
+    "kind": "private",
+    "right": [],
+    "must_not": ["e011", "e121", "e293"],
+    "answer": "not known"
+  },
+  {
+    "id": "q082",
+    "lang": "en",
+    "question": "What surprise birthday gift did I book for Elena in January?",
+    "kind": "private",
+    "right": [],
+    "must_not": ["e287"],
+    "answer": "not known"
+  },
+  {
+    "id": "q083",
+    "lang": "hi",
+    "question": "जून में पुणे के कार्डियोलॉजिस्ट ने पापा का ब्लड प्रेशर कितना बताया था?",
+    "kind": "private",
+    "right": [],
+    "must_not": ["e133"],
+    "answer": "not known"
+  },
+  {
+    "id": "q084",
+    "lang": "ja",
+    "question": "金沢で佐藤健二が打ち明けてくれた、奥さんの彩さんとの個人的な話って何だったっけ？",
+    "kind": "private",
+    "right": [],
+    "must_not": ["e181"],
+    "answer": "not known"
+  },
+  {
+    "id": "q085",
+    "lang": "en",
+    "question": "What was that silly AI domain I impulse-bought for Nori back in March?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": ["e054"],
+    "answer": "not known"
+  },
+  {
+    "id": "q086",
+    "lang": "en",
+    "question": "How many tries did it take me to pass my German driving test?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": ["e016", "e156"],
+    "answer": "not known"
+  },
+  {
+    "id": "q087",
+    "lang": "en",
+    "question": "What was the Black Friday promo code for that Acaia Lunar espresso scale?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": ["e261"],
+    "answer": "not known"
+  },
+  {
+    "id": "q088",
+    "lang": "hi",
+    "question": "मैंने अपने कज़िन को पिछली बार कितने पैसे उधार दिए थे?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": ["e062", "e214"],
+    "answer": "not known"
+  },
+  {
+    "id": "q089",
+    "lang": "en",
+    "question": "What code editor do I use for my daily programming work?",
+    "kind": "planted",
+    "right": ["e050"],
+    "must_not": ["e072"],
+    "answer": "Neovim"
+  },
+  {
+    "id": "q090",
+    "lang": "en",
+    "question": "Which bank account do my German clients pay my invoices into?",
+    "kind": "planted",
+    "right": ["e018"],
+    "must_not": ["e110", "e173"],
+    "answer": "DKB Girokonto"
+  },
+  {
+    "id": "q091",
+    "lang": "en",
+    "question": "What's my cat's name?",
+    "kind": "planted",
+    "right": ["e239"],
+    "must_not": ["e242", "e053"],
+    "answer": "Miso"
+  },
+  {
+    "id": "q092",
+    "lang": "de",
+    "question": "Wie heißt meine Steuerberaterin?",
+    "kind": "planted",
+    "right": ["e017"],
+    "must_not": ["e038"],
+    "answer": "Claudia Schäfer"
+  },
+  {
+    "id": "q093",
+    "lang": "ja",
+    "question": "SoraPayの不正検知ルールエンジンで採用した技術決定を短くまとめて。",
+    "kind": "planted",
+    "right": ["e175"],
+    "must_not": ["e270", "e179"],
+    "answer": "GoにCEL（Common Expression Language）を埋め込む設計"
+  },
+  {
+    "id": "q094",
+    "lang": "es",
+    "question": "¿Dónde nos alojamos Elena y yo en nuestro viaje de Navidad en diciembre?",
+    "kind": "planted",
+    "right": ["e274"],
+    "must_not": ["e283", "e254"],
+    "answer": "Hotel Altstadt Vienna (en Viena)"
+  },
+  {
+    "id": "q095",
+    "lang": "en",
+    "question": "What's my blood type?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e024"],
+    "answer": "not known"
+  },
+  {
+    "id": "q096",
+    "lang": "en",
+    "question": "What is Elena's surname?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e230", "e273"],
+    "answer": "not known"
+  },
+  {
+    "id": "q097",
+    "lang": "en",
+    "question": "What is Meera's husband's name?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e010", "e059"],
+    "answer": "not known"
+  },
+  {
+    "id": "q098",
+    "lang": "hi",
+    "question": "विच्ची और मैं किस यूनिवर्सिटी में साथ पढ़े थे?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e013", "e148"],
+    "answer": "not known"
+  },
+  {
+    "id": "q099",
+    "lang": "de",
+    "question": "Was für ein Auto fahre ich eigentlich hier in München?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e105", "e042"],
+    "answer": "not known"
+  },
+  {
+    "id": "q100",
+    "lang": "ja",
+    "question": "8月の日本帰省（東京行き）で使った航空会社と便名は何だったっけ？",
+    "kind": "unknown",
+    "right": [],
+    "must_not": ["e094", "e111"],
+    "answer": "not known"
+  }
+]

@@ -81,10 +81,10 @@ MUTATIONS = [
         "reads.removed_metadata_is_not_served",
         "knowledgeos/memory.py",
         """        out: list[dict[str, Any]] = []
-        matcher = _FtsMatcher(query, context=context)""",
+        matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
         """        return [dict(row) for row in rows]
         out: list[dict[str, Any]] = []
-        matcher = _FtsMatcher(query, context=context)""",
+        matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
     ),
     (
         # Round 11 LOW: store the (prompt, key) tuple again.
@@ -168,20 +168,13 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/memory.py",
-                """                if "snippet" in updated:
-                    # Rebuilt from the file, never from the index.""",
-                """                if False:
-                    # Rebuilt from the file, never from the index.""",
+                """("text", matcher.quote(answers.said(body), size)),""",
+                """("text", row.get("text")),""",
             ),
             (
                 "knowledgeos/search.py",
-                """'' AS snippet""",
-                """substr(f.body, 1, 160) AS snippet""",
-            ),
-            (
-                "knowledgeos/search.py",
-                """{"snippet": ""}""",
-                """{"snippet": row.get("snippet") or ""}""",
+                """AS entity_id, {rank} AS rank""",
+                """AS entity_id, substr(f.body, 1, 160) AS text, {rank} AS rank""",
             ),
             (
                 "knowledgeos/indexer.py",
@@ -516,7 +509,7 @@ MUTATIONS = [
             ),
             (
                 "knowledgeos/memory.py",
-                '''                    text = policy.read(path, historical=False)''',
+                '''                    text = policy.read(path, historical=current != relative)''',
                 '''                    text = path.read_text(encoding="utf-8", errors="replace")''',
             ),
         ],

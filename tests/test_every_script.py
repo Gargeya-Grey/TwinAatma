@@ -148,8 +148,8 @@ class TheRightPassage(ScriptCase):
         self.memory.capture("Office wifi", "The password reset happens every Monday with Priya")
         found = self.memory.search("when does the wifi reset happen")
         for row in found["ranked"] + found.get("possibly_related", []):
-            self.assertIn("every Monday with Priya", row["snippet"])
-            self.assertNotIn("schema:", row["snippet"])
+            self.assertIn("every Monday with Priya", row["text"])
+            self.assertNotIn("schema:", row["text"])
 
 
 class AnEmoji(ScriptCase):

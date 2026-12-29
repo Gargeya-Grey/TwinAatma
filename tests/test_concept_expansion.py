@@ -81,7 +81,7 @@ class ConceptExpansionTests(unittest.TestCase):
         self.assertEqual(self.api.search("coffee")["ranked"], [])
 
     def test_a_task_without_concept_words_keeps_plain_word_matching(self):
-        self.assertEqual(search._concept_expansions("Zyxt qwerv plonk"), [])
+        self.assertEqual(search._concepts(["zyxt", "qwerv", "plonk"]), {})
         self.assertEqual(search._context_query("Zyxt qwerv plonk"), '"zyxt" OR "qwerv" OR "plonk"')
 
     def test_lookup_folds_accents_and_regular_plurals(self):

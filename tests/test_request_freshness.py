@@ -79,7 +79,7 @@ class RequestFreshnessTests(unittest.TestCase):
             conn.execute("UPDATE notes_fts SET body='forgedglyph' WHERE path='Concepts/source.md'")
             conn.execute("UPDATE notes SET title='Forged title', type='decision' WHERE path='Concepts/source.md'")
         self.assertEqual(self.paths(self.search("forgedglyph")), [])
-        rows = self.search("ambertoken")["ranked"]
+        rows = self.api.search("ambertoken")["ranked"]
         self.assertEqual(rows[0]["title"], "Amber title")
         self.assertEqual(rows[0]["type"], "concept")
         changed, reason = indexer.manifest_diff(self.vault)

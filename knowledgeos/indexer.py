@@ -155,10 +155,11 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
   body,
   tags,
   description,
+  questions,
   tokenize = 'porter unicode61'
 )""")
 
-_INSERT_FTS_SQL = "INSERT INTO notes_fts(path, title, body, tags, description) VALUES (?, ?, ?, ?, ?)"
+_INSERT_FTS_SQL = "INSERT INTO notes_fts(path, title, body, tags, description, questions) VALUES (?, ?, ?, ?, ?, ?)"
 _INSERT_NOTE_SQL = """INSERT OR REPLACE INTO notes
   (title, path, type, tags, project, status, created, updated, description, resource, timestamp, schema, file_hash,
    entity_id, confidence, last_reviewed, outcome_status, review_after, lesson)
@@ -590,7 +591,7 @@ _REQUIRED_NOTE_COLUMNS = (
     "lesson",
     "entity_id",
 )
-_REQUIRED_FTS_COLUMNS = ("path", "title", "body", "tags", "description")
+_REQUIRED_FTS_COLUMNS = ("path", "title", "body", "tags", "description", "questions")
 _REQUIRED_LINK_COLUMNS = ("source", "destination", "raw_destination")
 
 
@@ -823,20 +824,33 @@ def _title_from_note(path: Path, text: str, fm: dict) -> str:
     return composed(path.stem)
 
 
+MOST_QUESTIONS = 8
+
+
 def _as_text(value: Any) -> str:
     if isinstance(value, list):
         return ", ".join(str(x) for x in value)
     return "" if value is None else str(value)
 
 
-def searchable_text(title: str, body: str, fm: dict) -> tuple[str, str, str, str]:
+def questions_of(fm: dict) -> list[str]:
+    """The questions that a note answers, as the assistant that saved it wrote them.
+
+    They help to find the note. They are nobody's words about the person, so no answer shows them.
+    """
+    kept = fm.get("questions") or []
+    return [str(question) for question in (kept if isinstance(kept, list) else [kept])][:MOST_QUESTIONS]
+
+
+def searchable_text(title: str, body: str, fm: dict) -> tuple[str, str, str, str, str]:
     """All that the text index holds of a note.
 
     A found note is judged again by this same text (`MemoryAPI._refresh_rows`). When that
     was the text of the file, a note whose title is only its file name was found by the
     index and then dropped.
     """
-    return title, body, _as_text(fm.get("tags") or ""), _as_text(fm.get("description") or "")
+    return (title, body, _as_text(fm.get("tags") or ""), _as_text(fm.get("description") or ""),
+            "\n".join(questions_of(fm)))
 
 
 def _process_file(args: tuple[Path, Path, dict[str, str], Any]):

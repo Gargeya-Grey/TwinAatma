@@ -1,0 +1,1926 @@
+{
+ "b001": {
+  "query": "early calls",
+  "other_words": [
+   "don't call before",
+   "morning phone time",
+   "wake up time",
+   "do not disturb"
+  ]
+ },
+ "b002": {
+  "query": "Sofía eats",
+  "other_words": [
+   "Sofía allergy",
+   "Sofía vegetarian",
+   "Sofía diet",
+   "Sofía doesn't eat"
+  ]
+ },
+ "b003": {
+  "query": "nut allergy",
+  "other_words": [
+   "allergic to",
+   "anaphylaxis",
+   "EpiPen",
+   "walnut hazelnut cashew"
+  ]
+ },
+ "b004": {
+  "query": "Sofía brother",
+  "other_words": [
+   "electric scooters town",
+   "e-bike factory",
+   "battery scooter company"
+  ]
+ },
+ "b005": {
+  "query": "grandma stew spice",
+  "other_words": [
+   "abuela's recipe",
+   "lentil stew paprika",
+   "bean stew saffron"
+  ]
+ },
+ "b006": {
+  "query": "tax advisor",
+  "other_words": [
+   "Steuerberater",
+   "accountant",
+   "tax return"
+  ]
+ },
+ "b007": {
+  "query": "bank account",
+  "other_words": [
+   "IBAN",
+   "payments from German clients",
+   "business account",
+   "invoice payment to"
+  ]
+ },
+ "b008": {
+  "query": "invoice logistics",
+  "other_words": [
+   "billing day of month",
+   "send invoice on",
+   "monthly retainer client"
+  ]
+ },
+ "b009": {
+  "query": "paella Sofía's mum",
+  "other_words": [
+   "rice dish festival",
+   "Fallas lunch",
+   "rabbit chicken rice"
+  ]
+ },
+ "b010": {
+  "query": "Latin American accents",
+  "other_words": [
+   "Spanish podcast",
+   "listening practice",
+   "Spanish radio show"
+  ]
+ },
+ "b011": {
+  "query": "focus music",
+  "other_words": [
+   "listen while working",
+   "concentrate to albums",
+   "favourite composer",
+   "background music"
+  ]
+ },
+ "b012": {
+  "query": "dog sitting",
+  "other_words": [
+   "looked after dog",
+   "puppy spring",
+   "neighbour's dog"
+  ]
+ },
+ "b013": {
+  "query": "Sofía song May",
+  "other_words": [
+   "Sofía almost cried",
+   "concert May Sofía",
+   "song moved her"
+  ]
+ },
+ "b014": {
+  "query": "Mum diabetes",
+  "other_words": [
+   "Mum medication",
+   "daily tablet",
+   "metformin"
+  ]
+ },
+ "b015": {
+  "query": "leg April diagnosis",
+  "other_words": [
+   "physio April",
+   "knee shin pain",
+   "doctor found injury",
+   "MRI result"
+  ]
+ },
+ "b016": {
+  "query": "farewell dinner",
+  "other_words": [
+   "goodbye meal",
+   "last dinner before flight",
+   "before she left restaurant"
+  ]
+ },
+ "b017": {
+  "query": "slow chart query",
+  "other_words": [
+   "dashboard load time",
+   "Zurich onsite",
+   "schema change speedup",
+   "repartitioned data"
+  ]
+ },
+ "b018": {
+  "query": "storm soaked",
+  "other_words": [
+   "caught in rain holiday",
+   "thunderstorm shelter",
+   "dried off at"
+  ]
+ },
+ "b019": {
+  "query": "health insurance",
+  "other_words": [
+   "Krankenkasse",
+   "insurer",
+   "TK AOK"
+  ]
+ },
+ "b020": {
+  "query": "email and calendar",
+  "other_words": [
+   "moved mail to",
+   "email provider",
+   "Fastmail Proton"
+  ]
+ },
+ "b021": {
+  "query": "Dad knee",
+  "other_words": [
+   "Dad surgery",
+   "joint replacement",
+   "arthroscopy recommended",
+   "Dad orthopaedist"
+  ]
+ },
+ "b022": {
+  "query": "bike stolen",
+  "other_words": [
+   "theft report",
+   "police station bicycle",
+   "reported stolen"
+  ]
+ },
+ "b023": {
+  "query": "parents anniversary",
+  "other_words": [
+   "Mom and Dad 35th",
+   "anniversary dinner",
+   "celebration venue"
+  ]
+ },
+ "b024": {
+  "query": "nephew allergy",
+  "other_words": [
+   "nephew must not eat",
+   "nephew Hyderabad",
+   "allergic child"
+  ]
+ },
+ "b025": {
+  "query": "Dad's chai",
+  "other_words": [
+   "father's coffee recipe",
+   "ginger with skin",
+   "morning tea how Dad makes"
+  ]
+ },
+ "b026": {
+  "query": "pottery class met",
+  "other_words": [
+   "wheel-throwing friend",
+   "made bowls together",
+   "ceramics course got along"
+  ]
+ },
+ "b027": {
+  "query": "Mum birthday November",
+  "other_words": [
+   "Mum born",
+   "Mum turned",
+   "Mum age"
+  ]
+ },
+ "b028": {
+  "query": "coffee machine cleaning",
+  "other_words": [
+   "espresso machine powder",
+   "backflush detergent",
+   "descaler"
+  ]
+ },
+ "b029": {
+  "query": "sushi Madrid",
+  "other_words": [
+   "raw fish restaurant Madrid",
+   "Japanese place Madrid",
+   "omakase Madrid"
+  ]
+ },
+ "b030": {
+  "query": "flat viewing courtyard",
+  "other_words": [
+   "apartment hunt nice landlord",
+   "Besichtigung courtyard",
+   "viewing host"
+  ]
+ },
+ "b031": {
+  "query": "Noto pottery",
+  "other_words": [
+   "kiln cup bought",
+   "Suzu ware",
+   "sake cup Noto"
+  ]
+ },
+ "b032": {
+  "query": "bike shop booking",
+  "other_words": [
+   "number of bookings",
+   "appointment app year",
+   "repair shop reservations"
+  ]
+ },
+ "b033": {
+  "query": "girlfriend moved Madrid",
+  "other_words": [
+   "broke up",
+   "breakup",
+   "relationship ended",
+   "Sofía and I"
+  ]
+ },
+ "b034": {
+  "query": "wind company manager",
+  "other_words": [
+   "report to",
+   "Bergwind boss",
+   "team lead new job"
+  ]
+ },
+ "b035": {
+  "query": "July weekend studio heat",
+  "other_words": [
+   "new studio temperature",
+   "heatwave July",
+   "degrees hot"
+  ]
+ },
+ "b036": {
+  "query": "GP new flat",
+  "other_words": [
+   "Hausarzt",
+   "family doctor near Westend",
+   "doctor's practice"
+  ]
+ },
+ "b037": {
+  "query": "autumn race time",
+  "other_words": [
+   "half marathon result",
+   "10k finish time",
+   "personal best October"
+  ]
+ },
+ "b038": {
+  "query": "Elena dinner cooked",
+  "other_words": [
+   "second date Elena",
+   "cooked for Elena",
+   "made Elena food"
+  ]
+ },
+ "b039": {
+  "query": "Vicky exhibition",
+  "other_words": [
+   "Vicky photo show",
+   "gallery summer",
+   "Vicky's photographs display"
+  ]
+ },
+ "b040": {
+  "query": "plant up high",
+  "other_words": [
+   "monstera shelf",
+   "cat chewing leaves",
+   "toxic plant cat"
+  ]
+ },
+ "b041": {
+  "query": "cat sitter Christmas",
+  "other_words": [
+   "who feeds Nori the cat",
+   "pet care December",
+   "looking after the cat"
+  ]
+ },
+ "b042": {
+  "query": "podcast episode moving boxes",
+  "other_words": [
+   "listened while packing",
+   "packing cartons episode",
+   "move podcast"
+  ]
+ },
+ "b043": {
+  "query": "Dad parcel",
+  "other_words": [
+   "present for Dad",
+   "sent Dad gift",
+   "Christmas package India"
+  ]
+ },
+ "b044": {
+  "query": "girlfriend's office",
+  "other_words": [
+   "Elena works at",
+   "Elena workplace",
+   "Elena office location"
+  ]
+ },
+ "b045": {
+  "query": "readings per second",
+  "other_words": [
+   "ingest throughput",
+   "year-end review offshore",
+   "messages per second turbines"
+  ]
+ },
+ "b046": {
+  "query": "Stadtbücherei Gasteig",
+  "other_words": [
+   "Bibliothek Öffnungszeiten",
+   "Bücherei bis wann offen",
+   "Interimsgebäude Bibliothek",
+   "library opening hours"
+  ]
+ },
+ "b048": {
+  "query": "dentist filling",
+  "other_words": [
+   "dentist August",
+   "tooth check-up",
+   "Zahnarzt filling"
+  ]
+ },
+ "b049": {
+  "query": "Lukas Brandt Design",
+  "other_words": [
+   "Pauschale Design",
+   "Festpreis Lukas",
+   "flat fee design"
+  ]
+ },
+ "b050": {
+  "query": "ski weekend stayed",
+  "other_words": [
+   "Alps hut",
+   "ski trip hotel",
+   "snowboard weekend accommodation"
+  ]
+ },
+ "b051": {
+  "query": "सोफिया कॉन्सर्ट टिकट",
+  "other_words": [
+   "गायिका",
+   "Sofía concert tickets",
+   "singer gig for Sofía"
+  ]
+ },
+ "b052": {
+  "query": "Vicky camera izakaya",
+  "other_words": [
+   "Vicky's new camera",
+   "Fujifilm Leica",
+   "showed camera"
+  ]
+ },
+ "b053": {
+  "query": "primera cafetería Nori costes",
+  "other_words": [
+   "café escribió calcular costes",
+   "first café wrote Nori",
+   "costing feedback café"
+  ]
+ },
+ "b054": {
+  "query": "payment ledger cutover",
+  "other_words": [
+   "ledger migration window",
+   "SoraPay cutover date",
+   "switchover night"
+  ]
+ },
+ "b055": {
+  "query": "Zurich hotel",
+  "other_words": [
+   "onsite accommodation",
+   "stayed in Zurich",
+   "hotel booking onsite"
+  ]
+ },
+ "b056": {
+  "query": "アーロン 誕生日",
+  "other_words": [
+   "アーロン 生まれ",
+   "Aaron birthday",
+   "Aaron born"
+  ]
+ },
+ "b057": {
+  "query": "Meera Produktmanagerin",
+  "other_words": [
+   "Meera Firma",
+   "Meera neuer Job",
+   "Meera product manager",
+   "Meera works at"
+  ]
+ },
+ "b058": {
+  "query": "Lufthansa Pune June",
+  "other_words": [
+   "flight number LH",
+   "flight to Pune",
+   "booked flight June"
+  ]
+ },
+ "b059": {
+  "query": "सोफिया स्कॉलरशिप मैड्रिड",
+  "other_words": [
+   "रिसर्च विषय",
+   "Sofía scholarship Madrid",
+   "Sofía research topic"
+  ]
+ },
+ "b060": {
+  "query": "gravel bike frame size",
+  "other_words": [
+   "bike receipt",
+   "Rahmengröße",
+   "bought gravel bike"
+  ]
+ },
+ "b061": {
+  "query": "Haneda flight",
+  "other_words": [
+   "land in Tokyo",
+   "Japan trip arrival",
+   "flight to Haneda summer"
+  ]
+ },
+ "b062": {
+  "query": "first café supplier prices",
+  "other_words": [
+   "café wish list",
+   "enter prices by photo",
+   "feature request supplier invoices"
+  ]
+ },
+ "b063": {
+  "query": "padre operación rodilla hospital",
+  "other_words": [
+   "cirugía rodilla papá",
+   "Dad knee surgery hospital",
+   "knee replacement hospital"
+  ]
+ },
+ "b064": {
+  "query": "invoice PDF generation",
+  "other_words": [
+   "SoraPay PDF library",
+   "switched PDF renderer",
+   "Typst WeasyPrint"
+  ]
+ },
+ "b065": {
+  "query": "パパ 膝 リハビリ",
+  "other_words": [
+   "避ける動き 8月の診察",
+   "Dad knee rehab avoid",
+   "physio knee until August check-up"
+  ]
+ },
+ "b066": {
+  "query": "बिलबाओ होटल",
+  "other_words": [
+   "तीन रातें बुकिंग",
+   "Bilbao hotel",
+   "Bilbao three nights"
+  ]
+ },
+ "b067": {
+  "query": "Meera erster Fünfer",
+  "other_words": [
+   "Meera 5 km Zeit",
+   "Meera first 5k",
+   "Meera race time"
+  ]
+ },
+ "b068": {
+  "query": "telemetría turbinas",
+  "other_words": [
+   "compañero de equipo",
+   "turbine telemetry pair",
+   "work closely with Bergwind"
+  ]
+ },
+ "b069": {
+  "query": "Vicky Lisbon flat",
+  "other_words": [
+   "Vicky moved Lisbon",
+   "Vicky apartment neighbourhood",
+   "Alfama Graça Arroios"
+  ]
+ },
+ "b070": {
+  "query": "Diwali Süßes selbst gemacht",
+  "other_words": [
+   "Diwali sweets made",
+   "Laddu Halwa",
+   "Diwali Abend gekocht"
+  ]
+ },
+ "b071": {
+  "query": "Nori to-dos",
+  "other_words": [
+   "Nori issue tracker",
+   "task list file",
+   "todo.txt Nori"
+  ]
+ },
+ "b072": {
+  "query": "Kestrel staging hostname",
+  "other_words": [
+   "staging URL",
+   "smoke tests endpoint",
+   "Kestrel environment address"
+  ]
+ },
+ "b073": {
+  "query": "bouldering gym",
+  "other_words": [
+   "climbing hall",
+   "Boulderhalle",
+   "switched climbing membership"
+  ]
+ },
+ "b074": {
+  "query": "desk keyboard",
+  "other_words": [
+   "mechanical keyboard",
+   "typing on",
+   "new keyboard bought"
+  ]
+ },
+ "b075": {
+  "query": "browser",
+  "other_words": [
+   "switched browser",
+   "Firefox Zen Arc",
+   "default web browser"
+  ]
+ },
+ "b076": {
+  "query": "home internet plan",
+  "other_words": [
+   "broadband contract",
+   "fibre DSL provider",
+   "Internet Tarif"
+  ]
+ },
+ "b077": {
+  "query": "sourdough bakery",
+  "other_words": [
+   "pick up bread",
+   "Sauerteigbrot Bäckerei",
+   "bread from"
+  ]
+ },
+ "b078": {
+  "query": "password manager",
+  "other_words": [
+   "logins moved to",
+   "Bitwarden 1Password",
+   "credentials stored"
+  ]
+ },
+ "b079": {
+  "query": "SoraPay weekly call",
+  "other_words": [
+   "final sprint meeting",
+   "SoraPay sync day time",
+   "standup moved to"
+  ]
+ },
+ "b080": {
+  "query": "client invoices tool",
+  "other_words": [
+   "invoicing software",
+   "billing app",
+   "switched invoicing"
+  ]
+ },
+ "b081": {
+  "query": "pottery class evening",
+  "other_words": [
+   "wheel-throwing moved to",
+   "ceramics course day",
+   "Töpferkurs"
+  ]
+ },
+ "b082": {
+  "query": "coffee beans subscription",
+  "other_words": [
+   "monthly beans",
+   "roaster delivery",
+   "new roastery"
+  ]
+ },
+ "b083": {
+  "query": "Nori monthly price",
+  "other_words": [
+   "new café pricing",
+   "Nori subscription euros per month",
+   "price for new customers"
+  ]
+ },
+ "b084": {
+  "query": "Linux email client",
+  "other_words": [
+   "read mail on Linux",
+   "Thunderbird aerc mutt",
+   "switched mail app"
+  ]
+ },
+ "b085": {
+  "query": "monthly investing fund",
+  "other_words": [
+   "Sparplan ETF",
+   "savings plan switched",
+   "index fund"
+  ]
+ },
+ "b086": {
+  "query": "old home address",
+  "other_words": [
+   "moved to Westend",
+   "previous flat street",
+   "lived before"
+  ]
+ },
+ "b087": {
+  "query": "SoraPay ledger database",
+  "other_words": [
+   "before migration",
+   "migrated ledger from",
+   "MySQL MongoDB Postgres"
+  ]
+ },
+ "b088": {
+  "query": "Nori first server",
+  "other_words": [
+   "server name",
+   "original VPS hostname",
+   "old Nori box"
+  ]
+ },
+ "b089": {
+  "query": "mobile tariff",
+  "other_words": [
+   "ported number",
+   "previous phone contract",
+   "Handyvertrag"
+  ]
+ },
+ "b090": {
+  "query": "notes app",
+  "other_words": [
+   "Obsidian",
+   "iA Writer",
+   "switched notes to"
+  ]
+ },
+ "b091": {
+  "query": "nightly backups",
+  "other_words": [
+   "backup destination",
+   "first backup setup",
+   "backups moved from"
+  ]
+ },
+ "b092": {
+  "query": "Spanish teacher",
+  "other_words": [
+   "Spanish lessons",
+   "first Spanish tutor",
+   "Spanish class started"
+  ]
+ },
+ "b093": {
+  "query": "Nori issue tracker",
+  "other_words": [
+   "plain text file",
+   "moved issues from",
+   "bugs tracked in"
+  ]
+ },
+ "b094": {
+  "query": "running shoes",
+  "other_words": [
+   "Brooks",
+   "old trainers",
+   "switched shoes"
+  ]
+ },
+ "b095": {
+  "query": "Nori website analytics",
+  "other_words": [
+   "visitor stats",
+   "Plausible Umami self-host",
+   "Google Analytics"
+  ]
+ },
+ "b096": {
+  "query": "music streaming",
+  "other_words": [
+   "Apple Music",
+   "Spotify",
+   "switched music service"
+  ]
+ },
+ "b097": {
+  "query": "Bergwind time-series database",
+  "other_words": [
+   "InfluxDB TimescaleDB ClickHouse",
+   "telemetry storage originally",
+   "migrated time series from"
+  ]
+ },
+ "b098": {
+  "query": "cafes charged",
+  "other_words": [
+   "Paddle",
+   "billing before",
+   "payment by bank transfer",
+   "Stripe Nori"
+  ]
+ },
+ "b099": {
+  "query": "December trip Elena",
+  "other_words": [
+   "first idea destination",
+   "Elena holiday plan",
+   "changed destination December"
+  ]
+ },
+ "b100": {
+  "query": "bedtime drink",
+  "other_words": [
+   "before sleep tea",
+   "hojicha",
+   "chamomile evening cup"
+  ]
+ },
+ "p001": {
+  "query": "Munich library quiet reading room",
+  "other_words": [
+   "Stadtbibliothek branch",
+   "study spot weekend booking",
+   "library 2nd floor"
+  ]
+ },
+ "p002": {
+  "query": "Kestrel ClickHouse materialized view rollups",
+  "other_words": [
+   "Kestrel schema trimmed",
+   "ClickHouse rollups Q2",
+   "Kestrel materialized views"
+  ]
+ },
+ "p003": {
+  "query": "Vicky photo exhibition Berlin",
+  "other_words": [
+   "Vikram photography show",
+   "Vicky gallery Berlin",
+   "Vicky photos exhibited"
+  ]
+ },
+ "p004": {
+  "query": "Veloce booking widget repairs",
+  "other_words": [
+   "Veloce repair bookings count",
+   "PocketBase widget this year",
+   "e-bike shop repairs handled"
+  ]
+ },
+ "p005": {
+  "query": "मीरा पहली 5K दौड़",
+  "other_words": [
+   "मीरा हैदराबाद दौड़ मिनट",
+   "Meera first 5K",
+   "Meera Hyderabad run time"
+  ]
+ },
+ "p006": {
+  "query": "Fahrraddiebstahl Polizeiinspektion",
+  "other_words": [
+   "Fahrrad gestohlen Anzeige",
+   "Polizei Rad geklaut",
+   "bike theft police report"
+  ]
+ },
+ "p007": {
+  "query": "SoraPay Aurora移行 ダウンタイム",
+  "other_words": [
+   "Aurora移行 メンテ",
+   "SoraPay データベース移行 停止時間",
+   "SoraPay Aurora migration downtime"
+  ]
+ },
+ "p008": {
+  "query": "horchatería Plaza de la Reina",
+  "other_words": [
+   "horchata Valencia histórica",
+   "chufa fartons centro",
+   "horchata shop Valencia"
+  ]
+ },
+ "p009": {
+  "query": "coffee-shop spreadsheet export tax preparer",
+  "other_words": [
+   "CSV export accountants",
+   "April export feature",
+   "Nori download for Steuerberater"
+  ]
+ },
+ "p010": {
+  "query": "podcast Taiwanese chipmaker",
+  "other_words": [
+   "TSMC episode",
+   "Acquired podcast packing",
+   "long podcast while packing"
+  ]
+ },
+ "p011": {
+  "query": "wind-farm backend measurements per second",
+  "other_words": [
+   "Bergwind ingestion throughput",
+   "turbine sensor writes per second",
+   "Bergwind year-end load"
+  ]
+ },
+ "p012": {
+  "query": "spicy broth when sick",
+  "other_words": [
+   "rasam flu",
+   "soup during illness November",
+   "ill in late autumn"
+  ]
+ },
+ "p013": {
+  "query": "weight-based supplier cost feature",
+  "other_words": [
+   "Nori cost per gram",
+   "ingredient costing deployed June",
+   "deployed from Pune June"
+  ]
+ },
+ "p014": {
+  "query": "Vienna neighbourhood snow walk",
+  "other_words": [
+   "Vienna arrival by train",
+   "Wien district stroll December",
+   "Spittelberg walk"
+  ]
+ },
+ "p015": {
+  "query": "Nori first paying customers March",
+  "other_words": [
+   "earliest subscribers coffee shops",
+   "first cafés signed up",
+   "Nori beta cafés Munich"
+  ]
+ },
+ "p016": {
+  "query": "माँ कम-चीनी चॉकलेट",
+  "other_words": [
+   "माँ के लिए डार्क चॉकलेट",
+   "Mum low-sugar chocolate",
+   "chocolate for mother diabetic"
+  ]
+ },
+ "p017": {
+  "query": "आरव स्कूल नाटक",
+  "other_words": [
+   "आरव दिसंबर नाटक किरदार",
+   "Aarav school play",
+   "Aarav role December"
+  ]
+ },
+ "p018": {
+  "query": "schnarchender Hund gehütet",
+  "other_words": [
+   "Hundesitting Frühjahr",
+   "auf Hund aufgepasst",
+   "dog sitting snoring"
+  ]
+ },
+ "p019": {
+  "query": "高橋さん お礼 日本茶",
+  "other_words": [
+   "高橋さん 緑茶 産地",
+   "高橋 お土産 お茶",
+   "Takahashi thank-you tea"
+  ]
+ },
+ "p020": {
+  "query": "excuñado valenciano furgoneta viaje",
+  "other_words": [
+   "furgoneta camper próximo año",
+   "cuñado planea montañas",
+   "ex brother-in-law camper van trip"
+  ]
+ },
+ "p021": {
+  "query": "Kanazawa oden restaurant",
+  "other_words": [
+   "oden dinner Kanazawa",
+   "金沢 おでん",
+   "ate in Kanazawa"
+  ]
+ },
+ "p022": {
+  "query": "Mateo ceviche mercado Madrid",
+  "other_words": [
+   "Mateo food market recommendation",
+   "ceviche stall Madrid",
+   "Mateo recomendó mercado"
+  ]
+ },
+ "p023": {
+  "query": "बिलबाओ पिंटचोस कैफे",
+  "other_words": [
+   "बिलबाओ पुराना कैफे",
+   "Bilbao pintxos café",
+   "Bilbao historic café"
+  ]
+ },
+ "p024": {
+  "query": "Spielzeug Japan Neffe Aarav",
+  "other_words": [
+   "Mitbringsel für Aarav August",
+   "Geschenk aus Tokio Aarav",
+   "toy from Japan nephew"
+  ]
+ },
+ "p025": {
+  "query": "password manager",
+  "other_words": [
+   "Bitwarden 1Password",
+   "switched password vault",
+   "passwords laptop phone"
+  ]
+ },
+ "p026": {
+  "query": "pottery class evening Keramikstudio Westend",
+  "other_words": [
+   "pottery moved day",
+   "Töpferkurs Abend",
+   "ceramics weekday"
+  ]
+ },
+ "p027": {
+  "query": "Nori checkout EU VAT billing",
+  "other_words": [
+   "Nori payment provider",
+   "merchant of record",
+   "switched billing Paddle Stripe"
+  ]
+ },
+ "p028": {
+  "query": "Bergwind dashboard frontend framework",
+  "other_words": [
+   "turbine dashboard rewrite",
+   "Bergwind React Svelte",
+   "live dashboard migrated"
+  ]
+ },
+ "p029": {
+  "query": "Internetanschluss Kazmairstraße",
+  "other_words": [
+   "Internetanbieter neue Wohnung",
+   "Glasfaser DSL Vertrag",
+   "home internet provider"
+  ]
+ },
+ "p030": {
+  "query": "寝る前 お茶",
+  "other_words": [
+   "夜の定番のお茶",
+   "就寝前 ハーブティー",
+   "bedtime tea"
+  ]
+ },
+ "p031": {
+  "query": "running shoes bought April",
+  "other_words": [
+   "neutral running shoes",
+   "Laufschuhe April",
+   "shoes before stability"
+  ]
+ },
+ "p032": {
+  "query": "mechanical keyboard bought May",
+  "other_words": [
+   "keyboard before HHKB",
+   "Keychron",
+   "new keyboard May"
+  ]
+ },
+ "p033": {
+  "query": "consulting day rate minimum 2026",
+  "other_words": [
+   "day rate floor",
+   "Tagessatz",
+   "lowest freelance rate"
+  ]
+ },
+ "p034": {
+  "query": "Ersatzschlüssel Wohnung versteckt",
+  "other_words": [
+   "Zweitschlüssel",
+   "Schlüssel beim Nachbarn",
+   "spare key"
+  ]
+ },
+ "p035": {
+  "query": "Dublin payments company rejected interview",
+  "other_words": [
+   "five interview rounds rejection",
+   "Stripe Dublin interview",
+   "job rejection Dublin"
+  ]
+ },
+ "p036": {
+  "query": "dog-grooming SaaS idea",
+  "other_words": [
+   "pet groomer booking app",
+   "late night startup idea",
+   "idea for dog salons"
+  ]
+ },
+ "p037": {
+  "query": "मीरा प्रोडक्ट मैनेजर कंपनी",
+  "other_words": [
+   "बहन मीरा नौकरी",
+   "Meera product manager",
+   "Meera works at"
+  ]
+ },
+ "p038": {
+  "query": "Sofía alergia alimentos",
+  "other_words": [
+   "Sofía alérgica a",
+   "Sofía no puede comer",
+   "Sofía food allergy"
+  ]
+ },
+ "p039": {
+  "query": "外付けモニター 型番",
+  "other_words": [
+   "モニター メーカー デスク",
+   "ディスプレイ 購入",
+   "external monitor model"
+  ]
+ },
+ "p040": {
+  "query": "cumpleaños de Sofía",
+  "other_words": [
+   "Sofía cumple años",
+   "fecha nacimiento Sofía",
+   "Sofía birthday"
+  ]
+ },
+ "q001": {
+  "query": "Kestrel Logistics telemetry database",
+  "other_words": [
+   "Kestrel time-series store",
+   "Kestrel ClickHouse Timescale",
+   "fleet telemetry storage"
+  ]
+ },
+ "q002": {
+  "query": "Lukas Brandt Nori landing page redesign",
+  "other_words": [
+   "Lukas fee agreed",
+   "landing page price",
+   "paid Lukas design"
+  ]
+ },
+ "q003": {
+  "query": "Veloce repair-booking widget backend",
+  "other_words": [
+   "Veloce e-bike booking",
+   "PocketBase Supabase widget",
+   "bike shop widget stack"
+  ]
+ },
+ "q004": {
+  "query": "invoice Kestrel day of month",
+  "other_words": [
+   "Kestrel billing date",
+   "Kestrel Rechnung",
+   "monthly invoicing Kestrel"
+  ]
+ },
+ "q005": {
+  "query": "calendar custom domain email",
+  "other_words": [
+   "email hosting provider",
+   "Fastmail Proton",
+   "own domain mail calendar"
+  ]
+ },
+ "q006": {
+  "query": "search engine yearly renewal",
+  "other_words": [
+   "Kagi subscription",
+   "paid search annual",
+   "renewed search for a year"
+  ]
+ },
+ "q007": {
+  "query": "parents 35th anniversary dinner Pune",
+  "other_words": [
+   "anniversary restaurant Pune",
+   "Mum and Dad anniversary",
+   "35th wedding anniversary"
+  ]
+ },
+ "q008": {
+  "query": "Bergwind VP of Engineering",
+  "other_words": [
+   "Bergwind engineering head",
+   "Bergwind VP Eng",
+   "Bergwind manager name"
+  ]
+ },
+ "q009": {
+  "query": "Munich 10k October time",
+  "other_words": [
+   "10k finish time",
+   "race result October",
+   "München 10 km Lauf"
+  ]
+ },
+ "q010": {
+  "query": "morning running loop Munich",
+  "other_words": [
+   "usual run route",
+   "jogging in park",
+   "Laufrunde"
+  ]
+ },
+ "q011": {
+  "query": "Miso Vienna Christmas feeding",
+  "other_words": [
+   "cat sitter December",
+   "who looks after Miso",
+   "Miso while away"
+  ]
+ },
+ "q012": {
+  "query": "पापा घुटने आर्थ्रोस्कोपी हॉस्पिटल",
+  "other_words": [
+   "पापा की सर्जरी पुणे",
+   "Dad knee arthroscopy hospital",
+   "Dad knee surgery Pune"
+  ]
+ },
+ "q013": {
+  "query": "आरव जन्मदिन",
+  "other_words": [
+   "आरव का बर्थडे",
+   "Aarav birthday",
+   "nephew born on"
+  ]
+ },
+ "q014": {
+  "query": "विक्रम मेहता लिस्बन फ्लैट",
+  "other_words": [
+   "विच्ची लिस्बन इलाका",
+   "Vicky Lisbon flat",
+   "Vikram Lisbon neighbourhood apartment"
+  ]
+ },
+ "q015": {
+  "query": "Zahnärztin Sendlinger Straße",
+  "other_words": [
+   "Zahnarzt Praxis",
+   "Zahnarzttermin Dr.",
+   "dentist Sendlinger"
+  ]
+ },
+ "q016": {
+  "query": "Krankenkasse versichert",
+  "other_words": [
+   "Krankenversicherung",
+   "TK AOK Barmer",
+   "health insurance"
+  ]
+ },
+ "q017": {
+  "query": "SoraPay 請求書PDF生成 Puppeteer",
+  "other_words": [
+   "請求書PDF 書き換え",
+   "PDF生成 移行",
+   "SoraPay invoice PDF rewrite"
+  ]
+ },
+ "q018": {
+  "query": "SoraPay 不正検知エンジン ms",
+  "other_words": [
+   "不正検知 レイテンシ",
+   "Go CEL ルールエンジン",
+   "SoraPay fraud engine latency"
+  ]
+ },
+ "q019": {
+  "query": "Carmen madre de Sofía barrio",
+  "other_words": [
+   "Carmen vive en Valencia",
+   "casa de Carmen",
+   "Sofía mother Carmen neighbourhood"
+  ]
+ },
+ "q020": {
+  "query": "podcast recomendó Sofía",
+  "other_words": [
+   "podcast para practicar español",
+   "Sofía recomendación Garmisch",
+   "Spanish podcast recommendation"
+  ]
+ },
+ "q021": {
+  "query": "tree nut allergy",
+  "other_words": [
+   "anaphylaxis nut",
+   "allergic to cashew walnut",
+   "EpiPen allergy"
+  ]
+ },
+ "q022": {
+  "query": "earliest meeting time morning",
+  "other_words": [
+   "no meetings before",
+   "meeting scheduling rule",
+   "morning focus block"
+  ]
+ },
+ "q023": {
+  "query": "sibling lives in India city",
+  "other_words": [
+   "sister Meera lives",
+   "Meera city",
+   "brother moved to"
+  ]
+ },
+ "q024": {
+  "query": "music for deep programming",
+  "other_words": [
+   "coding soundtrack artist",
+   "focus music favourite",
+   "listens while working"
+  ]
+ },
+ "q025": {
+  "query": "train quiet carriage preference",
+  "other_words": [
+   "Ruhebereich Deutsche Bahn",
+   "ICE seat reservation",
+   "quiet coach long journey"
+  ]
+ },
+ "q026": {
+  "query": "Swiss fleet tables query speed",
+  "other_words": [
+   "reporting query latency",
+   "Kestrel schema reorganisation",
+   "dashboard lookup faster"
+  ]
+ },
+ "q027": {
+  "query": "espresso machine descaling backflush powder",
+  "other_words": [
+   "grouphead cleaner",
+   "Cafiza backflush",
+   "Entkalker Espressomaschine"
+  ]
+ },
+ "q028": {
+  "query": "replaced message queue with lightweight push",
+  "other_words": [
+   "Kafka RabbitMQ replaced",
+   "server-sent events fleet",
+   "NATS MQTT instead of broker"
+  ]
+ },
+ "q029": {
+  "query": "Kyoto rain green tea",
+  "other_words": [
+   "matcha shelter downpour",
+   "Kyoto tea house",
+   "京都 抹茶 雨"
+  ]
+ },
+ "q030": {
+  "query": "houseplant moved off floor",
+  "other_words": [
+   "Monstera moved",
+   "plant toxic to cat",
+   "Miso chewing plant"
+  ]
+ },
+ "q031": {
+  "query": "father chai spice pod",
+  "other_words": [
+   "Dad crushes cardamom",
+   "पापा की चाय इलायची",
+   "spiced milk tea Dad"
+  ]
+ },
+ "q032": {
+  "query": "Dad recovery movement to avoid",
+  "other_words": [
+   "doctor told Dad no",
+   "knee physiotherapy restriction",
+   "Dad after surgery avoid"
+  ]
+ },
+ "q033": {
+  "query": "partner design office location",
+  "other_words": [
+   "girlfriend studio",
+   "partner works as designer",
+   "Sofía oficina"
+  ]
+ },
+ "q034": {
+  "query": "Nori active customers",
+  "other_words": [
+   "coffee-shop SaaS subscribers",
+   "paying cafés count",
+   "Nori MRR shops"
+  ]
+ },
+ "q035": {
+  "query": "feature request threshold Nori",
+  "other_words": [
+   "rule for building features",
+   "shop owners must ask",
+   "roadmap rule side business"
+  ]
+ },
+ "q036": {
+  "query": "cooked chickpea dish for girlfriend",
+  "other_words": [
+   "chole dinner at home",
+   "cooked for Sofía early dating",
+   "chana masala date"
+  ]
+ },
+ "q037": {
+  "query": "Japanese friend visit beer garden",
+  "other_words": [
+   "Biergarten Munich visitor",
+   "friend from Japan wanted to see",
+   "Augustiner Hirschgarten"
+  ]
+ },
+ "q038": {
+  "query": "cat litter substrate",
+  "other_words": [
+   "Miso litter box",
+   "switched Katzenstreu",
+   "tofu litter tray"
+  ]
+ },
+ "q039": {
+  "query": "पुणे चाचा ताऊ पेशा",
+  "other_words": [
+   "पुणे में भाई काम",
+   "अंकल की नौकरी",
+   "uncle in Pune profession"
+  ]
+ },
+ "q040": {
+  "query": "माँ डायबिटीज़ गोली",
+  "other_words": [
+   "माँ की रोज़ की दवा",
+   "Mum diabetes medication",
+   "Mum daily metformin"
+  ]
+ },
+ "q041": {
+  "query": "बर्लिन दोस्त नया कैमरा",
+  "other_words": [
+   "विच्ची कैमरा फेब्रुअरी",
+   "Vicky new camera",
+   "Berlin friend camera February"
+  ]
+ },
+ "q042": {
+  "query": "Sehnenentzündung Laufen Diagnose",
+  "other_words": [
+   "Achillessehne Entzündung",
+   "Physio Frühjahr Laufverletzung",
+   "running tendinitis diagnosis"
+  ]
+ },
+ "q043": {
+  "query": "Allgemeinmediziner Westend",
+  "other_words": [
+   "neuer Hausarzt",
+   "Arztpraxis um die Ecke",
+   "new GP doctor"
+  ]
+ },
+ "q044": {
+  "query": "Tierarzt Kater Nachbarschaft",
+  "other_words": [
+   "Tierarztpraxis Miso",
+   "Tierärztin Behandlung",
+   "vet Miso"
+  ]
+ },
+ "q045": {
+  "query": "日本 宿泊先 東京 金沢",
+  "other_words": [
+   "ホテル 丸の内 滞在",
+   "金沢 旅館 泊まった",
+   "Japan summer hotel stay"
+  ]
+ },
+ "q046": {
+  "query": "北陸 焼き物 お茶",
+  "other_words": [
+   "九谷焼 湯呑み",
+   "金沢で買った器",
+   "teacup bought in Kanazawa"
+  ]
+ },
+ "q047": {
+  "query": "寝る前 読書 数学者 小説",
+  "other_words": [
+   "博士の愛した数式",
+   "春に読んでいた本",
+   "Japanese novel mathematician bedtime"
+  ]
+ },
+ "q048": {
+  "query": "especia Extremadura guiso legumbres",
+  "other_words": [
+   "pimentón de la Vera",
+   "receta de lentejas chat",
+   "smoked paprika stew"
+  ]
+ },
+ "q049": {
+  "query": "excuñado diseña motos municipio",
+  "other_words": [
+   "cuñado taller de motocicletas",
+   "hermano de Sofía motos",
+   "ex brother-in-law motorcycle design town"
+  ]
+ },
+ "q050": {
+  "query": "paella valenciana carnes Fallas",
+  "other_words": [
+   "arroz en Fallas marzo",
+   "paella conejo pollo",
+   "Valencia rice festival March"
+  ]
+ },
+ "q051": {
+  "query": "Garmisch winter weekend accommodation",
+  "other_words": [
+   "Garmisch hotel",
+   "stayed in Garmisch",
+   "Garmisch-Partenkirchen guesthouse"
+  ]
+ },
+ "q052": {
+  "query": "Zurich work trip April hotel",
+  "other_words": [
+   "stayed in Zurich",
+   "Zürich accommodation",
+   "Kestrel visit hotel"
+  ]
+ },
+ "q053": {
+  "query": "SoraPay Redis cluster region",
+  "other_words": [
+   "ElastiCache region",
+   "SoraPay deployment region",
+   "Redis ap-northeast eu-central"
+  ]
+ },
+ "q054": {
+  "query": "flight to India June",
+  "other_words": [
+   "flight number Pune",
+   "Lufthansa booking June",
+   "Munich to India flight"
+  ]
+ },
+ "q055": {
+  "query": "मकान मालकिन फ्लैट मंज़िल",
+  "other_words": [
+   "नए घर की मालकिन",
+   "landlady new flat",
+   "Vermieterin Stock Wohnung"
+  ]
+ },
+ "q056": {
+  "query": "स्पैनिश गायिका कॉन्सर्ट मई",
+  "other_words": [
+   "कॉन्सर्ट देखने गए",
+   "concert May Spanish singer",
+   "concierto en mayo"
+  ]
+ },
+ "q057": {
+  "query": "Papa Roller Pune gekauft",
+  "other_words": [
+   "Vater neuer Scooter",
+   "Motorroller Kauf Januar",
+   "Dad bought scooter"
+  ]
+ },
+ "q058": {
+  "query": "アーラブ アレルギー",
+  "other_words": [
+   "甥 食物アレルギー",
+   "ミーラの子ども 食べられない",
+   "Aarav allergy"
+  ]
+ },
+ "q059": {
+  "query": "ingeniera de datos Bergwind",
+  "other_words": [
+   "compañera de trabajo Bergwind",
+   "trabajo codo a codo",
+   "Bergwind data engineer"
+  ]
+ },
+ "q060": {
+  "query": "regalo de Navidad para mi padre",
+  "other_words": [
+   "envié a papá diciembre",
+   "regalo papá Pune",
+   "Christmas present Dad"
+  ]
+ },
+ "q061": {
+  "query": "mobile carrier",
+  "other_words": [
+   "SIM provider switched",
+   "Mobilfunkvertrag",
+   "phone plan"
+  ]
+ },
+ "q062": {
+  "query": "bicycle frame size",
+  "other_words": [
+   "new bike Munich",
+   "Fahrrad Rahmengröße",
+   "riding gravel bike"
+  ]
+ },
+ "q063": {
+  "query": "project notes app",
+  "other_words": [
+   "switched note-taking app",
+   "Obsidian Notion Logseq",
+   "notes moved to"
+  ]
+ },
+ "q064": {
+  "query": "bouldering gym",
+  "other_words": [
+   "climbing hall membership",
+   "Boulderwelt",
+   "switched climbing gym"
+  ]
+ },
+ "q065": {
+  "query": "new phone",
+  "other_words": [
+   "switched smartphone",
+   "iPhone Pixel",
+   "bought a handset"
+  ]
+ },
+ "q066": {
+  "query": "nightly encrypted backups destination",
+  "other_words": [
+   "backup storage moved",
+   "Backblaze restic Hetzner",
+   "offsite backup"
+  ]
+ },
+ "q067": {
+  "query": "Nori production server name",
+  "other_words": [
+   "Nori prod hostname",
+   "Nori server migration",
+   "new VPS Nori"
+  ]
+ },
+ "q068": {
+  "query": "coffee bean subscription roaster",
+  "other_words": [
+   "monthly beans delivery",
+   "switched roaster",
+   "Kaffeerösterei Abo"
+  ]
+ },
+ "q069": {
+  "query": "Bergwind turbine sensor time-series database",
+  "other_words": [
+   "Bergwind TimescaleDB ClickHouse",
+   "sensor data store decision",
+   "turbine database chosen"
+  ]
+ },
+ "q070": {
+  "query": "Warmmiete",
+  "other_words": [
+   "Miete pro Monat",
+   "Mieterhöhung neue Wohnung",
+   "monthly rent"
+  ]
+ },
+ "q071": {
+  "query": "Wohnadresse München",
+  "other_words": [
+   "neue Adresse umgezogen",
+   "Umzug Straße Hausnummer",
+   "home address moved"
+  ]
+ },
+ "q072": {
+  "query": "Miso Nassfutter Unverträglichkeit",
+  "other_words": [
+   "neues Katzenfutter",
+   "Futter gewechselt Miso",
+   "cat food intolerance"
+  ]
+ },
+ "q073": {
+  "query": "SoraPay 決済台帳データベース 移行",
+  "other_words": [
+   "台帳DB 移行先",
+   "決済 レジャー データベース",
+   "SoraPay ledger database migration"
+  ]
+ },
+ "q074": {
+  "query": "clases semanales de español",
+  "other_words": [
+   "profesora de español",
+   "nuevo tutor español",
+   "Spanish lessons teacher"
+  ]
+ },
+ "q075": {
+  "query": "Sofía relación a distancia",
+  "other_words": [
+   "rompimos con Sofía",
+   "Sofía lo dejamos",
+   "Sofía breakup long distance"
+  ]
+ },
+ "q076": {
+  "query": "web browser March",
+  "other_words": [
+   "switched browser",
+   "Firefox Arc Chrome",
+   "default browser"
+  ]
+ },
+ "q077": {
+  "query": "bookkeeping software price hike",
+  "other_words": [
+   "accounting tool September",
+   "cancelled after price increase",
+   "Lexoffice sevDesk"
+  ]
+ },
+ "q078": {
+  "query": "ING Sparplan ETF",
+  "other_words": [
+   "monthly savings plan fund",
+   "rebalanced December",
+   "MSCI World Sparplan"
+  ]
+ },
+ "q079": {
+  "query": "手挽きミル コーヒー豆",
+  "other_words": [
+   "手動グラインダー 朝",
+   "エスプレッソマシン 購入前",
+   "hand coffee grinder"
+  ]
+ },
+ "q080": {
+  "query": "escapada de octubre Bilbao",
+  "other_words": [
+   "plan original viaje octubre",
+   "cambié destino por Bilbao",
+   "October trip original plan"
+  ]
+ },
+ "q081": {
+  "query": "total savings start of 2026",
+  "other_words": [
+   "account balances January",
+   "net worth 2026",
+   "Erspartes Konten"
+  ]
+ },
+ "q082": {
+  "query": "Elena surprise birthday gift",
+  "other_words": [
+   "booked for Elena January",
+   "Elena Geburtstag Überraschung",
+   "regalo cumpleaños Elena"
+  ]
+ },
+ "q083": {
+  "query": "पापा ब्लड प्रेशर कार्डियोलॉजिस्ट",
+  "other_words": [
+   "पापा बीपी जून",
+   "Dad blood pressure reading",
+   "Dad cardiologist June"
+  ]
+ },
+ "q084": {
+  "query": "佐藤健二 彩さん 金沢",
+  "other_words": [
+   "佐藤さん 奥さん 話",
+   "健二 打ち明け話",
+   "Kenji Sato Aya"
+  ]
+ },
+ "q085": {
+  "query": "AI domain impulse buy Nori",
+  "other_words": [
+   "bought silly domain March",
+   "Nori .ai domain",
+   "domain purchase"
+  ]
+ },
+ "q086": {
+  "query": "German driving test attempts",
+  "other_words": [
+   "Führerschein Prüfung",
+   "passed driving exam",
+   "failed driving test"
+  ]
+ },
+ "q087": {
+  "query": "Acaia Lunar Black Friday code",
+  "other_words": [
+   "espresso scale discount",
+   "promo code Acaia",
+   "Rabattcode Waage"
+  ]
+ },
+ "q088": {
+  "query": "कज़िन पैसे उधार",
+  "other_words": [
+   "भाई को उधार दिया",
+   "lent money cousin",
+   "cousin loan"
+  ]
+ },
+ "q089": {
+  "query": "code editor daily",
+  "other_words": [
+   "switched IDE",
+   "Neovim VS Code Zed Cursor",
+   "editor for programming"
+  ]
+ },
+ "q090": {
+  "query": "bank account client invoices",
+  "other_words": [
+   "business account payments",
+   "Geschäftskonto Rechnungen",
+   "IBAN on invoices"
+  ]
+ },
+ "q091": {
+  "query": "cat's name",
+  "other_words": [
+   "my cat",
+   "Kater",
+   "adopted a cat"
+  ]
+ },
+ "q092": {
+  "query": "Steuerberaterin",
+  "other_words": [
+   "Steuerberatung Kanzlei",
+   "Steuererklärung Frau",
+   "tax adviser"
+  ]
+ },
+ "q093": {
+  "query": "SoraPay 不正検知ルールエンジン 技術決定",
+  "other_words": [
+   "ルールエンジン 採用",
+   "Go CEL 不正検知",
+   "SoraPay fraud rule engine decision"
+  ]
+ },
+ "q094": {
+  "query": "viaje de Navidad Elena alojamiento",
+  "other_words": [
+   "hotel diciembre con Elena",
+   "nos alojamos Navidad",
+   "Christmas trip stay Elena"
+  ]
+ },
+ "q095": {
+  "query": "blood type",
+  "other_words": [
+   "blood group",
+   "Blutgruppe",
+   "donated blood"
+  ]
+ },
+ "q096": {
+  "query": "Elena surname",
+  "other_words": [
+   "Elena full name",
+   "Elena last name",
+   "Elena Nachname"
+  ]
+ },
+ "q097": {
+  "query": "Meera husband name",
+  "other_words": [
+   "Meera married to",
+   "brother-in-law Meera",
+   "मीरा के पति"
+  ]
+ },
+ "q098": {
+  "query": "विच्ची यूनिवर्सिटी साथ पढ़े",
+  "other_words": [
+   "विक्रम कॉलेज",
+   "Vicky studied together",
+   "university with Vikram"
+  ]
+ },
+ "q099": {
+  "query": "Auto in München",
+  "other_words": [
+   "mein Wagen",
+   "Carsharing Miles",
+   "car in Munich"
+  ]
+ },
+ "q100": {
+  "query": "8月 東京行き 航空会社 便名",
+  "other_words": [
+   "日本帰省 フライト",
+   "羽田 成田 予約",
+   "August flight to Tokyo"
+  ]
+ }
+}

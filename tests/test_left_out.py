@@ -156,7 +156,7 @@ class LeftOut(TempVaultCase):
         began = time.process_time()
         answer = dispatch(self.api(), "memory_search", {"query": "harbour worker timeout"})
         self.assertLess(time.process_time() - began, 5)
-        self.assertIn("harbour crane", answer["ranked"][0]["snippet"], "the part with the most words is quoted")
+        self.assertIn("harbour crane", answer["ranked"][0]["text"], "the part with the most words is quoted")
 
     def test_a_copy_of_the_title_or_of_a_long_heading_stays_forgotten(self):
         self.write("Concepts/deal.md", "---\ntitle: Secret acquisition of Globex Corp\n---\n\n"

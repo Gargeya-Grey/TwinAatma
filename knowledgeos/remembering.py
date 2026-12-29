@@ -788,7 +788,7 @@ _TABLE_RULE = re.compile(r"\A\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?
 # Metadata keys whose value says where a note belongs. The next note of the same project has it too.
 _GROUPS = frozenset("""project projects area source sources author authors owner category categories tags topic topics related aliases
     company organisation organization client customer team course class series location place venue channel attendees participants
-    people type status schema priority stage phase proposal_target""".split())
+    people type status schema priority stage phase proposal_target questions""".split())
 _KEY_BEFORE = re.compile(r"\A\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
 _METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
 
