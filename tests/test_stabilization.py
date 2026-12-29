@@ -70,9 +70,8 @@ class FailureRecoveryTests(TempVaultCase):
             conn.close()
         with mock.patch.object(api, "_ensure_index"):
             result = api.search("Quartzite")
-        for bucket in ("title", "fts", "ranked"):
-            row = next(r for r in result[bucket] if r["path"] == "Concepts/real.md")
-            self.assertEqual(row["entity_id"], "real-id", bucket)
+        row = next(r for r in result["ranked"] if r["path"] == "Concepts/real.md")
+        self.assertEqual(row["entity_id"], "real-id")
 
     def test_forged_candidate_cannot_read_outside_the_vault(self):
         api = self.api()

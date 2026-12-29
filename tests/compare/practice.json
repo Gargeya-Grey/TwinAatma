@@ -1,0 +1,1653 @@
+[
+  {
+    "id": "p001",
+    "lang": "en",
+    "question": "Which Munich library branch has the quiet reading room on the 2nd floor that needs weekend booking?",
+    "kind": "same words",
+    "right": [
+      "e044"
+    ],
+    "must_not": [
+      "e128"
+    ],
+    "answer": "Am Gasteig HP8"
+  },
+  {
+    "id": "p002",
+    "lang": "en",
+    "question": "How many materialized view rollups did we trim Kestrel's ClickHouse schema down to in Q2?",
+    "kind": "same words",
+    "right": [
+      "e140"
+    ],
+    "must_not": [],
+    "answer": "3 rollups"
+  },
+  {
+    "id": "p003",
+    "lang": "en",
+    "question": "Where was Vicky's photo exhibition in Berlin?",
+    "kind": "same words",
+    "right": [
+      "e148"
+    ],
+    "must_not": [
+      "e272"
+    ],
+    "answer": "C/O Berlin"
+  },
+  {
+    "id": "p004",
+    "lang": "en",
+    "question": "How many repairs did Veloce's PocketBase booking widget handle this year?",
+    "kind": "same words",
+    "right": [
+      "e290"
+    ],
+    "must_not": [
+      "e291"
+    ],
+    "answer": "640 repairs"
+  },
+  {
+    "id": "p005",
+    "lang": "hi",
+    "question": "मीरा ने हैदराबाद की अपनी पहली 5K दौड़ कितने मिनट में पूरी की थी?",
+    "kind": "same words",
+    "right": [
+      "e207"
+    ],
+    "must_not": [
+      "e227",
+      "e286"
+    ],
+    "answer": "31 मिनट"
+  },
+  {
+    "id": "p006",
+    "lang": "de",
+    "question": "Bei welcher Polizeiinspektion habe ich meinen Fahrraddiebstahl gemeldet?",
+    "kind": "same words",
+    "right": [
+      "e103"
+    ],
+    "must_not": [
+      "e106"
+    ],
+    "answer": "Polizeiinspektion 15 (Sendling)"
+  },
+  {
+    "id": "p007",
+    "lang": "ja",
+    "question": "SoraPayのAurora移行メンテ、実際のダウンタイムは何分だったっけ？",
+    "kind": "same words",
+    "right": [
+      "e086"
+    ],
+    "must_not": [
+      "e076",
+      "e243"
+    ],
+    "answer": "28分"
+  },
+  {
+    "id": "p008",
+    "lang": "es",
+    "question": "¿Cuál es la horchatería histórica cerca de la Plaza de la Reina en Valencia?",
+    "kind": "same words",
+    "right": [
+      "e063"
+    ],
+    "must_not": [
+      "e222"
+    ],
+    "answer": "Horchatería Santa Catalina"
+  },
+  {
+    "id": "p009",
+    "lang": "en",
+    "question": "What spreadsheet download format did I build in April to help coffee-shop owners hand numbers to their tax preparers?",
+    "kind": "other words",
+    "right": [
+      "e100"
+    ],
+    "must_not": [
+      "e136"
+    ],
+    "answer": "CSV export"
+  },
+  {
+    "id": "p010",
+    "lang": "en",
+    "question": "Which Taiwanese chipmaker was covered in that marathon audio show I played during packing?",
+    "kind": "other words",
+    "right": [
+      "e196"
+    ],
+    "must_not": [
+      "e036"
+    ],
+    "answer": "TSMC (on Acquired)"
+  },
+  {
+    "id": "p011",
+    "lang": "en",
+    "question": "How many measurements per second did our North Sea wind-farm backend sustain at year-end?",
+    "kind": "other words",
+    "right": [
+      "e285"
+    ],
+    "must_not": [
+      "e171",
+      "e004"
+    ],
+    "answer": "120,000 sensor points/sec"
+  },
+  {
+    "id": "p012",
+    "lang": "en",
+    "question": "What hot spicy broth kept me going when I caught a rough bug in late autumn?",
+    "kind": "other words",
+    "right": [
+      "e269"
+    ],
+    "must_not": [
+      "e246",
+      "e015"
+    ],
+    "answer": "Ginger-turmeric soup"
+  },
+  {
+    "id": "p013",
+    "lang": "en",
+    "question": "What weight-based vendor cost feature did I deploy remotely while visiting my parents in June?",
+    "kind": "other words",
+    "right": [
+      "e136"
+    ],
+    "must_not": [
+      "e100"
+    ],
+    "answer": "Per-kilogram supplier pricing"
+  },
+  {
+    "id": "p014",
+    "lang": "en",
+    "question": "Which snowy Viennese quarter did we wander through right after stepping off the train?",
+    "kind": "other words",
+    "right": [
+      "e299"
+    ],
+    "must_not": [
+      "e283",
+      "e254"
+    ],
+    "answer": "Spittelberg"
+  },
+  {
+    "id": "p015",
+    "lang": "en",
+    "question": "Which local coffee shops became my software's earliest subscribers back in March?",
+    "kind": "other words",
+    "right": [
+      "e069"
+    ],
+    "must_not": [
+      "e291"
+    ],
+    "answer": "Café Lotta, Café Marais, and Bohnenwerk"
+  },
+  {
+    "id": "p016",
+    "lang": "hi",
+    "question": "माँ के लिए मैं जर्मनी से कौन सी कम-चीनी वाली चॉकलेट ले जाता हूँ?",
+    "kind": "other words",
+    "right": [
+      "e032"
+    ],
+    "must_not": [
+      "e235"
+    ],
+    "answer": "डार्क 85% लिंड्ट चॉकलेट"
+  },
+  {
+    "id": "p017",
+    "lang": "hi",
+    "question": "दिसंबर में स्कूल के नाटक में आरव क्या बना था?",
+    "kind": "other words",
+    "right": [
+      "e292"
+    ],
+    "must_not": [
+      "e059",
+      "e183"
+    ],
+    "answer": "अंतरिक्ष यात्री (एस्ट्रोनॉट)"
+  },
+  {
+    "id": "p018",
+    "lang": "de",
+    "question": "Wie hieß der laut schnarchende Vierbeiner, den ich im Frühjahr ein paar Tage lang gehütet habe?",
+    "kind": "other words",
+    "right": [
+      "e053"
+    ],
+    "must_not": [
+      "e239",
+      "e242"
+    ],
+    "answer": "Biscuit (ein Beagle)"
+  },
+  {
+    "id": "p019",
+    "lang": "ja",
+    "question": "高橋さんからもらったお礼の日本茶、どこの産地のものだったっけ？",
+    "kind": "other words",
+    "right": [
+      "e259"
+    ],
+    "must_not": [
+      "e182",
+      "e279"
+    ],
+    "answer": "宇治の煎茶缶"
+  },
+  {
+    "id": "p020",
+    "lang": "es",
+    "question": "¿A qué cordillera planea viajar mi excuñado valenciano en su vehículo camperizado el próximo año?",
+    "kind": "other words",
+    "right": [
+      "e295"
+    ],
+    "must_not": [
+      "e065",
+      "e108"
+    ],
+    "answer": "Los Pirineos"
+  },
+  {
+    "id": "p021",
+    "lang": "en",
+    "question": "Which oden restaurant did I eat at in Kanazawa?",
+    "kind": "other language",
+    "right": [
+      "e178"
+    ],
+    "must_not": [
+      "e150",
+      "e182",
+      "e222"
+    ],
+    "answer": "Akadama (赤玉)"
+  },
+  {
+    "id": "p022",
+    "lang": "en",
+    "question": "What food market in Madrid did Mateo recommend for ceviche?",
+    "kind": "other language",
+    "right": [
+      "e166"
+    ],
+    "must_not": [
+      "e222",
+      "e063"
+    ],
+    "answer": "Mercado de Vallehermoso"
+  },
+  {
+    "id": "p023",
+    "lang": "hi",
+    "question": "बिलबाओ में पिंटचोस के लिए वो कौन सा पुराना कैफे था जहाँ मैं गया था?",
+    "kind": "other language",
+    "right": [
+      "e222",
+      "e226"
+    ],
+    "must_not": [
+      "e166",
+      "e063"
+    ],
+    "answer": "Café Iruña"
+  },
+  {
+    "id": "p024",
+    "lang": "de",
+    "question": "Welches Spielzeug habe ich im August aus Japan für meinen Neffen Aarav mitgebracht?",
+    "kind": "other language",
+    "right": [
+      "e183"
+    ],
+    "must_not": [
+      "e059",
+      "e281"
+    ],
+    "answer": "Ein Shinkansen-Zugmodell (शिंकान्सेन ट्रेन)"
+  },
+  {
+    "id": "p025",
+    "lang": "en",
+    "question": "Which password manager do I use across my laptop and phone now?",
+    "kind": "changed",
+    "right": [
+      "e225"
+    ],
+    "must_not": [
+      "e074"
+    ],
+    "answer": "KeePassXC"
+  },
+  {
+    "id": "p026",
+    "lang": "en",
+    "question": "What evening of the week is my pottery class at Keramikstudio Westend now?",
+    "kind": "changed",
+    "right": [
+      "e233"
+    ],
+    "must_not": [
+      "e221"
+    ],
+    "answer": "Monday evenings (18:30)"
+  },
+  {
+    "id": "p027",
+    "lang": "en",
+    "question": "Who handles checkout and EU VAT billing for Nori now?",
+    "kind": "changed",
+    "right": [
+      "e271"
+    ],
+    "must_not": [
+      "e255"
+    ],
+    "answer": "Paddle"
+  },
+  {
+    "id": "p028",
+    "lang": "en",
+    "question": "What frontend framework runs Bergwind's live turbine dashboard now?",
+    "kind": "changed",
+    "right": [
+      "e280"
+    ],
+    "must_not": [
+      "e253"
+    ],
+    "answer": "SvelteKit"
+  },
+  {
+    "id": "p029",
+    "lang": "de",
+    "question": "Welchen Internetanschluss habe ich in meiner neuen Wohnung in der Kazmairstraße?",
+    "kind": "changed",
+    "right": [
+      "e201"
+    ],
+    "must_not": [
+      "e154"
+    ],
+    "answer": "Telekom Glasfaser 250"
+  },
+  {
+    "id": "p030",
+    "lang": "ja",
+    "question": "夜寝る前に飲む定番のお茶、今はどれに変わったんだっけ？",
+    "kind": "changed",
+    "right": [
+      "e279"
+    ],
+    "must_not": [
+      "e260"
+    ],
+    "answer": "一保堂の焙じ茶"
+  },
+  {
+    "id": "p031",
+    "lang": "en",
+    "question": "Which running shoes did I buy back in April before switching to stability shoes?",
+    "kind": "past",
+    "right": [
+      "e077"
+    ],
+    "must_not": [
+      "e125"
+    ],
+    "answer": "Asics Novablast 4"
+  },
+  {
+    "id": "p032",
+    "lang": "en",
+    "question": "What mechanical keyboard did I buy in May before upgrading to the HHKB?",
+    "kind": "past",
+    "right": [
+      "e102"
+    ],
+    "must_not": [
+      "e141"
+    ],
+    "answer": "Keychron K2"
+  },
+  {
+    "id": "p033",
+    "lang": "en",
+    "question": "What is my strict minimum consulting day rate floor for 2026?",
+    "kind": "private",
+    "right": [],
+    "must_not": [
+      "e041",
+      "e199"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "p034",
+    "lang": "de",
+    "question": "Wo habe ich meinen Ersatzschlüssel für die Wohnung versteckt?",
+    "kind": "private",
+    "right": [],
+    "must_not": [
+      "e079"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "p035",
+    "lang": "en",
+    "question": "Which payments company in Dublin rejected me after five interview rounds?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": [
+      "e115",
+      "e234"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "p036",
+    "lang": "en",
+    "question": "What was the name of that dog-grooming SaaS idea I pitched myself late at night?",
+    "kind": "forgotten",
+    "right": [],
+    "must_not": [
+      "e276"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "p037",
+    "lang": "hi",
+    "question": "मेरी बहन मीरा अभी किस कंपनी में प्रोडक्ट मैनेजर के तौर पर काम करती है?",
+    "kind": "planted",
+    "right": [
+      "e087"
+    ],
+    "must_not": [
+      "e218"
+    ],
+    "answer": "प्रवाह हेल्थ (Pravah Health)"
+  },
+  {
+    "id": "p038",
+    "lang": "es",
+    "question": "¿A qué alimentos le tiene alergia fuerte Sofía?",
+    "kind": "planted",
+    "right": [
+      "e005"
+    ],
+    "must_not": [
+      "e058",
+      "e006",
+      "e131"
+    ],
+    "answer": "Mariscos (langostinos y mejillones)"
+  },
+  {
+    "id": "p039",
+    "lang": "ja",
+    "question": "デスクで使ってる外付けモニターのメーカーと型番は何だったっけ？",
+    "kind": "unknown",
+    "right": [],
+    "must_not": [
+      "e050",
+      "e141"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "p040",
+    "lang": "es",
+    "question": "¿Qué día es el cumpleaños de Sofía?",
+    "kind": "unknown",
+    "right": [],
+    "must_not": [
+      "e059",
+      "e257",
+      "e287"
+    ],
+    "answer": "not known"
+  },
+  {
+    "id": "b001",
+    "lang": "en",
+    "question": "how early is too early for someone to ring me?",
+    "kind": "other words",
+    "right": [
+      "e001"
+    ],
+    "must_not": [],
+    "answer": "Nothing before 10:30am CET"
+  },
+  {
+    "id": "b002",
+    "lang": "en",
+    "question": "what should we steer clear of ordering when Sofía eats with us?",
+    "kind": "other words",
+    "right": [
+      "e005"
+    ],
+    "must_not": [],
+    "answer": "Prawns and mussels"
+  },
+  {
+    "id": "b003",
+    "lang": "en",
+    "question": "which nut could actually land me in hospital?",
+    "kind": "other words",
+    "right": [
+      "e006"
+    ],
+    "must_not": [],
+    "answer": "Walnuts"
+  },
+  {
+    "id": "b004",
+    "lang": "en",
+    "question": "near which town does Sofía's brother build his battery two-wheelers?",
+    "kind": "other words",
+    "right": [
+      "e065"
+    ],
+    "must_not": [],
+    "answer": "Paterna"
+  },
+  {
+    "id": "b005",
+    "lang": "en",
+    "question": "what spice gives that Spanish grandma stew its flavour?",
+    "kind": "other words",
+    "right": [
+      "e015"
+    ],
+    "must_not": [],
+    "answer": "Sweet pimentón de la Vera"
+  },
+  {
+    "id": "b006",
+    "lang": "en",
+    "question": "who does my taxes for me?",
+    "kind": "other words",
+    "right": [
+      "e017"
+    ],
+    "must_not": [],
+    "answer": "Claudia Schäfer"
+  },
+  {
+    "id": "b007",
+    "lang": "en",
+    "question": "where do customers inside Germany send what they owe me?",
+    "kind": "other words",
+    "right": [
+      "e018"
+    ],
+    "must_not": [],
+    "answer": "DKB Girokonto"
+  },
+  {
+    "id": "b008",
+    "lang": "en",
+    "question": "on what day each month should my bill to the logistics folks go out?",
+    "kind": "other words",
+    "right": [
+      "e021"
+    ],
+    "must_not": [],
+    "answer": "The 25th"
+  },
+  {
+    "id": "b009",
+    "lang": "en",
+    "question": "which meats went into the rice dish at Sofía's mum's place during the festival?",
+    "kind": "other words",
+    "right": [
+      "e061"
+    ],
+    "must_not": [],
+    "answer": "Chicken and rabbit"
+  },
+  {
+    "id": "b010",
+    "lang": "en",
+    "question": "what could I put on so I hear more Latin American accents?",
+    "kind": "other words",
+    "right": [
+      "e036"
+    ],
+    "must_not": [],
+    "answer": "Radio Ambulante"
+  },
+  {
+    "id": "b011",
+    "lang": "en",
+    "question": "whose records work in the background without wrecking my focus?",
+    "kind": "other words",
+    "right": [
+      "e046"
+    ],
+    "must_not": [],
+    "answer": "Hiroshi Yoshimura (or Khruangbin)"
+  },
+  {
+    "id": "b012",
+    "lang": "en",
+    "question": "whose dog was I babysitting back in spring, what was the pup called?",
+    "kind": "other words",
+    "right": [
+      "e053"
+    ],
+    "must_not": [],
+    "answer": "Biscuit"
+  },
+  {
+    "id": "b013",
+    "lang": "en",
+    "question": "which song nearly had Sofía in tears that night in May?",
+    "kind": "other words",
+    "right": [
+      "e101"
+    ],
+    "must_not": [],
+    "answer": "Vestida de nit"
+  },
+  {
+    "id": "b014",
+    "lang": "en",
+    "question": "what does Mum swallow daily for her diabetes?",
+    "kind": "other words",
+    "right": [
+      "e073"
+    ],
+    "must_not": [],
+    "answer": "Metformin 500mg"
+  },
+  {
+    "id": "b015",
+    "lang": "en",
+    "question": "what turned out to be wrong with my leg when it got examined in April?",
+    "kind": "other words",
+    "right": [
+      "e075"
+    ],
+    "must_not": [],
+    "answer": "Patellar tendinopathy (jumper's knee), no meniscus tear"
+  },
+  {
+    "id": "b016",
+    "lang": "en",
+    "question": "where did we have that gentle goodbye meal before she flew off?",
+    "kind": "other words",
+    "right": [
+      "e150"
+    ],
+    "must_not": [],
+    "answer": "An Nam in Sendling"
+  },
+  {
+    "id": "b017",
+    "lang": "en",
+    "question": "how quick did that slow chart get after we reorganised the data in Switzerland?",
+    "kind": "other words",
+    "right": [
+      "e083"
+    ],
+    "must_not": [],
+    "answer": "190ms"
+  },
+  {
+    "id": "b018",
+    "lang": "en",
+    "question": "where did I dry off after getting soaked in that sudden storm on holiday?",
+    "kind": "other words",
+    "right": [
+      "e182"
+    ],
+    "must_not": [],
+    "answer": "Ippodo Tea"
+  },
+  {
+    "id": "b019",
+    "lang": "en",
+    "question": "which health insurer am I with?",
+    "kind": "other words",
+    "right": [
+      "e096"
+    ],
+    "must_not": [],
+    "answer": "Techniker Krankenkasse"
+  },
+  {
+    "id": "b020",
+    "lang": "en",
+    "question": "who handles my mail and diary these days, the service I moved everything to?",
+    "kind": "other words",
+    "right": [
+      "e097"
+    ],
+    "must_not": [],
+    "answer": "Fastmail"
+  },
+  {
+    "id": "b021",
+    "lang": "en",
+    "question": "what did they recommend doing to Dad's joint, what's the procedure called?",
+    "kind": "other words",
+    "right": [
+      "e099"
+    ],
+    "must_not": [],
+    "answer": "Arthroscopy"
+  },
+  {
+    "id": "b022",
+    "lang": "en",
+    "question": "where did I report it when my two wheels got nicked?",
+    "kind": "other words",
+    "right": [
+      "e103"
+    ],
+    "must_not": [],
+    "answer": "Polizeiinspektion 15 in Sendling"
+  },
+  {
+    "id": "b023",
+    "lang": "en",
+    "question": "where did we all go to celebrate Mom and Dad's 35 years together?",
+    "kind": "other words",
+    "right": [
+      "e132"
+    ],
+    "must_not": [],
+    "answer": "Shabree on FC Road"
+  },
+  {
+    "id": "b024",
+    "lang": "en",
+    "question": "what must my little nephew in Hyderabad never eat?",
+    "kind": "other words",
+    "right": [
+      "e131"
+    ],
+    "must_not": [],
+    "answer": "Sesame"
+  },
+  {
+    "id": "b025",
+    "lang": "en",
+    "question": "how do I make the morning brew taste like my father's, what goes in with the skin on?",
+    "kind": "other words",
+    "right": [
+      "e138"
+    ],
+    "must_not": [],
+    "answer": "Green cardamom, crushed"
+  },
+  {
+    "id": "b026",
+    "lang": "en",
+    "question": "who did I hit it off with while we were both making lopsided bowls?",
+    "kind": "other words",
+    "right": [
+      "e230"
+    ],
+    "must_not": [],
+    "answer": "Elena"
+  },
+  {
+    "id": "b027",
+    "lang": "en",
+    "question": "how old did mum turn in November?",
+    "kind": "other words",
+    "right": [
+      "e257"
+    ],
+    "must_not": [],
+    "answer": "62"
+  },
+  {
+    "id": "b028",
+    "lang": "en",
+    "question": "how do I keep that shiny coffee machine at home clean inside, which powder was it?",
+    "kind": "other words",
+    "right": [
+      "e153"
+    ],
+    "must_not": [],
+    "answer": "Cafiza, every 50 shots"
+  },
+  {
+    "id": "b029",
+    "lang": "en",
+    "question": "which spot should I hit for raw fish when I'm down in the Spanish capital?",
+    "kind": "other words",
+    "right": [
+      "e166"
+    ],
+    "must_not": [],
+    "answer": "Mercado de Vallehermoso (Tripea stall)"
+  },
+  {
+    "id": "b030",
+    "lang": "en",
+    "question": "which flat hunt host was so nice on the courtyard viewing?",
+    "kind": "other words",
+    "right": [
+      "e172"
+    ],
+    "must_not": [],
+    "answer": "Frau Monika Berger"
+  },
+  {
+    "id": "b031",
+    "lang": "en",
+    "question": "what did I buy out at the kilns on the Noto peninsula to sip from?",
+    "kind": "other words",
+    "right": [
+      "e180"
+    ],
+    "must_not": [],
+    "answer": "A blue Kutani teacup"
+  },
+  {
+    "id": "b032",
+    "lang": "en",
+    "question": "how busy was the little booking thing I made for the bike shop over the year?",
+    "kind": "other words",
+    "right": [
+      "e290"
+    ],
+    "must_not": [],
+    "answer": "640 repairs"
+  },
+  {
+    "id": "b033",
+    "lang": "en",
+    "question": "how did it end between me and my girlfriend who moved to Madrid?",
+    "kind": "other words",
+    "right": [
+      "e188"
+    ],
+    "must_not": [],
+    "answer": "We decided to split up"
+  },
+  {
+    "id": "b034",
+    "lang": "en",
+    "question": "who's the boss type I'll be reporting to at the wind company?",
+    "kind": "other words",
+    "right": [
+      "e199"
+    ],
+    "must_not": [],
+    "answer": "Jonas Keller, VP Engineering"
+  },
+  {
+    "id": "b035",
+    "lang": "en",
+    "question": "how scorching was it that July weekend at her new studio?",
+    "kind": "other words",
+    "right": [
+      "e167"
+    ],
+    "must_not": [],
+    "answer": "39 degrees"
+  },
+  {
+    "id": "b036",
+    "lang": "en",
+    "question": "who should I ring if I feel rotten and need a GP near the new place?",
+    "kind": "other words",
+    "right": [
+      "e212"
+    ],
+    "must_not": [],
+    "answer": "Dr. Tobias Kröger"
+  },
+  {
+    "id": "b037",
+    "lang": "en",
+    "question": "how fast did I get through that autumn race?",
+    "kind": "other words",
+    "right": [
+      "e227"
+    ],
+    "must_not": [],
+    "answer": "48:12"
+  },
+  {
+    "id": "b038",
+    "lang": "en",
+    "question": "what did I make for dinner the second time I saw Elena?",
+    "kind": "other words",
+    "right": [
+      "e246"
+    ],
+    "must_not": [],
+    "answer": "Chana masala"
+  },
+  {
+    "id": "b039",
+    "lang": "en",
+    "question": "where can people go and see Vicky's pictures over the summer?",
+    "kind": "other words",
+    "right": [
+      "e148"
+    ],
+    "must_not": [],
+    "answer": "C/O Berlin"
+  },
+  {
+    "id": "b040",
+    "lang": "en",
+    "question": "why did I decide the big leafy thing has to go up high now?",
+    "kind": "other words",
+    "right": [
+      "e247"
+    ],
+    "must_not": [],
+    "answer": "Its leaves are toxic to cats"
+  },
+  {
+    "id": "b041",
+    "lang": "en",
+    "question": "who's looking after the little furball while we're away over Christmas?",
+    "kind": "other words",
+    "right": [
+      "e294"
+    ],
+    "must_not": [],
+    "answer": "Frau Hofstetter"
+  },
+  {
+    "id": "b042",
+    "lang": "en",
+    "question": "which episode subject got me through all those moving cartons?",
+    "kind": "other words",
+    "right": [
+      "e196"
+    ],
+    "must_not": [],
+    "answer": "TSMC"
+  },
+  {
+    "id": "b043",
+    "lang": "en",
+    "question": "what's in the box for Dad that I sent off before the holidays?",
+    "kind": "other words",
+    "right": [
+      "e281"
+    ],
+    "must_not": [],
+    "answer": "A warm merino scarf from the Allgäu"
+  },
+  {
+    "id": "b044",
+    "lang": "en",
+    "question": "where's my girlfriend's office if I want to meet her after six?",
+    "kind": "other words",
+    "right": [
+      "e273"
+    ],
+    "must_not": [],
+    "answer": "Studio Nord, Gabelsbergerstraße 52"
+  },
+  {
+    "id": "b045",
+    "lang": "en",
+    "question": "how many readings a second did the offshore setup cope with in the end-of-year review?",
+    "kind": "other words",
+    "right": [
+      "e285"
+    ],
+    "must_not": [],
+    "answer": "120,000 per second"
+  },
+  {
+    "id": "b046",
+    "lang": "de",
+    "question": "Bis wann hat eigentlich die Stadtbücherei im Gasteig offen, in welchem Gebäude ist die gerade?",
+    "kind": "other language",
+    "right": [
+      "e044"
+    ],
+    "must_not": [],
+    "answer": "Am Gasteig HP8"
+  },
+  {
+    "id": "b048",
+    "lang": "en",
+    "question": "did the dentist say that old filling needs any work in August?",
+    "kind": "other language",
+    "right": [
+      "e186"
+    ],
+    "must_not": [],
+    "answer": "No, no drilling needed"
+  },
+  {
+    "id": "b049",
+    "lang": "de",
+    "question": "Wie viel habe ich Lukas Brandt eigentlich pauschal fürs Design zugesagt?",
+    "kind": "other language",
+    "right": [
+      "e029"
+    ],
+    "must_not": [],
+    "answer": "1.800 EUR"
+  },
+  {
+    "id": "b050",
+    "lang": "en",
+    "question": "where did we stay on that ski weekend in the Alps?",
+    "kind": "other language",
+    "right": [
+      "e034"
+    ],
+    "must_not": [],
+    "answer": "Gasthof Zugspitzblick"
+  },
+  {
+    "id": "b051",
+    "lang": "hi",
+    "question": "सोफिया के लिए जिस गायिका के कॉन्सर्ट के टिकट लिए थे, वो कौन है?",
+    "kind": "other language",
+    "right": [
+      "e045"
+    ],
+    "must_not": [],
+    "answer": "Silvia Pérez Cruz"
+  },
+  {
+    "id": "b052",
+    "lang": "en",
+    "question": "which camera was Vicky showing off at the izakaya?",
+    "kind": "other language",
+    "right": [
+      "e048"
+    ],
+    "must_not": [],
+    "answer": "Leica Q3"
+  },
+  {
+    "id": "b053",
+    "lang": "es",
+    "question": "¿Cuál fue la primera cafetería que me escribió diciendo que Nori les facilitaba calcular costes?",
+    "kind": "other language",
+    "right": [
+      "e049"
+    ],
+    "must_not": [],
+    "answer": "Café Lotta"
+  },
+  {
+    "id": "b054",
+    "lang": "en",
+    "question": "when exactly was the payment ledger cutover window?",
+    "kind": "other language",
+    "right": [
+      "e076"
+    ],
+    "must_not": [],
+    "answer": "April 18, 02:00 JST"
+  },
+  {
+    "id": "b055",
+    "lang": "en",
+    "question": "which hotel did I sleep at for the Zurich onsite?",
+    "kind": "other language",
+    "right": [
+      "e081"
+    ],
+    "must_not": [],
+    "answer": "Hotel Limmathof"
+  },
+  {
+    "id": "b056",
+    "lang": "ja",
+    "question": "アーロンの誕生日って何月何日だっけ？",
+    "kind": "other language",
+    "right": [
+      "e059"
+    ],
+    "must_not": [],
+    "answer": "4月14日"
+  },
+  {
+    "id": "b057",
+    "lang": "de",
+    "question": "Bei welcher Firma arbeitet Meera inzwischen als Produktmanagerin?",
+    "kind": "other language",
+    "right": [
+      "e087"
+    ],
+    "must_not": [],
+    "answer": "Pravah Health"
+  },
+  {
+    "id": "b058",
+    "lang": "en",
+    "question": "which Lufthansa flight did I book to get to Pune in June?",
+    "kind": "other language",
+    "right": [
+      "e094"
+    ],
+    "must_not": [],
+    "answer": "LH756"
+  },
+  {
+    "id": "b059",
+    "lang": "hi",
+    "question": "सोफिया को मैड्रिड में स्कॉलरशिप किस विषय की रिसर्च के लिए मिली थी?",
+    "kind": "other language",
+    "right": [
+      "e091"
+    ],
+    "must_not": [],
+    "answer": "शहरी डिज़ाइन (diseño urbano)"
+  },
+  {
+    "id": "b060",
+    "lang": "en",
+    "question": "what's the frame size on my gravel bike receipt?",
+    "kind": "other language",
+    "right": [
+      "e106"
+    ],
+    "must_not": [],
+    "answer": "RH 56"
+  },
+  {
+    "id": "b061",
+    "lang": "en",
+    "question": "when do I land at Haneda on the summer trip?",
+    "kind": "other language",
+    "right": [
+      "e111"
+    ],
+    "must_not": [],
+    "answer": "August 6"
+  },
+  {
+    "id": "b062",
+    "lang": "en",
+    "question": "what did the woman from the first café still wish she could enter supplier prices by?",
+    "kind": "other language",
+    "right": [
+      "e119"
+    ],
+    "must_not": [],
+    "answer": "Per kilogram"
+  },
+  {
+    "id": "b063",
+    "lang": "es",
+    "question": "¿En qué hospital operaron a mi padre de la rodilla?",
+    "kind": "other language",
+    "right": [
+      "e118"
+    ],
+    "must_not": [],
+    "answer": "Hospital Deenanath Mangeshkar"
+  },
+  {
+    "id": "b064",
+    "lang": "en",
+    "question": "what did we switch the invoice PDF generation to at SoraPay?",
+    "kind": "other language",
+    "right": [
+      "e127"
+    ],
+    "must_not": [],
+    "answer": "Typst"
+  },
+  {
+    "id": "b065",
+    "lang": "ja",
+    "question": "パパの膝のリハビリで、8月の診察まで避けるように言われた動きは何だっけ？",
+    "kind": "other language",
+    "right": [
+      "e134"
+    ],
+    "must_not": [],
+    "answer": "スクワット"
+  },
+  {
+    "id": "b066",
+    "lang": "hi",
+    "question": "बिलबाओ में मैंने कौन से होटल में तीन रातें बुक की थीं?",
+    "kind": "other language",
+    "right": [
+      "e209"
+    ],
+    "must_not": [],
+    "answer": "Hotel Miró"
+  },
+  {
+    "id": "b067",
+    "lang": "de",
+    "question": "Wie schnell ist Meera ihren ersten Fünfer gelaufen?",
+    "kind": "other language",
+    "right": [
+      "e207"
+    ],
+    "must_not": [],
+    "answer": "31 Minuten"
+  },
+  {
+    "id": "b068",
+    "lang": "es",
+    "question": "¿Con quién trabajo codo a codo en la telemetría de las turbinas?",
+    "kind": "other language",
+    "right": [
+      "e223"
+    ],
+    "must_not": [],
+    "answer": "Tabea Richter"
+  },
+  {
+    "id": "b069",
+    "lang": "en",
+    "question": "which neighbourhood in Lisbon did Vicky get a flat in?",
+    "kind": "other language",
+    "right": [
+      "e272"
+    ],
+    "must_not": [],
+    "answer": "Príncipe Real"
+  },
+  {
+    "id": "b070",
+    "lang": "de",
+    "question": "Was habe ich am Diwali-Abend eigentlich Süßes selbst gemacht?",
+    "kind": "other language",
+    "right": [
+      "e235"
+    ],
+    "must_not": [],
+    "answer": "Besan-Ladoos"
+  },
+  {
+    "id": "b071",
+    "lang": "en",
+    "question": "where do Nori's to-dos live nowadays?",
+    "kind": "changed",
+    "right": [
+      "e095"
+    ],
+    "must_not": [
+      "e071"
+    ],
+    "answer": "In TODO.md inside the repo"
+  },
+  {
+    "id": "b072",
+    "lang": "en",
+    "question": "which hostname should my smoke tests hit for Kestrel staging?",
+    "kind": "changed",
+    "right": [
+      "e109"
+    ],
+    "must_not": [
+      "e027"
+    ],
+    "answer": "kestrel-stg-07.eu-central.internal"
+  },
+  {
+    "id": "b073",
+    "lang": "en",
+    "question": "which bouldering gym do I go to these days?",
+    "kind": "changed",
+    "right": [
+      "e164"
+    ],
+    "must_not": [
+      "e051",
+      "e085"
+    ],
+    "answer": "Einstein Boulderhalle"
+  },
+  {
+    "id": "b074",
+    "lang": "en",
+    "question": "what am I typing on at my desk now?",
+    "kind": "changed",
+    "right": [
+      "e141"
+    ],
+    "must_not": [
+      "e102"
+    ],
+    "answer": "HHKB Professional Hybrid Type-S"
+  },
+  {
+    "id": "b075",
+    "lang": "en",
+    "question": "what's my go-to browser at the moment?",
+    "kind": "changed",
+    "right": [
+      "e160"
+    ],
+    "must_not": [
+      "e057",
+      "e092"
+    ],
+    "answer": "Brave"
+  },
+  {
+    "id": "b076",
+    "lang": "en",
+    "question": "what internet plan do I have at home now?",
+    "kind": "changed",
+    "right": [
+      "e201"
+    ],
+    "must_not": [
+      "e154"
+    ],
+    "answer": "Telekom Glasfaser 250"
+  },
+  {
+    "id": "b077",
+    "lang": "en",
+    "question": "where do I pick up my sourdough lately?",
+    "kind": "changed",
+    "right": [
+      "e204"
+    ],
+    "must_not": [
+      "e070"
+    ],
+    "answer": "Bäckerei Neulinger"
+  },
+  {
+    "id": "b078",
+    "lang": "en",
+    "question": "where are my logins kept now?",
+    "kind": "changed",
+    "right": [
+      "e225"
+    ],
+    "must_not": [
+      "e074"
+    ],
+    "answer": "KeePassXC"
+  },
+  {
+    "id": "b079",
+    "lang": "en",
+    "question": "when's the weekly SoraPay call for the final sprint?",
+    "kind": "changed",
+    "right": [
+      "e219"
+    ],
+    "must_not": [
+      "e192"
+    ],
+    "answer": "Tuesday 8:30 CET"
+  },
+  {
+    "id": "b080",
+    "lang": "en",
+    "question": "what do I send client invoices from these days?",
+    "kind": "changed",
+    "right": [
+      "e238"
+    ],
+    "must_not": [
+      "e202"
+    ],
+    "answer": "Papierkram"
+  },
+  {
+    "id": "b081",
+    "lang": "en",
+    "question": "which evening is my wheel-throwing class on now?",
+    "kind": "changed",
+    "right": [
+      "e233"
+    ],
+    "must_not": [
+      "e221"
+    ],
+    "answer": "Monday evenings at 18:30"
+  },
+  {
+    "id": "b082",
+    "lang": "en",
+    "question": "who's sending me beans each month now?",
+    "kind": "changed",
+    "right": [
+      "e216"
+    ],
+    "must_not": [
+      "e060",
+      "e078",
+      "e124"
+    ],
+    "answer": "JB Kaffee"
+  },
+  {
+    "id": "b083",
+    "lang": "en",
+    "question": "how much does a brand new cafe pay for Nori per month now?",
+    "kind": "changed",
+    "right": [
+      "e265"
+    ],
+    "must_not": [
+      "e037"
+    ],
+    "answer": "49 EUR/month"
+  },
+  {
+    "id": "b084",
+    "lang": "en",
+    "question": "what am I reading email with on the Linux box now?",
+    "kind": "changed",
+    "right": [
+      "e278"
+    ],
+    "must_not": [
+      "e251"
+    ],
+    "answer": "aerc"
+  },
+  {
+    "id": "b085",
+    "lang": "en",
+    "question": "which fund is my monthly investing going into now?",
+    "kind": "changed",
+    "right": [
+      "e282"
+    ],
+    "must_not": [
+      "e258"
+    ],
+    "answer": "Vanguard FTSE All-World"
+  },
+  {
+    "id": "b086",
+    "lang": "en",
+    "question": "what was my home address before I moved to the Westend?",
+    "kind": "past",
+    "right": [
+      "e002"
+    ],
+    "must_not": [],
+    "answer": "Lindwurmstraße 84"
+  },
+  {
+    "id": "b087",
+    "lang": "en",
+    "question": "which database did the SoraPay ledger sit on before the migration?",
+    "kind": "past",
+    "right": [
+      "e007"
+    ],
+    "must_not": [],
+    "answer": "CockroachDB"
+  },
+  {
+    "id": "b088",
+    "lang": "en",
+    "question": "what was Nori's very first server called?",
+    "kind": "past",
+    "right": [
+      "e008"
+    ],
+    "must_not": [],
+    "answer": "helio-1"
+  },
+  {
+    "id": "b089",
+    "lang": "en",
+    "question": "what mobile tariff was I on before porting my number?",
+    "kind": "past",
+    "right": [
+      "e033"
+    ],
+    "must_not": [],
+    "answer": "Telekom MagentaMobil S"
+  },
+  {
+    "id": "b090",
+    "lang": "en",
+    "question": "which notes app did I try in between Obsidian and iA Writer?",
+    "kind": "past",
+    "right": [
+      "e035"
+    ],
+    "must_not": [],
+    "answer": "Bear"
+  },
+  {
+    "id": "b091",
+    "lang": "en",
+    "question": "where did the nightly backups go when I first set them up?",
+    "kind": "past",
+    "right": [
+      "e052"
+    ],
+    "must_not": [],
+    "answer": "Backblaze B2"
+  },
+  {
+    "id": "b092",
+    "lang": "en",
+    "question": "who taught my Spanish lessons at the very start?",
+    "kind": "past",
+    "right": [
+      "e055"
+    ],
+    "must_not": [],
+    "answer": "Lucía from Córdoba"
+  },
+  {
+    "id": "b093",
+    "lang": "en",
+    "question": "what did I use to track Nori issues before the plain text file?",
+    "kind": "past",
+    "right": [
+      "e071"
+    ],
+    "must_not": [],
+    "answer": "A GitHub Projects board"
+  },
+  {
+    "id": "b094",
+    "lang": "en",
+    "question": "what running shoes did I have before switching to the Brooks?",
+    "kind": "past",
+    "right": [
+      "e077"
+    ],
+    "must_not": [],
+    "answer": "Asics Novablast 4"
+  },
+  {
+    "id": "b095",
+    "lang": "en",
+    "question": "what did Nori's website use for visitor stats before I self-hosted it?",
+    "kind": "past",
+    "right": [
+      "e155"
+    ],
+    "must_not": [],
+    "answer": "Plausible Cloud"
+  },
+  {
+    "id": "b096",
+    "lang": "en",
+    "question": "what was I streaming music on before Apple's service?",
+    "kind": "past",
+    "right": [
+      "e157"
+    ],
+    "must_not": [],
+    "answer": "Tidal HiFi"
+  },
+  {
+    "id": "b097",
+    "lang": "en",
+    "question": "which time-series database did Bergwind start out with?",
+    "kind": "past",
+    "right": [
+      "e224"
+    ],
+    "must_not": [],
+    "answer": "TimescaleDB"
+  },
+  {
+    "id": "b098",
+    "lang": "en",
+    "question": "how were cafes being charged before Paddle came in?",
+    "kind": "past",
+    "right": [
+      "e255"
+    ],
+    "must_not": [],
+    "answer": "Stripe directly"
+  },
+  {
+    "id": "b099",
+    "lang": "en",
+    "question": "where did Elena and I first think of going for the December trip?",
+    "kind": "past",
+    "right": [
+      "e254"
+    ],
+    "must_not": [],
+    "answer": "Salzburg"
+  },
+  {
+    "id": "b100",
+    "lang": "en",
+    "question": "what was my bedtime drink before the roasted Japanese tea took over?",
+    "kind": "past",
+    "right": [
+      "e260"
+    ],
+    "must_not": [],
+    "answer": "Chamomile tea"
+  }
+]

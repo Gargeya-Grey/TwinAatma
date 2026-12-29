@@ -1,12 +1,18 @@
 """Blended metadata + FTS5 search for KnowledgeOS."""
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import math
 import sqlite3
 import unicodedata
+from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
+from knowledgeos.answers import current_of
 from knowledgeos.database import connect_database
+from knowledgeos.indexer import MOST_QUESTIONS
 from knowledgeos.words import composed, other_words, pieces, spaced
 
 _QUESTION_STARTS = {"what", "which", "who", "where", "when", "why", "how", "help", "remind", "please", "can", "could", "would"}
@@ -63,6 +69,7 @@ _CONTEXT_SCAFFOLDING = _QUESTION_STOP_WORDS | {
 }
 # Extra candidates fetched so that dropping navigation pages still leaves a full answer.
 _SCAFFOLD_POOL = 16
+MOST_OTHER_WORDS = 6
 _CONCEPT_INDEX: dict[str, tuple[int, ...]] | None = None
 
 
@@ -103,8 +110,8 @@ def _context_terms(raw: str) -> list[str]:
                               if token.lower() not in _CONTEXT_SCAFFOLDING))[:24]
 
 
-def _concept_expansions(raw: str) -> list[str]:
-    """Other words for the task's own concepts: synonyms and translations.
+def _concepts(words: list[str]) -> dict[str, list[str]]:
+    """Other words for each word, or pair of words, that names a known concept.
 
     A note often says the same thing in other words ("dinner" and "food") or in
     another language ("coffee" and "Kaffee"), and FTS only matches the words given.
@@ -112,38 +119,33 @@ def _concept_expansions(raw: str) -> list[str]:
     from knowledgeos.concepts import CLUSTERS
 
     index = _concept_index()
-    words = [token.lower() for token in _tokens(raw)]
-    content = [word for word in words if word not in _CONTEXT_SCAFFOLDING]
-    own = {_fold(word) for word in content}
-    clusters: list[int] = []
-    for word in content + [f"{first} {second}" for first, second in zip(words, words[1:])]:
-        for key in _lookup_keys(word):
-            if key in index:
-                clusters.extend(index[key])
-                break
-    expansions: list[str] = []
-    for number in dict.fromkeys(clusters):
-        for entry in CLUSTERS[number]:
-            if _fold(entry) not in own and entry not in expansions:
-                expansions.append(entry)
-    return expansions[:120]
+    known: dict[str, list[str]] = {}
+    for word in words + [f"{first} {second}" for first, second in zip(words, words[1:])]:
+        if word not in _CONTEXT_SCAFFOLDING:
+            numbers = next((index[key] for key in _lookup_keys(word) if key in index), ())
+            if numbers:
+                known[word] = [entry for number in numbers for entry in CLUSTERS[number]]
+    return known
 
 
-def _context_query(raw: str) -> str:
-    """Find candidate memories for a task, rather than require its every word.
+def _things(raw: str, concepts: bool = True) -> list[tuple[str, str, str]]:
+    """Each telling thing that a text names, as FTS5 queries: its word, the start of a long one,
+    and the concept it belongs to.
 
-    One query for the words and their concept expansions, so that a rare exact word
-    still outweighs a common expansion in the bm25 order.
+    Porter stems "explain" and "explanation" differently, so a long word also matches by its
+    first five letters.
     """
-    clauses: list[str] = []
-    for term in _context_terms(raw):
-        clauses.append(f'"{term}"')
-        # Porter stems "explain" and "explanation" differently, so a long word also
-        # matches by its first five letters.
-        if len(term) >= 6 and term.isalpha():
-            clauses.append(f'"{term[:5]}"*')
-    clauses += map(_phrase, pieces(raw)[:48] + _concept_expansions(raw))
-    return " OR ".join(clauses) or '""'
+    known = _concepts([token.lower() for token in _tokens(raw)]) if concepts else {}
+    other = {word: " OR ".join(map(_phrase, entries)) for word, entries in known.items()}
+    terms = _context_terms(raw)
+    return [(f'"{term}"', f'"{term[:5]}"*' if len(term) >= 6 and term.isalpha() else "", other.pop(term, ""))
+            for term in terms] + [(_phrase(piece), "", "") for piece in pieces(raw)[:48]] + [("", "", entries) for entries in other.values()]
+
+
+def _context_query(raw: str, other_words: Iterable[str] = ()) -> str:
+    """All words by which a note can be found for a task."""
+    things = [*_things(raw), *(thing for text in other_words for thing in _things(text, concepts=False))]
+    return " OR ".join(dict.fromkeys(way for thing in things for way in thing if way)) or '""'
 
 
 def _like(raw: str) -> str:
@@ -157,32 +159,80 @@ def _has_symbol(query: str) -> bool:
     return any(unicodedata.category(ch) == "So" for ch in query)
 
 
-def _note_rows(conn: sqlite3.Connection, where: str, values: tuple[Any, ...], limit: int,
-               rank: str = "0.0") -> list[dict[str, Any]]:
-    """Rows of the text index with what the metadata table says about each note.
+# How much a word counts, by the place where it stands: path, title, text, tags, description and
+# the questions that the note answers.
+_BM25 = "bm25(notes_fts, 0.0, 1.0, 1.0, 0.5, 0.3, 1.0)"
+# How much a word counts of which only the start is found, and one from the built-in list of
+# concepts, which knows nothing about the question.
+_ONLY_THE_START, _CONCEPT = 0.6, 0.7
+# A note this much weaker than the best one says little more than "a word of yours is in me".
+_WEAK = 0.6
 
-    A snippet is quoted from the note itself, by `MemoryAPI._refresh_rows`.
-    """
+
+def _rows(conn: sqlite3.Connection, where: str, values: tuple[Any, ...], rank: str = "0.0") -> list[dict[str, Any]]:
+    """Rows of the text index with what the metadata table says about each note."""
     return [dict(row) for row in conn.execute(
         f"""
         SELECT f.path, n.title, IFNULL(n.type, '') AS type, IFNULL(n.status, '') AS status,
-               IFNULL(n.entity_id, '') AS entity_id, '' AS snippet, {rank} AS rank
+               IFNULL(n.entity_id, '') AS entity_id, {rank} AS rank
         FROM notes_fts f LEFT JOIN notes n ON n.path = f.path
         WHERE {where}
-        ORDER BY rank
-        LIMIT ?
+        ORDER BY rank, f.path DESC
         """,
-        (*values, limit),
+        values,
     ).fetchall()]
 
 
-def _fts_rows(conn: sqlite3.Connection, match: str, limit: int) -> list[dict[str, Any]]:
-    return _note_rows(conn, "notes_fts MATCH ?", (match,), limit, "bm25(notes_fts)")
+def _worth(conn: sqlite3.Connection, match: str, notes: int, chosen: bool) -> dict[str, float]:
+    """What it says about each note that this word stands in it: more for a rarer word.
+
+    A word that was `chosen` for the search counts once. BM25 also rewards a word that is repeated
+    and a short text, and then a note that says one of the words three times stands before a note
+    that holds all of them. Half of the words of a sentence that nobody made for a search tell
+    nothing, and there a repeated one is a better sign than one more of them.
+    """
+    rows = conn.execute(f"SELECT path, {_BM25} FROM notes_fts WHERE notes_fts MATCH ?", (match,)).fetchall()
+    rare = math.log(1 + (notes - len(rows) + 0.5) / (len(rows) + 0.5))
+    return {path: min(-rank, rare) if chosen else -rank for path, rank in rows}
 
 
-def _context_rows(conn: sqlite3.Connection, query: str, limit: int) -> list[dict[str, Any]]:
-    """The best notes for a task, without the pages a vault uses to find its way around."""
-    return without_scaffold(_fts_rows(conn, _context_query(query), limit + _SCAFFOLD_POOL))[:limit]
+def _leading_to(limit: int, rows: Iterable[dict[str, Any]], replaced: dict[str, Any]) -> list[dict[str, Any]]:
+    """The first rows, as many as lead to `limit` notes.
+
+    A value that changed twenty times is one note. It leads there by itself and by the best of
+    its old values, and the others would only take the places of other notes.
+    """
+    kept: list[dict[str, Any]] = []
+    ways: dict[str, set[bool]] = {}
+    for row in rows:
+        note = current_of(replaced, row["path"])
+        if note not in ways and len(ways) == limit:
+            break
+        if (note == row["path"]) not in ways.setdefault(note, set()):
+            ways[note].add(note == row["path"])
+            kept.append(row)
+    return kept
+
+
+def _found_by_words(conn: sqlite3.Connection, query: str, other_words: list[str], limit: int, replaced: dict[str, Any],
+                    chosen: bool = True) -> list[dict[str, Any]]:
+    """The notes that hold most of what was asked, the best one first, and of equal ones the newest.
+
+    The words of the person and those that the assistant adds count the same: both name the thing.
+    """
+    notes = conn.execute("SELECT count(*) FROM notes_fts").fetchone()[0]
+    scores: dict[str, float] = {}
+    asked = Counter(_things(query) + [thing for text in other_words for thing in _things(text, concepts=False)])
+    for ways, times in asked.items():
+        found: dict[str, float] = {}
+        for way, counts in zip(ways, (1.0, _ONLY_THE_START, _CONCEPT)):
+            for path, worth in (_worth(conn, way, notes, chosen) if way else {}).items():
+                found[path] = max(found.get(path, 0.0), counts * worth)
+        for path, worth in found.items():
+            scores[path] = scores.get(path, 0.0) + times * worth
+    best = _leading_to(limit, ({"path": path, "score": score} for score, path in
+                               sorted(((score, path) for path, score in scores.items()), reverse=True)), replaced)
+    return [dict(row, score=found["score"]) for found in best for row in _rows(conn, "f.path = ?", (found["path"],))]
 
 
 # Pages a vault uses to find its way around. They describe the vault, not the person,
@@ -192,11 +242,6 @@ _SCAFFOLD_TYPES = {"moc", "index", "template"}
 # A profile draft the person has not decided is a claim about them, not a memory of
 # them. Offering it as context would let a draft act as a rule before it is approved.
 _UNDECIDED_DRAFTS = "People/Self-Proposals/"
-_POSSIBLY_RELATED_NOTE = (
-    "No note contains every word of this query, so `ranked` is empty. The notes in "
-    "`possibly_related` contain some of its words or close ones. Read one before you rely "
-    "on it, and say so when none of them answers the question."
-)
 
 
 def is_undecided_draft(path: str) -> bool:
@@ -233,135 +278,138 @@ def without_scaffold(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def blended_search(db_path: Path, query: str, limit: int = 20, *, context: bool = False,
-                   api: Any = None) -> dict[str, Any]:
+                   other_words: Iterable[str] = (), api: Any = None) -> dict[str, Any]:
+    """The notes that answer a question.
+
+    `ranked` holds notes with every word of the query, or of one of the `other_words`, and notes
+    with the query in a title, a tag, a project or a description. `possibly_related` holds notes
+    with some of the words. For a task (`context`) nobody chose the words with care, so all
+    notes stand in `ranked`.
+    """
     from knowledgeos.remembering import RememberingPolicy, PolicyError, refusal
     from knowledgeos.database import checked_database_path
 
     db_path = checked_database_path(db_path)
     query = composed(query or "").strip()
+    other_words = [composed(words).strip() for words in other_words if words.strip()][:MOST_OTHER_WORDS]
     if not query:
         return {"error": "query required"}
     if not db_path.exists():
         return {"error": f"index missing: {db_path}"}
 
     limit = max(1, min(int(limit or 20), 200))
+    results: dict[str, Any] = {"query": query, "mode": "task-context" if context else "metadata+fts5"}
     # Short busy timeout on purpose. A search that hangs for thirty seconds behind
     # another process's write is worse than one that says "busy": the caller is an agent
     # answering a question mid-conversation, and a 30s stall reads as a broken product.
     # The caller can retry, and a stale row is filtered out against the filesystem.
+    try:
+        policy = RememberingPolicy(db_path.parent)
+    except PolicyError as error:
+        return refusal(error)
     conn = connect_database(db_path, timeout=2.0)
     conn.row_factory = sqlite3.Row
-    like = _like(query)
-    results: dict[str, Any] = {"query": query, "mode": "metadata+fts5"}
-
-    meta_sections = {
-        "title": (
-            "SELECT title, path, type, status, entity_id, 3 AS score FROM notes "
-            "WHERE title LIKE ? ESCAPE '\\' ORDER BY updated DESC LIMIT ?"
-        ),
-        "tags": (
-            "SELECT title, path, tags, type, entity_id, 2 AS score FROM notes "
-            "WHERE tags LIKE ? ESCAPE '\\' ORDER BY title LIMIT ?"
-        ),
-        "project": (
-            "SELECT title, path, project, type, entity_id, 2 AS score FROM notes "
-            "WHERE project LIKE ? ESCAPE '\\' ORDER BY title LIMIT ?"
-        ),
-        "description": (
-            "SELECT title, path, type, description, entity_id, 2 AS score FROM notes "
-            "WHERE description LIKE ? ESCAPE '\\' ORDER BY updated DESC LIMIT ?"
-        ),
-    }
-    for name, sql in meta_sections.items():
-        try:
-            results[name] = [dict(r) for r in conn.execute(sql, (like, limit)).fetchall()]
-        except sqlite3.OperationalError:
-            results[name] = []
-
-    if context:
-        results["mode"] = "task-context"
-    fts_hits: list[dict[str, Any]] = []
-    fts_available = True
     try:
-        conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()
-    except sqlite3.OperationalError as exc:
-        fts_available = False
-        results["fts_error"] = str(exc)
-
-    if fts_available:
-        try:
-            fts_hits = [dict(row, score=4) for row in (
-                _context_rows(conn, query, limit) if context else _fts_rows(conn, _fts_query(query), limit))]
-            if not fts_hits and _has_symbol(query):
-                # A full scan, so only a miss pays for it.
-                written = _like(spaced(query))
-                fts_hits = [dict(row, score=3) for row in _note_rows(
-                    conn, "f.body LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\'", (written, written), limit)]
-        except sqlite3.OperationalError as e:
-            results["fts_error"] = str(e)
-
-    if context:
-        # A draft or a map page whose title matches the task is still not memory.
-        fts_hits = without_scaffold(fts_hits)
-        for row in fts_hits:
-            # `bootstrap_context` quotes a longer passage of the notes it offers.
-            row.pop("snippet")
-        for name in meta_sections:
-            results[name] = without_scaffold(results[name])
-    results["fts"] = fts_hits
-    results["fts_available"] = fts_available
-
-    # Ranked blend: path -> best score
-    blended: dict[str, dict[str, Any]] = {}
-    for bucket in ("fts", "title", "tags", "project", "description"):
-        for row in results.get(bucket) or []:
-            path = row.get("path")
-            if not path:
-                continue
-            score = int(row.get("score") or 1)
-            prev = blended.get(path)
-            if not prev or score > prev.get("score", 0):
-                blended[path] = {
-                    "title": row.get("title"),
-                    "path": path,
-                    "type": row.get("type", ""),
-                    "status": row.get("status", ""),
-                    "entity_id": row.get("entity_id", ""),
-                    **({} if context else {"snippet": ""}),
-                    "score": score,
-                    "source": bucket,
-                    "rank": row.get("rank", 0.0),
-                }
-    ranked = sorted(blended.values(), key=lambda x: (-x["score"], x["rank"], x.get("title") or "", x["path"]))
-    results["ranked"] = ranked[:limit]
-    # A direct search answers only with notes that hold every word: a wrong note offered
-    # as the answer is worse than none. A plain question rarely repeats a note's words,
-    # though, so when the answer is empty the notes task context would find are offered
-    # in their own labelled list, never mixed into the answer.
-    possibly_related: list[dict[str, Any]] = []
-    if fts_available and not context and not ranked:
-        try:
-            possibly_related = _context_rows(conn, query, limit)
-        except sqlite3.OperationalError:
-            pass
-    conn.close()
+        whole, by_words = _candidates(conn, query, other_words, limit, policy.state["superseded"], context)
+    except sqlite3.OperationalError as error:
+        whole, by_words = [], []
+        results["fts_error"] = str(error)
+    finally:
+        conn.close()
     try:
         from knowledgeos.memory import MemoryAPI
 
         api = api or MemoryAPI(db_path.parent)
-        for key, rows in list(results.items()):
-            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
-                results[key] = api._refresh_rows(rows, query, context=context)
-                if context:
-                    # Again after the refresh: the file, not the index, says what a note is.
-                    results[key] = without_scaffold(results[key])
-        if possibly_related:
-            # Found the way task context finds notes, so re-tested against the files the
-            # same way.
-            possibly_related = without_scaffold(api._refresh_rows(possibly_related, query, context=True))
-        if possibly_related:
-            results["possibly_related"] = possibly_related
-            results["possibly_related_note"] = _POSSIBLY_RELATED_NOTE
+        whole = api._refresh_rows(whole, query, other_words=other_words)
+        # Again after the refresh: the file, not the index, says what a note is, and a note that was
+        # replaced stands there as the one that replaced it.
+        by_words = without_scaffold(api._refresh_rows(without_scaffold(by_words), query, other_words=other_words, context=True))
+        whole, by_words = _once(whole, by_words)
+        if context:
+            whole, by_words = _in_order(without_scaffold(whole) + by_words), []
+        best = max((row["score"] for row in whole + by_words), default=0)
+        # Without other words the query is all there is to go by, and each note that holds it counts.
+        whole, by_words = ([row for row in _in_order(rows) if keep_all or row["score"] >= _WEAK * best]
+                           for rows, keep_all in ((whole, not other_words), (by_words, context)))
+        results["ranked"] = api._quote(whole[:limit], query, context=context, other_words=other_words)
+        by_words = by_words[:max(0, limit - len(results["ranked"]))]
+        if by_words:
+            results["possibly_related"] = api._quote(by_words, query, context=True, other_words=other_words)
         return RememberingPolicy(db_path.parent).release(results)
     except PolicyError as error:
         return refusal(error)
+
+
+def _once(whole: list[dict[str, Any]], by_words: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Each note in one of the two lists, with the best score and the old value that led to it."""
+    first = {row["path"]: row for row in whole}
+    for row in by_words:
+        if row["path"] in first:
+            kept = first[row["path"]]
+            if "met" in row and (row["score"] > kept["score"] or "met" not in kept):
+                kept["met"] = row["met"]
+            kept["score"] = max(kept["score"], row["score"])
+    return whole, [row for row in by_words if row["path"] not in first]
+
+
+def _in_order(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(rows, key=lambda row: (row["score"], row["path"]), reverse=True)
+
+
+def _candidates(conn: sqlite3.Connection, query: str, other_words: list[str], limit: int,
+                replaced: dict[str, Any], context: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``(notes that hold all of it, notes that hold some of it)``, each with its score."""
+    limit += _SCAFFOLD_POOL
+    by_words = _found_by_words(conn, query, other_words, limit, replaced, chosen=not context)
+    scores = {row["path"]: row["score"] for row in by_words}
+    if context:
+        return [], by_words
+    whole: dict[str, dict[str, Any]] = {}
+    every_word = [match for match in map(_fts_query, [query, *other_words]) if match != '""']
+    rows = _rows(conn, "notes_fts MATCH ?", (" OR ".join(f"({match})" for match in every_word),), _BM25) if every_word else []
+    written = _like(query)
+    rows += _rows(conn, " OR ".join(f"n.{field} LIKE ? ESCAPE '\\'" for field in ("title", "tags", "project", "description")),
+                  (written,) * 4)
+    if not rows and _has_symbol(query):
+        # A full scan, so only a miss pays for it.
+        written = _like(spaced(query))
+        rows = _rows(conn, "f.body LIKE ? ESCAPE '\\' OR f.title LIKE ? ESCAPE '\\'", (written, written))
+    for row in _leading_to(limit, rows, replaced):
+        # A title or a tag that holds the query as it was written is never too weak.
+        whole.setdefault(row["path"], dict(row, score=scores.get(row["path"], _WEAK * max(scores.values(), default=1.0))))
+    return list(whole.values()), by_words
+
+
+# A note is about the same thing when it comes near enough: to the best other note, and to the
+# score of the new note for its own words.
+_NEAR_THE_BEST, _NEAR_ITSELF = 0.5, 0.1
+_MOST_SAME = 3
+
+
+def same_topic(api: Any, saved: str, words: str, questions: list[str]) -> list[dict[str, Any]]:
+    """The notes nearest to one that was just saved.
+
+    Two notes that answer the same question are about the same thing, also when they share no
+    word: "the alarm is at 6:45" and "I get up at seven now".
+    """
+    from knowledgeos.remembering import RememberingPolicy
+
+    words = composed(words)[:1500]
+    questions = [composed(question) for question in questions if question.strip()][:MOST_QUESTIONS]
+    policy = RememberingPolicy(api.vault)
+    with contextlib.closing(connect_database(api.db_path, timeout=2.0)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = _found_by_words(conn, words, questions, _MOST_SAME + _SCAFFOLD_POOL, policy.state["superseded"])
+    itself = next((row["score"] for row in rows if row["path"] == saved), 0.0)
+    others = [row for row in without_scaffold(rows) if row["path"] not in (saved, "People/Self.md")]
+    near = [row for row in others if row["score"] >= max(_NEAR_ITSELF * itself, _NEAR_THE_BEST * others[0]["score"])]
+    found = []
+    # A note that was replaced already leads to the one that holds today's value.
+    # A save that is sent twice can come after its note was corrected, and is not its own neighbour.
+    others = [row for row in api._refresh_rows(near, words, other_words=questions, context=True) if row["path"] != saved]
+    for row in api._quote(others[:_MOST_SAME], words, other_words=questions, context=True):
+        text = policy.read(api.vault / row["path"], historical=False)
+        if text is not None:
+            found.append({"path": row["path"], "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+                          **{key: row[key] for key in ("on", "from", "text") if row.get(key)}})
+    return found

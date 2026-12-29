@@ -196,7 +196,7 @@ class StartupContextBudgetTests(unittest.TestCase):
         self.assertLessEqual(len(text.encode("utf-8")), 16384)
         self.assertEqual(payload["session_id"], own_id)
         self.assertIn("Retrieve the full identity", payload["error"])
-        self.assertEqual(payload["unfinished_sessions"], [])
+        self.assertNotIn("unfinished_sessions", payload)
         self.assertEqual(payload["unfinished_sessions_preview"]["total_count"], 1)
         self.assertEqual(payload["unfinished_sessions_preview"]["omitted_count"], 1)
         _, replay = self.tool("memory_session_start", {"session_id": own_id, "task_hint": "Retry hint."})
@@ -253,7 +253,6 @@ class StartupContextBudgetTests(unittest.TestCase):
         for row in rows:
             body, claim = sources[row["path"]]
             self.assertIn(claim, row["excerpt"])
-            self.assertEqual(row["sha256"], hashlib.sha256(body.encode("utf-8")).hexdigest())
             self.assertEqual(body[row["excerpt_start"]:row["excerpt_end"]], row["excerpt"])
             self.assertTrue(row["excerpt_truncated"])
         self.assertEqual((self.vault / "People/Self.md").read_bytes(), SELF.encode("utf-8"))
@@ -276,7 +275,6 @@ class StartupContextBudgetTests(unittest.TestCase):
         for row in rows:
             body, claim = sources[row["path"]]
             self.assertIn(claim, row["excerpt"])
-            self.assertEqual(row["sha256"], hashlib.sha256(body.encode("utf-8")).hexdigest())
             self.assertEqual(body[row["excerpt_start"]:row["excerpt_end"]], row["excerpt"])
             self.assertTrue(row["excerpt_truncated"])
 

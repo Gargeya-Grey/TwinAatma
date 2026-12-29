@@ -274,8 +274,7 @@ class IndexIntegrityTests(TempVaultCase):
     def test_every_search_bucket_drops_a_deleted_note(self):
         """Fixing only `ranked` left the metadata buckets serving the dead row.
 
-        The buckets are what a caller reads when it wants a list rather than a ranking,
-        and `fts[].snippet` carries note text.
+        A title, a tag, a project and a description each put a note into `ranked`.
         """
         api = self.api()
         note = self.vault / "Inbox" / "gone.md"
@@ -284,13 +283,13 @@ class IndexIntegrityTests(TempVaultCase):
             "description: zebra thing\nproject: zebra\n---\n\nzebra body\n",
             encoding="utf-8",
         )
-        self.assertTrue(api.search("zebra")["title"], "note was not indexed")
+        self.assertTrue(api.search("zebra")["ranked"], "note was not indexed")
 
         note.unlink()
         with mock.patch("knowledgeos.indexer.index_state", return_value="locked"):
             payload = api.search("zebra")
-        for bucket in ("ranked", "title", "tags", "project", "description", "fts"):
-            rows = [r for r in payload.get(bucket) or [] if isinstance(r, dict)]
+        for bucket in ("ranked", "possibly_related"):
+            rows = payload.get(bucket) or []
             self.assertEqual(
                 [r.get("path") for r in rows],
                 [],
@@ -326,7 +325,7 @@ class IndexIntegrityTests(TempVaultCase):
             stale = api.search("zsentinel")
             fresh = api.get_note("Concepts/deploys.md")
         self.assertEqual(
-            [r.get("snippet") for r in stale["ranked"]],
+            [r.get("text") for r in stale["ranked"]],
             [],
             "the locked index quoted text the note no longer contains",
         )
@@ -334,7 +333,7 @@ class IndexIntegrityTests(TempVaultCase):
         # A metadata hit quotes no body text, so it must keep working.
         with mock.patch("knowledgeos.indexer.index_state", return_value="locked"):
             self.assertEqual(
-                [r["path"] for r in api.search("Deploys")["title"]],
+                [r["path"] for r in api.search("Deploys")["ranked"]],
                 ["Concepts/deploys.md"],
             )
 
@@ -1637,7 +1636,7 @@ class DispatchRobustnessTests(TempVaultCase):
         _os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         self.assertNotIn(
             "AAAA",
-            str([r["snippet"] for r in api.search("AAAA")["ranked"]]),
+            str([r["text"] for r in api.search("AAAA")["ranked"]]),
             "search kept serving the old body after an in-place rewrite",
         )
         self.assertTrue(api.search("BBBB")["ranked"])
@@ -1787,7 +1786,7 @@ class McpEndToEndTests(TempVaultCase):
         )
         self.assertEqual(len(replies), 2)
         payload = json.loads(replies[1]["result"]["content"][0]["text"])
-        self.assertEqual(payload["ritual"], "breathe")
+        self.assertTrue(payload["session_id"])
 
     def test_self_cannot_be_written_by_a_forged_ledger_less_proposal_over_mcp(self):
         forged = self.write(
@@ -3222,7 +3221,7 @@ class RoundElevenRegressionTests(TempVaultCase):
         )
         hits = api.search("quokka")
         self.assertTrue(
-            any(r["path"] == "Inbox/tagged.md" for r in hits.get("tags") or []),
+            any(r["path"] == "Inbox/tagged.md" for r in hits["ranked"]),
             "the tag was not indexed",
         )
 
@@ -3231,7 +3230,7 @@ class RoundElevenRegressionTests(TempVaultCase):
         )
         with mock.patch("knowledgeos.indexer.index_state", return_value="locked"):
             hits = api.search("quokka")
-        served = [r["path"] for key in ("ranked", "tags") for r in (hits.get(key) or [])]
+        served = [r["path"] for key in ("ranked", "possibly_related") for r in (hits.get(key) or [])]
         self.assertNotIn(
             "Inbox/tagged.md", served, "a removed tag was still served as a hit for it"
         )

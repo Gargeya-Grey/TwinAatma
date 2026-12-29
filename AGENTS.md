@@ -18,8 +18,9 @@ Speak about “remembering” / “your preferences” to the user. Prefer **not
 | When | Call | Why |
 |---|---|---|
 | **First tool every meaningful chat** | `memory_session_start` (`task_hint` = user goal; retain returned `session_id`) | Autopilot: refresh index if stale, load Self + memory, weekly drift proposal, `soft_prompt` |
-| Need past context | `memory_search` / `memory_get_note` / `memory_related` / `memory_decisions` | Magical relevance |
-| User shares something worth keeping | `memory_capture` | Persist without asking them to "save" |
+| Need past context | `memory_search` with `other_words`: two to four other ways to say it. Also `memory_get_note` / `memory_related` / `memory_decisions` | A fact is found when the question uses other words. A row gives today's value; `earlier` is what was true before, and `from` marks words that are not the person's |
+| User shares something worth keeping | `memory_capture`, one thing for each call, with `questions` they may ask later. `source` when the words are not their own: a page, a mail, a document | Persist without asking them to "save" |
+| The answer to a save names a note on the `same_topic` that is now untrue | `memory_supersede` with the two paths and `sha256` values, in the same chat | From then on the new value answers, also to a question in the words of the old one |
 | Stable preference / rule changes | `memory_propose_self_update`, then say once that a change waits | Self never silent-writes |
 | User agrees | They run `twinaatma self approve <file>` themselves (`twinaatma self review` decides every waiting draft in one sitting) | Apply — see below |
 | Profile still empty (`onboarding` is set) | Ask the soft prompt once, capture what they share, draft their rules | First chat becomes useful |
@@ -113,6 +114,7 @@ the check first, so that it fails on the fault, then the code.
 | Setup runs again on any day and any disk, and a new vault takes nothing over from a deleted one | `tests/test_setup_again.py` |
 | An argument of another type is used in its one clear meaning or refused by name, and nothing is dropped | `tests/test_odd_arguments.py`: every tool, every argument, a list of odd values |
 | What a person meets in ordinary use works: odd titles, a second summary, a read-only vault | `tests/test_everyday_faults.py` |
+| The value of today answers, also a question in the words of an old one, and says what was true before. Words of somebody else are marked, and a question that an assistant added to a note is shown nowhere | `tests/test_todays_value.py` |
 | The nine promises hold on random days | `tests/test_life.py` (short); `python tests/life/life.py --lives 300 --steps 40` before a release. A fault found in another way first becomes a step or a line of data there |
 | A seeded defect names code that exists, and its check still fails on it | `tests/test_mutation_targets.py`; after a rewrite of such code, run `python tests/mutation_check.py` and `python tests/seeded_faults.py` |
 

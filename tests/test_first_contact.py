@@ -60,13 +60,11 @@ class PlainQuestionSearch(FirstContactCase):
         payload = self.api().search("what database did we pick for billing")
         self.assertEqual(payload["ranked"], [], payload)
         self.assertIn(self.billing, [row["path"] for row in payload["possibly_related"]])
-        self.assertIn("ranked", payload["possibly_related_note"])
 
     def test_an_exact_answer_carries_no_possibly_related_list(self):
         payload = self.api().search("Postgres billing")
         self.assertEqual(self.ranked_paths(payload)[:1], [self.billing])
         self.assertNotIn("possibly_related", payload)
-        self.assertNotIn("possibly_related_note", payload)
 
     def test_a_possibly_related_row_is_read_from_the_note(self):
         path = self.vault / self.billing
@@ -75,7 +73,7 @@ class PlainQuestionSearch(FirstContactCase):
         payload = self.api().search("what database did we pick for billing")
         for row in payload.get("possibly_related", []):
             if row["path"] == self.billing:
-                self.assertNotIn("billing", row.get("snippet", "").lower(), row)
+                self.assertNotIn("billing", row["text"].lower(), row)
 
     def test_a_question_nothing_supports_offers_nothing(self):
         payload = self.api().search("zebra quokka xylophone")

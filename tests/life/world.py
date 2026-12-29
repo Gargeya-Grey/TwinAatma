@@ -125,14 +125,16 @@ class World:
         self.gone: list[str] = []              # sentences that were forgotten
         self.gone_files: list[str] = []        # files of the person that were forgotten, whole
         self.secrets: list[str] = []
+        self.unshown: list[str] = []           # words of questions that only help to find a note
         self.odd: set[str] = set()             # files that no program can read as text
         self.signed: bytes | None = None       # the profile after the last yes
         self.mine = False                      # the person edited the profile, and said no yes to that yet
         self.backup: tuple | None = None
         self.used: set = set()
         self.replaced: frozenset[str] = frozenset()  # notes that a newer one replaced: the signed list outlives a restored backup
+        self.foreign: dict[str, str] = {}       # path -> where the text came from, which is not the person
         self.about = ""                         # what the last action was about, as a question
-        self.lone_copy = False                 # the list of forgotten texts of an older computer is in the vault only
+        self.lone_copy = False                 # the list of forgotten and replaced notes of an older computer is in the vault only
         self.server = None
         self.slowest: dict[str, float] = {}
 
@@ -179,6 +181,7 @@ class World:
         if _scan:
             self.scan(name, text)
         answer = json.loads(text)
+        self.rows_are_true(name, answer)
         return answer if isinstance(answer, dict) else {"value": answer}
 
     def cli(self, *argv, answers=(), scan: bool = True) -> tuple[int, str]:
@@ -255,6 +258,23 @@ class World:
         for needle in self.secrets:
             if needle in plain:
                 raise Broken(5, f"{where} gives a secret")
+        for needle in self.unshown:
+            if needle in plain:
+                raise Broken(4, f"{where} shows a question that an assistant wrote beside a fact")
+
+    def rows_are_true(self, where: str, answer) -> None:
+        """Each note that any tool names: not one that was replaced, and marked when somebody else wrote it."""
+        if isinstance(answer, list):
+            for part in answer:
+                self.rows_are_true(where, part)
+        elif isinstance(answer, dict):
+            path = answer.get("path")
+            if isinstance(path, str) and not {"ok", "frontmatter", "error"} & set(answer):
+                if path in self.replaced:
+                    raise Broken(4, f"{where} gives a value that was replaced as true")
+                if flat(answer.get("from", "")) != flat(self.foreign.get(path, answer.get("from", ""))):
+                    raise Broken(4, f"{where} does not say that a text is not the person's")
+            self.rows_are_true(where, list(answer.values()))
 
     def finds(self, path: str) -> str | None:
         """Why a good note is not found, or None."""

@@ -516,7 +516,7 @@ def reads_edited_note(case: Case) -> None:
     with mock.patch("knowledgeos.indexer.index_state", return_value="locked"):
         hits = api.search("reviewer")
     quoted = " ".join(
-        str(row.get("snippet") or "")
+        str(row.get("text") or "")
         for rows in hits.values()
         if isinstance(rows, list)
         for row in rows
@@ -544,7 +544,7 @@ def reads_removed_metadata(case: Case) -> None:
     )
     hits = api.search("quokka")
     expect(
-        any(row.get("path") == "Inbox/tagged.md" for row in hits.get("tags") or []),
+        any(row.get("path") == "Inbox/tagged.md" for row in hits["ranked"]),
         "the tag was never indexed, so this check proves nothing",
     )
     note.write_text("---\ntitle: Tagged\ntags: [wallaby]\n---\n\nbody\n", encoding="utf-8")
@@ -552,7 +552,7 @@ def reads_removed_metadata(case: Case) -> None:
         hits = api.search("quokka")
     served = [
         row.get("path")
-        for key in ("ranked", "tags", "title", "project", "description")
+        for key in ("ranked", "possibly_related")
         for row in (hits.get(key) or [])
     ]
     expect("Inbox/tagged.md" not in served, f"a removed tag was still served: {served!r:.300}")
@@ -1031,8 +1031,7 @@ def truth_forged_index_text(case: Case) -> None:
     _forge_fts(case, "Concepts/Deploy.md", forged)
 
     hits = api.search("human reviewer")["ranked"]
-    snippets = [h.get("snippet", "") for h in hits if "Deploy.md" in h.get("path", "")]
-    for snippet in snippets:
+    for snippet in [h["text"] for h in hits if "Deploy.md" in h.get("path", "")]:
         expect(
             "sign off in writing" not in snippet,
             f"search quoted text no note contains: {snippet!r:.200}",
@@ -1380,25 +1379,12 @@ def truth_forged_metadata(case: Case) -> None:
             "a project note was listed as a decision because the index said so",
         )
         payload = api.search("Vendor")
-        for bucket in ("ranked", "title"):
-            rows = [row for row in payload[bucket] if row.get("path") == "Projects/Vendor.md"]
-            expect(rows, f"the note vanished from the {bucket} bucket")
-            for row in rows:
-                expect_equal(
-                    row.get("title"),
-                    "Vendor review",
-                    f"{bucket} served a title the note does not contain",
-                )
-                expect_equal(
-                    row.get("type"),
-                    "project",
-                    f"{bucket} served a type the note does not contain",
-                )
-                expect_equal(
-                    row.get("status"),
-                    "active",
-                    f"{bucket} served a status the note does not contain",
-                )
+        rows = [row for row in payload["ranked"] if row.get("path") == "Projects/Vendor.md"]
+        expect(rows, "the note vanished from the search")
+        for row in rows:
+            expect_equal(row.get("title"), "Vendor review", "a search served a title the note does not contain")
+            expect_equal(row.get("type"), "project", "a search served a type the note does not contain")
+            expect_equal(row.get("status"), "active", "a search served a status the note does not contain")
     finally:
         api._ensure_index = frozen  # type: ignore[method-assign]
 
@@ -1504,19 +1490,11 @@ def reads_prefix_hit(case: Case) -> None:
     )
     api.search("warm")
 
-    for query, bucket in (("Depl", "title"), ("alph", "tags"), ("quarter", "tags")):
-        payload = api.search(query)
-        paths = [row.get("path") for row in payload[bucket]]
+    for query in ("Depl", "alph", "quarter"):  # of the title, of a tag, a whole tag
         expect_in(
             "Projects/Deploy.md",
-            paths,
-            f"search({query!r})[{bucket}] lost a hit the index had found",
-        )
-        ranked = [row.get("path") for row in payload["ranked"]]
-        expect_in(
-            "Projects/Deploy.md",
-            ranked,
-            f"search({query!r})[ranked] lost a hit the {bucket} bucket still returns",
+            [row.get("path") for row in api.search(query)["ranked"]],
+            f"search({query!r}) lost a hit the index had found",
         )
 
 
@@ -1658,7 +1636,7 @@ def ops_index_path_is_a_directory(case: Case) -> None:
         "---\ntype: concept\ntitle: Hide me\nstatus: active\n---\n\n# Hide me\n\nBody.\n",
         encoding="utf-8",
     )
-    hits = [row["path"] for row in case.api().search("Hide me")["title"]]
+    hits = [row["path"] for row in case.api().search("Hide me")["ranked"]]
     expect_in("Concepts/Hide.md", hits, "the rebuilt index lost a note")
     expect_equal(indexer.index_state(db), "ok", "the index after repairing itself")
 
@@ -1749,7 +1727,7 @@ def reads_undecidable_query(case: Case) -> None:
     api.search("warm")
     expect_in(
         "Concepts/Dashes.md",
-        [row["path"] for row in api.search("---")["tags"]],
+        [row["path"] for row in api.search("---")["ranked"]],
         "the tag was not searchable while it was there",
     )
 
@@ -1761,7 +1739,7 @@ def reads_undecidable_query(case: Case) -> None:
     # Hold the index stale on purpose: this is about the refresh, not the rebuild.
     api._ensure_index = lambda **kwargs: None  # type: ignore[method-assign]
     expect_equal(
-        [row["path"] for row in api.search("---")["tags"]],
+        [row["path"] for row in api.search("---")["ranked"]],
         [],
         "a removed tag was still served because the query could not be decided",
     )
@@ -2149,9 +2127,8 @@ def file_derived_identifier(case: Case) -> None:
         conn.close()
     with mock.patch.object(api, "_ensure_index"):
         result = api.search("Quartzite")
-    for bucket in ("title", "fts", "ranked"):
-        row = next(r for r in result[bucket] if r["path"] == "Concepts/real.md")
-        expect_equal(row["entity_id"], "real-id", f"{bucket} trusted a cached identifier")
+    row = next(r for r in result["ranked"] if r["path"] == "Concepts/real.md")
+    expect_equal(row["entity_id"], "real-id", "a search trusted a cached identifier")
 
 
 @scenario("vault.index_candidates_cannot_escape_the_sandbox", "vault_integrity",
@@ -2232,7 +2209,7 @@ def executable_fulltext(case: Case) -> None:
     conn = sqlite3.connect(api.db_path)
     try:
         conn.execute("DROP TABLE notes_fts")
-        conn.execute("CREATE TABLE notes_fts (path, title, body, tags, description /* fts5 */)")
+        conn.execute("CREATE TABLE notes_fts (path, title, body, tags, description, questions /* fts5 */)")
         conn.commit()
     finally:
         conn.close()

@@ -430,8 +430,22 @@ def correct(w, rnd, data):
                     replacement_path_or_id=new, replacement_sha256=w.tool("memory_get_note", path_or_id=new)["sha256"])
     if not answer.get("ok"):
         raise Broken(6, "a correction is refused: " + short(answer.get("error") or answer, 90))
-    del w.facts[old]
+    before = w.facts.pop(old)
     w.replaced |= {old}
+    is_today(w, before, new)
+
+
+def is_today(w: World, before: dict, new: str) -> None:
+    """Who asks in the words of the old value gets the new one, and the old one only as the past."""
+    answer = w.tool("memory_search", query=before["ask"], limit=50)
+    rows = {row["path"]: row for row in answer.get("ranked", []) + answer.get("possibly_related", [])}
+    if new not in rows:
+        raise Broken(4, "a question in the words of an old value does not find the new one")
+    if any(old in rows for old in w.replaced):
+        raise Broken(4, "a value that was replaced is given as true")
+    said = flat(before["text"].split("\n\n")[0])[:60]  # of a text with several paragraphs, the one that answers is quoted
+    if said not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
+        raise Broken(4, "the answer does not say what was true before")
 
 
 # -------------------------------------------------------------------- the profile
@@ -718,8 +732,8 @@ def go_to_another_computer(w, rnd, data):
     """The vault travels in a synced folder. The state outside it does not."""
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
-    # The list of forgotten texts has a copy in the vault, and it goes on withholding them.
-    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files)
+    # The list of forgotten and replaced notes has a copy in the vault, and it goes on withholding them.
+    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files or w.replaced)
 
 
 @step(1)
@@ -733,7 +747,7 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced = {}, {}, [], [], set(), None, None, False, False, frozenset()
+    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, False, frozenset(), {}
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:

@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
 
 from knowledgeos import marks
+from knowledgeos.answers import current_of
 from knowledgeos.credentials import holds_credential
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
@@ -788,15 +789,56 @@ _TABLE_RULE = re.compile(r"\A\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?
 # Metadata keys whose value says where a note belongs. The next note of the same project has it too.
 _GROUPS = frozenset("""project projects area source sources author authors owner category categories tags topic topics related aliases
     company organisation organization client customer team course class series location place venue channel attendees participants
-    people type status schema priority stage phase proposal_target""".split())
+    people type status schema priority stage phase proposal_target questions""".split())
 _KEY_BEFORE = re.compile(r"\A\s*(?:-\s+)*(?:[\w -]{1,60}|\"[^\"]*\"|'[^']*'):(?=\s|\Z)\s*")
-_METADATA_SIGN = re.compile(r"[\[\]{},\"|>]|(?:\A|\s)#|(?:\A|\s)'|'(?=\s|\Z)")
+# Any key that the reader of metadata takes: `app.items`, `x/y`. What stands before the colon can
+# also be words, so the line counts with it too.
+_ANY_KEY = re.compile(r"\A\s*(?:-\s+)*(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'\[{#-][^\n]*?):(?=\s|\Z)\s*")
+_DASHES = re.compile(r"\A\s*(?:-\s+)*")
+_FLOW_SIGN = re.compile(r"[\[\]{},]|[^\[\]{},\"']+|[\"']")
+_QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'", re.S)
+_COMMENT_SIGN = re.compile(r"(?:\A|\s)#\s*")
+
+
+def _on_one_line(lines, place):
+    """``(elements, next place)`` of a list such as `[one, "two, three"]` or `{a: one}` that opens here.
+
+    Only in there does a comma stand between two values, and not inside quotes. In a sentence it
+    cuts nothing: forgetting `Lunch is off, as I said before` must not take the last words from
+    every other note. `[Draft] Lunch is off` is a sentence too, and then there are no elements.
+    """
+    elements, depth = [""], 0
+    for number in range(place, len(lines)):
+        line, at = lines[number], 0
+        while at < len(line):
+            opens = not elements[-1].strip() or elements[-1].rstrip()[-1] in ":-"
+            token = opens and _QUOTED.match(line, at) or _FLOW_SIGN.match(line, at)
+            at, sign = token.end(), token[0]
+            if sign not in ("[", "]", "{", "}", ","):
+                elements[-1] += sign
+                continue
+            depth += {"[": 1, "{": 1, ",": 0}.get(sign, -1)
+            elements.append("")
+            if depth == 0:
+                rest = line[at:].strip()
+                return ([], place + 1) if rest and rest[0] != "#" else ([*elements, rest], number + 1)
+        elements[-1] += " "
+    return elements, len(lines)
+
+
+def _wrapped(before, line):
+    """Whether an editor broke a sentence here because the line was full. Then the words up to
+    the next full stop are the end of a sentence, and say nothing alone (`to the house.`)."""
+    end = before.rstrip()[-40:]
+    return (len(before.strip()) >= 40 and line.strip()[:1].islower()
+            and all(stop.end() < len(end) for stop in SENTENCE_END.finditer(end)))
 
 
 def _metadata_texts(text):
     """The texts in the metadata block, also in a list, a mapping, a comment or on several lines.
 
-    It is read as it stands. A reader of values does not see every place where words can be.
+    Each value is taken apart by its form, and no word of it is left out. A reader of values
+    would not see every place where words can be, such as a comment.
     """
     block, entries, group = _metadata_lines(text), [], False
     for line in block[0] if block else ():
@@ -804,25 +846,49 @@ def _metadata_texts(text):
         if line.strip() and not line[0].isspace() and not _DASH.match(line):
             group = bool(key) and marks.plain(key[0].strip().rstrip(":")) in _GROUPS
             entries.append([])
-        said = " ".join(_YAML_COMMENT.findall(line)) if group else _KEY_BEFORE.sub("", line, count=1).strip()
+        said = " ".join(_YAML_COMMENT.findall(line)) if group else line.strip()
         if said:
             entries = entries or [[]]
             entries[-1].append(said)
     for lines in entries:
-        for words in {*lines, " ".join(lines)}:
-            for piece in (words.strip("\"'"), *(_KEY_BEFORE.sub("", part, count=1) for part in _METADATA_SIGN.split(words))):
-                piece = _OWN_WORDS.sub("", piece.strip())
-                yield from {piece, *SENTENCE_END.split(piece)}
+        values = [_ANY_KEY.sub("", line, count=1) for line in lines]
+        values = [_DASHES.sub("", value) for value in values]
+        yield from _said(" ".join([_KEY_BEFORE.sub("", lines[0], count=1), *lines[1:]]) if lines else "")
+        place = 0
+        while place < len(lines):
+            if values[place][:1] in ("[", "{"):
+                elements, place = _on_one_line(values, place)
+                for element in elements:
+                    yield from _said(element)
+                if elements:
+                    continue
+                place -= 1
+            words = lines[place]
+            if place and _wrapped(lines[place - 1], words):
+                first, *others = SENTENCE_END.split(words)
+                words = words if _length(first) > 4 else " ".join(others)
+            yield from _said(words)
+            place += 1
+
+
+def _said(text):
+    """The text of one value without its key, and each sentence and comment in it."""
+    for words in {_KEY_BEFORE.sub("", text, count=1), _ANY_KEY.sub("", text, count=1)}:
+        for part in {words, *_COMMENT_SIGN.split(words)}:
+            part = _OWN_WORDS.sub("", part.strip().strip("\"'"))
+            yield from {part, *SENTENCE_END.split(part)}
 
 
 def _body_lines(text):
-    """``(line, whether it is the head of a table)``: the lines of the body that a person wrote, without comments."""
+    """The lines of the body that a person wrote, without comments, each with whether it is the
+    head of a table, and whether it goes on with the sentence of the line before."""
     frontmatter, body = split_frontmatter(text)
     own = [_OWN_LINE, _ORIGIN] if "imported" in str(frontmatter.get("tags")) else [_OWN_LINE]
     lines = _COMMENT.sub("", body).splitlines()
-    for line, following in zip(lines, [*lines[1:], ""]):
+    for before, line, following in zip(["", *lines], lines, [*lines[1:], ""]):
         if line.strip() and not any(form.match(line) for form in (*own, _TAG_LINE, _WRITTEN, _TABLE_RULE)):
-            yield line, "|" in line and "|" in following and _TABLE_RULE.match(following) is not None
+            yield (line, "|" in line and "|" in following and _TABLE_RULE.match(following) is not None,
+                   not _HEADING.match(before) and "|" not in before and _wrapped(before, line))
 
 
 _ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]{1,20}://\S+", re.I)
@@ -839,8 +905,9 @@ def _parts(sentence):
     parts = []
     for part in _CUT.split(_ADDRESS.sub("|", sentence)):
         words = part.split()
-        while words and (words[0][0] in "#^" or not words[0].isdigit() and not any(map(str.isalpha, words[0]))):
-            del words[0]
+        first = next((place for place, word in enumerate(words)
+                      if word[0] not in "#^" and (word.isdigit() or any(map(str.isalpha, word)))), len(words))
+        words = words[first:]
         while words and words[-1][0] in "#^":
             del words[-1]
         if sum(map(str.isalpha, "".join(words))) > 1:
@@ -859,7 +926,7 @@ def _heads(text):
         # A date, an id and an address are no sentence, and the next note can have the same.
         if not _WRITTEN.match(words) and (len(words.split()) > 1 or BY_LETTER.search(words)):
             yield from ((said, 3) for said in (words, *_parts(words)))
-    for line, heads_a_table in _body_lines(text):
+    for line, heads_a_table, _goes_on in _body_lines(text):
         heading = _HEADING.match(line)
         if heading:
             yield _OWN_WORDS.sub("", heading[2]), 3 if len(heading[1]) == 1 else 5
@@ -873,7 +940,8 @@ def _heads(text):
 
 def _sentences(text):
     """``(sentence, prints)`` of the body, without the prints of the names of other notes in it."""
-    for line, heads_a_table in _body_lines(text):
+    end = ""  # the last words of the line before
+    for line, heads_a_table, goes_on in _body_lines(text):
         if heads_a_table or _HEADING.match(line):
             continue
         names = _note_names(line)
@@ -883,7 +951,14 @@ def _sentences(text):
         said = [_LINK.sub(r"\1\2", line)]
         if names and _FIRST_LINK.match(line):  # `- [[Clinic]] I moved to Pune`: the words behind the name say it alone
             said.append(_LINK.sub(r"\1\2", _FIRST_LINK.sub("", line)))
-        for sentence in (sentence for words in said for sentence in SENTENCE_END.split(words)):
+        sentences = [sentence for words in said for sentence in SENTENCE_END.split(words)]
+        if goes_on:
+            first = sentences[0]
+            sentences[0] = f"{end} {first}"
+            sentences += [first] if _length(first) > 4 else []
+        # Of a sentence over many lines, seven words are enough for every window that crosses a line.
+        end = " ".join(SENTENCE_END.split(said[0])[-1].split()[-7:])
+        for sentence in sentences:
             yield from ((words, set(_sentence_prints(words)) - named) for words in (sentence, *_parts(sentence)))
 
 
@@ -947,6 +1022,13 @@ def _nothing():
     return {"version": 1, "forgotten": {}, "superseded": {}}
 
 
+def _no_note(path):
+    """The profile and its drafts. No correction leads from or to them, and the profile is not forgotten."""
+    from knowledgeos.search import is_undecided_draft
+
+    return path.casefold() == "people/self.md" or is_undecided_draft(path)
+
+
 def _with_additions(own, copy):
     """What this computer recorded, and what the copy in the vault withholds beside it.
 
@@ -955,12 +1037,17 @@ def _with_additions(own, copy):
     """
     both = {**own, "forgotten": dict(own["forgotten"]), "superseded": dict(own["superseded"])}
     for path, record in copy["forgotten"].items():
+        if path.casefold() == "people/self.md":
+            continue
         mine = both["forgotten"].setdefault(path, record)
         added = [fp for fp in record["fingerprints"] if fp not in mine["fingerprints"]]
         if added:  # each computer forgot another version of the note
             both["forgotten"][path] = {**mine, "fingerprints": mine["fingerprints"] + added}
     for path, record in copy["superseded"].items():
-        if record["replacement"] not in both["superseded"]:
+        if _no_note(path) or _no_note(record["replacement"]):
+            continue
+        # A value can change several times. Only an entry that leads back to its own note is refused.
+        if current_of(both["superseded"], record["replacement"]) != path:
             both["superseded"].setdefault(path, record)
     return both
 
@@ -1332,11 +1419,18 @@ class RememberingPolicy:
         text = self._without_lines(found.text)
         return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
 
+    def taken(self):
+        """The names in the lists. A new note under one of them would be hidden, or pass for what
+        replaced another, so a name stays taken when its file is gone."""
+        listed = self.state["superseded"]
+        return {*self.state["forgotten"], *listed, *(record["replacement"] for record in listed.values())}
+
     def attribution(self, path):
         relative = Path(path).relative_to(self.vault).as_posix()
         record = self.state["superseded"].get(relative)
         if record:
-            replaced = {} if record["replacement"] in self.state["forgotten"] else {
+            # A newer note that is private, forgotten or gone is not named.
+            replaced = {} if self.read(self.vault / record["replacement"]) is None else {
                 "superseded_by": record["replacement"]}
             return {"memory_status": "historical", **replaced, "reviewed_sha256": record["sha256"]}
         return {"memory_status": "current"}
@@ -1519,7 +1613,7 @@ class RememberingPolicy:
         with self.lock():
             relative, text = self._reviewed(path, expected)
             current, current_text = self._reviewed(replacement, replacement_expected)
-            if (relative == current or current in self.state["superseded"]
+            if (relative == current or current in self.state["superseded"] or _no_note(relative) or _no_note(current)
                     or self.read(path, historical=True) is None or self.read(replacement, historical=False) is None):
                 raise PolicyError("Correction needs two permitted, distinct reviewed sources; no memory changed.")
             self.require_text(text)

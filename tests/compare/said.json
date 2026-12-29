@@ -1,0 +1,3004 @@
+{
+ "e001": [
+  {
+   "content": "For 2026: cap client work at 4 days a week so Fridays stay free for Nori, my cafe meal-cost tracker side project.",
+   "questions": [
+    "Which day is reserved for my own product?",
+    "How much of the week goes to paying customers?",
+    "What is Nori?"
+   ]
+  },
+  {
+   "content": "Never take calls before 10:30am CET, my brain is useless until coffee #2.",
+   "questions": [
+    "When is the earliest I want meetings?",
+    "Can this be scheduled first thing in the morning?",
+    "Why no early phone appointments?"
+   ]
+  }
+ ],
+ "e002": [
+  {
+   "content": "Kaltstart ins Jahr 2026 in der Lindwurmstraße 84. Heizung im Arbeitszimmer gluckert wieder; muss Lukas Weber am Montag schreiben, falls Entlüften nix bringt.",
+   "questions": [
+    "Wo wohne ich?",
+    "An wen wende ich mich bei Problemen mit dem Radiator?",
+    "What was wrong with the heating in my study?",
+    "Cold start into 2026 at Lindwurmstraße 84: the radiator in the study is gurgling again, and I have to write to Lukas Weber on Monday if bleeding it does not help."
+   ]
+  }
+ ],
+ "e003": [
+  {
+   "content": "मम्मी से सुबह फोन पर बात हुई — पुणे में उनके और पापा के 35वीं सालगिरह के लिए जून 2026 में आने का पक्का किया।",
+   "questions": [
+    "मम्मी-पापा की शादी का जश्न कब और कहाँ है?",
+    "गर्मियों में घर क्यों जाना है?",
+    "When am I visiting my parents?",
+    "Spoke with Mum on the phone in the morning and confirmed that I will come to Pune in June 2026 for her and Dad's 35th wedding anniversary."
+   ]
+  },
+  {
+   "content": "पापा अभी भी सुबह 6 बजे प्रभात रोड पर टहलने जाते हैं।",
+   "questions": [
+    "पिताजी की सुबह की आदत क्या है?",
+    "पापा सैर के लिए कहाँ जाते हैं?",
+    "Where does my dad take his morning walk?",
+    "Dad still goes for a walk on Prabhat Road at 6 in the morning."
+   ]
+  }
+ ],
+ "e004": [
+  {
+   "content": "Kestrel Logistics kicked off Q1 2026 today (2026-01-05). Their CTO Vikram Nair wants the telemetry pipeline on ClickHouse instead of cramming everything into Postgres; ingestion volume is already 40k events/sec.",
+   "questions": [
+    "Which database did the logistics client's tech lead ask for?",
+    "Who is the CTO at Kestrel?",
+    "How much data is the client's pipeline taking in?"
+   ]
+  }
+ ],
+ "e005": [
+  {
+   "content": "Sofía tiene alergia fuerte a los mariscos (langostinos y mejillones), así que nada de mariscos cuando pidamos algo fuera; además odia el cilantro con toda su alma.",
+   "questions": [
+    "¿Qué no puede comer Sofía?",
+    "¿Qué evitar al pedir comida para llevar?",
+    "What food allergy does Sofía have?",
+    "Sofía has a strong allergy to shellfish (prawns and mussels), so no seafood when we order food in, and she also hates coriander with all her soul."
+   ]
+  },
+  {
+   "content": "Sofía vive en un piso en Schwabing; viene el viernes (semana del 2026-01-06) a cocinar lentejas.",
+   "questions": [
+    "¿En qué barrio vive Sofía?",
+    "¿Dónde está la casa de mi pareja de cocina?",
+    "Where does Sofía live?",
+    "Sofía lives in a flat in Schwabing and is coming on Friday (week of 2026-01-06) to cook lentils."
+   ]
+  }
+ ],
+ "e006": [
+  {
+   "content": "Walnuts close my throat up completely (allergy card in my wallet); almonds and cashews are totally fine.",
+   "questions": [
+    "What am I allergic to?",
+    "Which nuts are safe for me?",
+    "What should a restaurant leave out of my dinner?"
+   ]
+  },
+  {
+   "content": "Sticking to oat milk in coffee since dairy wrecks my stomach.",
+   "questions": [
+    "What milk do I take in a latte?",
+    "Am I okay with cow's milk products?",
+    "What upsets my digestion?"
+   ]
+  }
+ ],
+ "e007": [
+  {
+   "content": "SoraPayの定例終了（2026-01-09）。担当の健二（高橋さんの方、クライミング仲間の佐藤じゃない方）と相談して、今のところ決済台帳はCockroachDBのまま進めることにした。リトライ周りの設定がちょっと厄介。",
+   "questions": [
+    "支払いの帳簿はどのデータベースを使う方針だった？",
+    "SoraPayの担当者は誰？",
+    "Which database did we keep for the payment ledger?",
+    "SoraPay regular meeting finished (2026-01-09): after talking with Kenji, the person in charge (the Takahashi one, not Sato from climbing), we decided for now to keep the payment ledger on CockroachDB, although the retry settings are a bit troublesome."
+   ]
+  }
+ ],
+ "e008": [
+  {
+   "content": "Hosting Nori's first beta on Hetzner in Falkenstein (box is named helio-1) with Postgres 16. Way cheaper than AWS, and latency from Munich is like 6ms.",
+   "questions": [
+    "Where does my cafe app run?",
+    "What is the server called?",
+    "Which provider did I pick over Amazon and why?"
+   ]
+  },
+  {
+   "content": "Decided against Kubernetes for Nori — plain Docker Compose and Caddy is all one person should maintain.",
+   "questions": [
+    "How is Nori deployed?",
+    "Why no container orchestrator?",
+    "What reverse proxy does my side project use?"
+   ]
+  }
+ ],
+ "e009": [
+  {
+   "content": "Mail von Lukas Weber (Hausverwaltung Sendling), 'Heizung & Miete 2026': Der Klempner kommt am Mittwoch zwischen 9 und 11 Uhr. Die Warmmiete bleibt zunächst wie vereinbart bei 1.380 EUR monatlich, fällig jeweils am 3. Werktag.",
+   "source": "mail from Lukas Weber, Hausverwaltung",
+   "questions": [
+    "Wie viel zahle ich für die Wohnung?",
+    "Bis wann muss die Miete überwiesen sein?",
+    "Who manages my flat and what is the rent?",
+    "Mail from Lukas Weber (property management Sendling), 'Heating & Rent 2026': the plumber comes on Wednesday between 9 and 11, and the warm rent stays for now as agreed at 1,380 EUR a month, due each time on the 3rd working day."
+   ]
+  }
+ ],
+ "e010": [
+  {
+   "content": "My sister Meera lives in Hyderabad and is strict gluten-free because of celiac, so whenever I bring snacks from Germany I have to check every label twice.",
+   "questions": [
+    "What can't my sibling eat?",
+    "Where does my sister live?",
+    "What do I check before buying treats for family?"
+   ]
+  },
+  {
+   "content": "Meera's kid Aarav turns 5 in April 2026 and is obsessed with dinosaurs.",
+   "questions": [
+    "What gift would my nephew like?",
+    "How old is Aarav?",
+    "When is my sister's child's birthday?"
+   ]
+  }
+ ],
+ "e012": [
+  {
+   "content": "Dumping all my messy project notes and meeting scraps into Obsidian right now, though the mobile sync between my Mac and Linux laptop has been lagging all week.",
+   "questions": [
+    "Which note-taking app do I use?",
+    "Where do my meeting scribbles go?",
+    "What trouble did I have syncing between computers?"
+   ]
+  }
+ ],
+ "e013": [
+  {
+   "content": "बर्लिन वाले विक्रम (विच्ची, कॉलेज का दोस्त) का मैसेज आया था। वो अगले महीने (फ़रवरी 2026) म्यून्शेन आ सकता है अगर उसकी फोटोग्राफी एग्जिबिशन का काम निपट जाए। उसके लिए अच्छा फिल्टर कॉफी वाला कैफे ढूँढना पड़ेगा।",
+   "questions": [
+    "विच्ची कौन है?",
+    "बर्लिन से कौन मिलने आने वाला है?",
+    "Which college friend might visit Munich?",
+    "A message came from Vikram in Berlin (Vicchi, college friend): he may come to Munich next month (February 2026) if the work for his photography exhibition gets finished, and I will have to find a cafe with good filter coffee for him."
+   ]
+  }
+ ],
+ "e014": [
+  {
+   "content": "朝はいつもコマンダンテC40で豆を挽いてV60で淹れてる。",
+   "questions": [
+    "コーヒーの淹れ方は？",
+    "使っているミルは何？",
+    "How do I brew my morning coffee?",
+    "In the mornings I always grind beans with a Comandante C40 and brew with a V60."
+   ]
+  },
+  {
+   "content": "今はMan Versus Machineの浅煎りエチオピア豆がお気に入り。深煎りは胃がもたれるから避けてる。",
+   "questions": [
+    "好きな焙煎度は？",
+    "プレゼントにするならどんな豆がいい？",
+    "What kind of coffee beans do I like or avoid?",
+    "My current favourite is light roast Ethiopian beans from Man Versus Machine, and I avoid dark roasts because they sit heavy on my stomach."
+   ]
+  }
+ ],
+ "e015": [
+  {
+   "content": "Receta de las lentejas de la abuela, de Carmen (madre de Sofía): 300g lenteja pardina, 1 chorizo asturiano ahumado, 2 hojas de laurel, pimentón de la Vera dulce (una cucharadita rasa) y cocer a fuego lento 50 minutos sin remover con cuchara de metal.",
+   "source": "message from Carmen, Sofía's mother",
+   "questions": [
+    "¿Cómo se hace el guiso de legumbres de la familia de Sofía?",
+    "¿Cuánto tiempo se cuecen?",
+    "What is the grandmother's lentil recipe?",
+    "Grandma's lentil recipe from Carmen (Sofía's mother): 300g pardina lentils, 1 smoked Asturian chorizo, 2 bay leaves, sweet pimentón de la Vera (one level teaspoon), and simmer on low heat for 50 minutes without stirring with a metal spoon."
+   ]
+  }
+ ],
+ "e016": [
+  {
+   "content": "Honestly I'm still embarrassed that I failed my German driving test twice at TÜV Süd last year (2025) because I missed a right-before-left sign in a 30 zone. Only passed on attempt three.",
+   "questions": [
+    "How did I get my driving licence?",
+    "How many tries did the driving exam take?",
+    "What mistake did I make behind the wheel?"
+   ]
+  }
+ ],
+ "e017": [
+  {
+   "content": "Steuerkram für 2025 heute (2026-01-21) an meine Steuerberaterin Frau Claudia Schäfer geschickt. Sie will alle Wise-Auszüge für CHF und JPY diesmal sauber nach Quartal sortiert, nicht als ein riesiges PDF.",
+   "questions": [
+    "Wer macht meine Steuererklärung?",
+    "In welcher Form sollen die Kontoauszüge geliefert werden?",
+    "Who is my tax advisor and what does she need?",
+    "Sent the tax paperwork for 2025 today (2026-01-21) to my tax adviser Ms Claudia Schäfer, and this time she wants all Wise statements for CHF and JPY cleanly sorted by quarter, not as one huge PDF."
+   ]
+  }
+ ],
+ "e018": [
+  {
+   "content": "German clients pay into my DKB Girokonto, international invoices in CHF and JPY go through Wise, and I keep an HDFC NRE account in Pune for sending money to my parents.",
+   "questions": [
+    "Which bank accounts do I use?",
+    "Where do foreign-currency payments land?",
+    "How do I send money home to India?"
+   ]
+  }
+ ],
+ "e019": [
+  {
+   "content": "Left knee started nagging around km 5 again on a 7k run along the Isar toward Flaucher — need to book Stefan the physio before it turns into a full-blown meniscus issue.",
+   "questions": [
+    "What injury has been bothering me?",
+    "Who is my physiotherapist?",
+    "Which leg hurts when I jog?"
+   ]
+  },
+  {
+   "content": "Goal for 2026 is a sub-1:50 half marathon in October.",
+   "questions": [
+    "What race am I training for?",
+    "What is my running target time?",
+    "What athletic goal did I set this year?"
+   ]
+  }
+ ],
+ "e020": [],
+ "e021": [
+  {
+   "content": "My coding rule for 2026: write a tiny end-to-end smoke script before touching a production schema migration.",
+   "questions": [
+    "What do I do before changing the live database?",
+    "What testing habit do I keep for migrations?",
+    "Which engineering rules did I set?"
+   ]
+  },
+  {
+   "content": "Never deploy on Fridays after 2pm.",
+   "questions": [
+    "When are releases off limits?",
+    "Can I ship this at the end of the week?",
+    "What is my deployment cutoff?"
+   ]
+  },
+  {
+   "content": "Keep a rule to invoice Kestrel on the 25th of each month because their accounting closes early.",
+   "questions": [
+    "When do I bill the logistics client?",
+    "What date is the monthly invoice due to go out?",
+    "Why send Kestrel's bill before month end?"
+   ]
+  }
+ ],
+ "e022": [
+  {
+   "content": "आज विक्रम काका (पापा के चचेरे भाई) ने फोन किया, वो अपने होमियोपैथी क्लिनिक के लिए वेबसाइट बनवाना चाहते हैं। मैंने प्यार से मना कर दिया — परिवार के लिए फ्रीलांस काम कभी अच्छा नहीं खत्म होता।",
+   "questions": [
+    "रिश्तेदारों के लिए काम लेने पर मेरी क्या राय है?",
+    "विक्रम काका कौन हैं?",
+    "Do I take freelance jobs from family?",
+    "Today Uncle Vikram (Dad's cousin) called because he wants a website made for his homoeopathy clinic, and I kindly said no, since freelance work for family never ends well."
+   ]
+  }
+ ],
+ "e023": [
+  {
+   "content": "My commuter bike is a silver Canyon Roadlite, frame number saved in my insurance folder. Locked it in the courtyard rack and noticed the rear derailleur is skipping on gear 4.",
+   "questions": [
+    "What bicycle do I ride to work?",
+    "Where is the serial number if it gets stolen?",
+    "What needs repairing on my bike?"
+   ]
+  }
+ ],
+ "e025": [
+  {
+   "content": "Trying a new morning routine for February 2026: alarm set for 6:45am sharp, stretch for ten minutes, no checking Slack until after breakfast.",
+   "questions": [
+    "What time do I get up?",
+    "When do I start looking at work messages?",
+    "What do I do first thing after waking?"
+   ]
+  }
+ ],
+ "e026": [
+  {
+   "content": "Mateo, el hermano de Sofía, se acaba de comprar una furgoneta camper en Valencia y nos está invitando a bajar para Las Fallas en marzo de 2026.",
+   "questions": [
+    "¿Quién es Mateo?",
+    "¿Qué plan hay para las fiestas de Valencia?",
+    "Who bought a campervan?",
+    "Mateo, Sofía's brother, has just bought a camper van in Valencia and is inviting us to come down for Las Fallas in March 2026."
+   ]
+  },
+  {
+   "content": "Para Las Fallas nos quedaremos en casa de Carmen en el barrio de Ruzafa.",
+   "questions": [
+    "¿Dónde dormimos en Valencia?",
+    "¿En qué barrio vive la madre de Sofía?",
+    "Where are we staying during the festival?",
+    "For Las Fallas we will stay at Carmen's house in the Ruzafa neighbourhood."
+   ]
+  }
+ ],
+ "e027": [
+  {
+   "content": "Kestrel Logistics — Telemetry Sync Minutes (2026-02-03): Attendees: Vikram Nair, Hannah Vogt, Rohan Kulkarni. Staging ClickHouse node moved to kestrel-stg-04.eu-central.internal. Retention set to 90 days for raw GPS pings. Next milestone: Zurich onsite in April.",
+   "source": "meeting minutes document",
+   "questions": [
+    "What is the hostname of the client's test server?",
+    "How long are raw location records kept?",
+    "When is the client visit in Switzerland?"
+   ]
+  }
+ ],
+ "e028": [
+  {
+   "content": "東京時代のクライミング仲間、佐藤健二からLINE。今年（2026年）の夏に金沢で陶芸の展示を手伝うから遊びに来いって。久しぶりに九谷焼の湯呑みも探したいな。",
+   "questions": [
+    "佐藤健二は誰？",
+    "夏に誘われている旅行先は？",
+    "Which friend invited me to Kanazawa?",
+    "A LINE message from Kenji Sato, a climbing friend from my Tokyo days: he is helping with a pottery exhibition in Kanazawa this summer (2026) and says to come and visit, and I would like to look for a Kutani ware teacup again."
+   ]
+  }
+ ],
+ "e029": [
+  {
+   "content": "Hired Lukas Brandt (the freelance designer, not my landlord!) to clean up Nori's landing page and onboarding screens. Agreed on a flat 1,800 EUR fee for the whole pack.",
+   "questions": [
+    "Who is doing the design work for my app?",
+    "How much did I agree to pay the designer?",
+    "Which Lukas is which?"
+   ]
+  }
+ ],
+ "e030": [
+  {
+   "content": "Zahnarzttermin bei Dr. Anja Hofmann in der Sendlinger Straße hinter mir — alles sauber, nur eine alte Füllung hinten links beobachten. Nächste Prophylaxe im August 2026.",
+   "questions": [
+    "Wer ist meine Zahnärztin?",
+    "Wann muss ich wieder zur Zahnreinigung?",
+    "What did the dentist say to keep an eye on?",
+    "Dentist appointment with Dr. Anja Hofmann on Sendlinger Straße is done: all clean, only an old filling at the back left to watch, and the next cleaning is in August 2026."
+   ]
+  }
+ ],
+ "e031": [
+  {
+   "content": "My small side gig for Veloce, the local e-bike shop on Kapuzinerstraße, went live today (2026-02-09). Built their repair-booking widget with PocketBase on a tiny VPS — super low maintenance, owner Uwe is thrilled.",
+   "questions": [
+    "What did I build for the bike store?",
+    "Who is Uwe?",
+    "Which backend does the appointment booking tool use?"
+   ]
+  }
+ ],
+ "e032": [
+  {
+   "content": "मम्मी को शुगर (डायबिटीज़) की वजह से इस बार मीठा कुछ नहीं ले जाना है पुणे — उनकी पसंद की डार्क 85% लिंड्ट चॉकलेट और अच्छी हर्बल टी पैक करूँगा।",
+   "questions": [
+    "माँ को कौन-सी बीमारी है?",
+    "घर जाते समय मम्मी के लिए क्या तोहफ़ा ले जाऊँ?",
+    "What should I pack for my mother given her health?",
+    "Because of Mum's sugar (diabetes) I am not taking anything sweet to Pune this time, and will pack her favourite dark 85% Lindt chocolate and good herbal tea."
+   ]
+  }
+ ],
+ "e033": [
+  {
+   "content": "Mobile contract: still on Telekom MagentaMobil S paying 39 EUR/month, which feels like highway robbery for 10GB. Keeping an eye on cheaper eSIM deals once my contract window opens.",
+   "questions": [
+    "What phone plan am I on?",
+    "How much do I pay for mobile data?",
+    "Was I looking to change carrier?"
+   ]
+  }
+ ],
+ "e034": [
+  {
+   "content": "Wochenende in Garmisch-Partenkirchen mit Sofía und Lukas Brandt gebucht. Wir übernachten im Gasthof Zugspitzblick.",
+   "questions": [
+    "Wohin geht der Ausflug in die Berge?",
+    "In welcher Unterkunft schlafen wir?",
+    "Who is coming on the Garmisch trip?",
+    "Booked a weekend in Garmisch-Partenkirchen with Sofía and Lukas Brandt, and we are staying at Gasthof Zugspitzblick."
+   ]
+  },
+  {
+   "content": "Ich fahre lieber Langlauf statt Alpin wegen meinem linken Knie.",
+   "questions": [
+    "Welche Art Skifahren mache ich?",
+    "Warum kein Abfahrtslauf?",
+    "Which winter sport suits my injury?",
+    "I prefer cross-country skiing to downhill because of my left knee."
+   ]
+  }
+ ],
+ "e035": [
+  {
+   "content": "Moved all my rough project notes and meeting scraps over to Bear this morning (2026-02-14) — way snappier to open than what I was using, and I can just export markdown when I need something on Linux.",
+   "questions": [
+    "Which note-taking app do I use now?",
+    "Where do my meeting scribbles live?",
+    "How do I get my notes onto the Linux machine?"
+   ]
+  }
+ ],
+ "e036": [
+  {
+   "content": "Volviendo de Garmisch: el esquí de fondo me encantó, cero dolor en la rodilla, aunque Sofía se congeló los dedos esperando el bus.",
+   "questions": [
+    "¿Qué tal fue la escapada a la nieve?",
+    "¿Me dolió la pierna esquiando?",
+    "How did cross-country skiing go for my knee?",
+    "Coming back from Garmisch: I loved the cross-country skiing with zero knee pain, although Sofía's fingers froze while waiting for the bus."
+   ]
+  },
+  {
+   "content": "Sofía me recomendó el podcast 'Radio Ambulante' para practicar español oyendo acentos latinoamericanos.",
+   "questions": [
+    "¿Qué puedo escuchar para mejorar mi español?",
+    "¿Qué programa me sugirió Sofía?",
+    "Which podcast helps my Spanish?",
+    "Sofía recommended the podcast 'Radio Ambulante' to me for practising Spanish by listening to Latin American accents."
+   ]
+  }
+ ],
+ "e037": [
+  {
+   "content": "Nori's database decision: stuck with Postgres 16 on helio-1.",
+   "questions": [
+    "What database does my cafe app use?",
+    "Did I switch Nori's data store?",
+    "What runs on helio-1?"
+   ]
+  },
+  {
+   "content": "I set the Nori subscription price for early cafes at 29 EUR/month. Two places in Maxvorstadt agreed to try it for free for 30 days first.",
+   "questions": [
+    "How much do I charge for my product?",
+    "How long is the trial?",
+    "Where are my first test customers?"
+   ]
+  }
+ ],
+ "e038": [],
+ "e039": [
+  {
+   "content": "SoraPayのキャッシュ層、東京リージョンのRedisクラスターを tokyo-east-2 に置いてるけど、レイテンシが安定してきた。",
+   "questions": [
+    "SoraPayのキャッシュはどこで動いてる？",
+    "応答の遅延はどうなった？",
+    "Where is the Redis cluster hosted?",
+    "SoraPay's cache layer, the Redis cluster in the Tokyo region, sits in tokyo-east-2, and latency has become stable."
+   ]
+  },
+  {
+   "content": "週末に観た映画『ドライブ・マイ・カー』、三時間あっという間だった。",
+   "questions": [
+    "最近観た映画は？",
+    "長いのに退屈しなかった作品は？",
+    "Which film did I enjoy?",
+    "The film 'Drive My Car' that I watched at the weekend, three hours went by in no time."
+   ]
+  }
+ ],
+ "e040": [
+  {
+   "content": "My daily phone is a Pixel 8 — battery is starting to dip below 15% by 6pm lately, probably because I'm always tethering on trains.",
+   "questions": [
+    "What handset do I carry?",
+    "Why is my phone running out of charge?",
+    "Which charger or model should I check?"
+   ]
+  }
+ ],
+ "e042": [
+  {
+   "content": "पापा ने बताया कि पुराने स्कूटर को बेचकर अब उन्होंने टीवीएस जूपिटर ले लिया है।",
+   "questions": [
+    "पिताजी अब कौन-सी गाड़ी चलाते हैं?",
+    "पापा के पुराने स्कूटर का क्या हुआ?",
+    "What does my dad ride now?",
+    "Dad told me that he has sold the old scooter and now got a TVS Jupiter."
+   ]
+  }
+ ],
+ "e043": [
+  {
+   "content": "Alarm is set to 7:15am now; the earlier winter target was just leaving me half-asleep by noon.",
+   "questions": [
+    "What time do I wake up now?",
+    "Why did I push my wake-up later?",
+    "When does my morning start?"
+   ]
+  }
+ ],
+ "e044": [
+  {
+   "content": "Munich Library (Münchner Stadtbibliothek) — Am Gasteig HP8 branch hours: Mon–Fri 10:00–19:00, Sat 11:00–16:00. Annual card fee 20 EUR; quiet reading room on the 2nd floor requires booking on weekends.",
+   "source": "web page",
+   "questions": [
+    "When is the library open?",
+    "What does a library membership cost?",
+    "Do I need to reserve a study space?"
+   ]
+  }
+ ],
+ "e045": [
+  {
+   "content": "He comprado dos entradas para el concierto de Silvia Pérez Cruz en el Prinzregententheater en mayo de 2026. A Sofía le va a encantar, es su cantante favorita.",
+   "questions": [
+    "¿Quién es la artista preferida de Sofía?",
+    "¿Qué plan musical tenemos en primavera?",
+    "Which concert did I buy tickets for?",
+    "I bought two tickets for Silvia Pérez Cruz's concert at the Prinzregententheater in May 2026, and Sofía will love it because she is her favourite singer."
+   ]
+  }
+ ],
+ "e046": [
+  {
+   "content": "While coding I listen strictly to instrumental music — Hiroshi Yoshimura ambient or Khruangbin. Lyrics completely derail me when debugging SQL.",
+   "questions": [
+    "What do I listen to while programming?",
+    "What playlist helps me concentrate?",
+    "Do songs with vocals distract me?"
+   ]
+  }
+ ],
+ "e048": [
+  {
+   "content": "विच्ची (बर्लिन वाला विक्रम) इस वीकेंड म्यून्शेन आ गया है! हम दोनों शाम को श्वाबिंग में एक जापानी इज़ाकाया 'काइतो' में मिले, उसने अपनी नई लेइका क्यू3 दिखाई।",
+   "questions": [
+    "कॉलेज के दोस्त से कहाँ मुलाकात हुई?",
+    "विच्ची के पास कौन-सा नया कैमरा है?",
+    "Which izakaya did we meet at?",
+    "Vicchi (Vikram from Berlin) has come to Munich this weekend, and we met in the evening at a Japanese izakaya in Schwabing called 'Kaito', where he showed his new Leica Q3."
+   ]
+  }
+ ],
+ "e049": [
+  {
+   "content": "月末の振り返り（2026年2月）。今月はKestrelの請求書も予定通り25日に出せた。",
+   "questions": [
+    "2月の請求は期日どおりだった？",
+    "取引先への請求書はいつ送った？",
+    "Did the Kestrel invoice go out on time?",
+    "End of month review (February 2026): this month I also managed to send the Kestrel invoice on the 25th as planned."
+   ]
+  },
+  {
+   "content": "Noriのテスト導入カフェ1軒目（Café Lotta）から「原価計算が楽になった」って返信が来た。嬉しい。",
+   "questions": [
+    "最初のお客さんの感想は？",
+    "Noriを最初に試した店は？",
+    "What feedback did the first cafe give?",
+    "The first cafe trialling Nori (Café Lotta) replied that cost calculation has become easier, which makes me happy."
+   ]
+  }
+ ],
+ "e050": [
+  {
+   "content": "My dev setup: Neovim inside Ghostty on the MacBook Pro M3 for client work, while my ThinkPad X1 Carbon runs Fedora 41 for personal hacking.",
+   "questions": [
+    "Which editor and terminal do I use?",
+    "What computers do I own?",
+    "Which operating system is on the personal laptop?"
+   ]
+  },
+  {
+   "content": "Halfway through 'The Left Hand of Darkness' before bed.",
+   "questions": [
+    "What novel was I reading at night?",
+    "Which book was on my nightstand?",
+    "What science fiction was I partway through?"
+   ]
+  }
+ ],
+ "e051": [
+  {
+   "content": "Joined Boulderwelt Ost for climbing twice a week, usually Tuesdays and Thursdays after 7pm. Hands are shredded already.",
+   "questions": [
+    "Where do I go bouldering?",
+    "Which evenings am I busy with sport?",
+    "What gym did I sign up for?"
+   ]
+  }
+ ],
+ "e052": [
+  {
+   "content": "Finished automating nightly restic backups for Nori and my client docs — everything encrypts locally and pushes straight to Backblaze B2.",
+   "questions": [
+    "How is my data backed up?",
+    "Where do the encrypted copies go?",
+    "What would I restore from if the server died?"
+   ]
+  }
+ ],
+ "e053": [
+  {
+   "content": "Passe diese Woche (ab 2026-03-03) auf Biscuit auf, den Beagle von meinem Kumpel Jan, während er auf Dienstreise in Hamburg ist. Der Hund schnarcht lauter als ein Rasenmäher.",
+   "questions": [
+    "Wem gehört Biscuit?",
+    "Auf welches Haustier habe ich aufgepasst?",
+    "Whose dog was I looking after?",
+    "This week (from 2026-03-03) I am looking after Biscuit, my buddy Jan's beagle, while he is on a business trip in Hamburg, and the dog snores louder than a lawnmower."
+   ]
+  }
+ ],
+ "e054": [
+  {
+   "content": "Bought a silly impulse domain cafebudget-ai.io at midnight because I panicked about Nori's branding. Total waste of 45 bucks, nobody wants 'ai' slapped onto a cafe spreadsheet tool.",
+   "questions": [
+    "Which web addresses do I own?",
+    "Should I market my cafe product as AI?",
+    "What did I regret buying for Nori?"
+   ]
+  }
+ ],
+ "e055": [
+  {
+   "content": "Empecé clases semanales de conversación en español por iTalki con Lucía, una profe de Córdoba. Quiero dejar de traducir mentalmente desde el inglés cuando hablo con la familia de Sofía.",
+   "questions": [
+    "¿Quién es mi profesora de idiomas?",
+    "¿Por qué estoy estudiando castellano?",
+    "Who teaches my Spanish lessons?",
+    "I started weekly Spanish conversation classes on iTalki with Lucía, a teacher from Córdoba, because I want to stop translating in my head from English when I talk with Sofía's family."
+   ]
+  }
+ ],
+ "e056": [
+  {
+   "content": "SoraPayの負荷テストでCockroachDBのシリアライゼーション競合が頻発してタイムアウト連発。来週（2026年3月7日の翌週）、健二（高橋さん）と構成見直し会議を入れることになった。",
+   "questions": [
+    "決済システムの負荷テストで何が問題だった？",
+    "なぜ構成を見直すことになった？",
+    "What went wrong in the SoraPay load test?",
+    "In SoraPay load tests, frequent CockroachDB serialization conflicts caused one timeout after another, so next week (the week after 2026-03-07) we set up a meeting with Kenji (Takahashi) to review the setup."
+   ]
+  }
+ ],
+ "e057": [
+  {
+   "content": "Using Firefox as my main browser on both Mac and Fedora lately.",
+   "questions": [
+    "Which web browser do I use?",
+    "What do I surf the internet with?",
+    "What is installed on both my laptops for browsing?"
+   ]
+  },
+  {
+   "content": "I use Kagi for search. Paying 10 dollars a month for Kagi is honestly the best money I spend on software.",
+   "questions": [
+    "What search engine do I use?",
+    "Which subscription do I find most worth it?",
+    "How much does my search service cost?"
+   ]
+  }
+ ],
+ "e058": [],
+ "e059": [
+  {
+   "content": "मीरा ने बताया कि आरव का पाँचवाँ जन्मदिन 14 अप्रैल को है। उसके लिए म्यून्शेन के ओब्लेटेर खिलौना दुकान से लकड़ी का टी-रेक्स डायनासोर भेज रहा हूँ।",
+   "questions": [
+    "भांजे का जन्मदिन कब है?",
+    "आरव को क्या तोहफ़ा भेजा?",
+    "What present did I send my nephew?",
+    "Meera told me that Aarav's fifth birthday is on 14 April, and I am sending him a wooden T-Rex dinosaur from the Obletter toy shop in Munich."
+   ]
+  }
+ ],
+ "e060": [
+  {
+   "content": "My primary coffee roaster subscription is with Man Versus Machine right now — two 250g bags of washed Ethiopian beans every month.",
+   "questions": [
+    "Where do my coffee beans come from?",
+    "What gets delivered monthly?",
+    "Which roastery do I subscribe to?"
+   ]
+  }
+ ],
+ "e061": [
+  {
+   "content": "Llegamos a Valencia para Las Fallas (2026-03-15). La mascletà a las dos de la tarde en la Plaza del Ayuntamiento, qué locura, me retumbaba el pecho entero. Por la noche comimos paella valenciana tradicional de pollo y conejo en casa de Carmen.",
+   "questions": [
+    "¿Cómo fueron las fiestas en Valencia?",
+    "¿Qué cenamos en casa de la madre de Sofía?",
+    "What did we see at the Fallas festival?",
+    "We arrived in Valencia for Las Fallas (2026-03-15), the mascletà at two in the afternoon in the Plaza del Ayuntamiento was crazy and made my whole chest pound, and at night we ate traditional Valencian paella with chicken and rabbit at Carmen's house."
+   ]
+  }
+ ],
+ "e062": [
+  {
+   "content": "I lent my cousin Pranav 2,000 EUR last autumn (2025) for his scooter shop and still haven't seen a single euro back. Not bringing it up at family dinner though.",
+   "questions": [
+    "Who owes me money?",
+    "How big was the loan to my relative?",
+    "Has Pranav repaid me?"
+   ]
+  }
+ ],
+ "e063": [
+  {
+   "content": "Horchatería Santa Catalina (Valencia): Fundada hace más de dos siglos junto a la Plaza de la Reina. Horchata de chufa artesanal servida bien fría con fartons recién hechos. Abierto todos los días de 9:00 a 21:30.",
+   "source": "web page",
+   "questions": [
+    "¿Dónde tomar una bebida tradicional en Valencia?",
+    "¿A qué hora cierra la horchatería?",
+    "Which horchata place did I save?",
+    "Horchatería Santa Catalina (Valencia): founded more than two centuries ago next to the Plaza de la Reina, artisan tiger nut horchata served very cold with freshly made fartons, open every day from 9:00 to 21:30."
+   ]
+  }
+ ],
+ "e065": [
+  {
+   "content": "Mateo trabaja diseñando bicicletas eléctricas en una fábrica pequeña cerca de Paterna.",
+   "questions": [
+    "¿A qué se dedica el hermano de Sofía?",
+    "¿Dónde trabaja Mateo?",
+    "What is Mateo's job?",
+    "Mateo works designing electric bicycles in a small factory near Paterna."
+   ]
+  },
+  {
+   "content": "Mateo nos llevó a pasear por la Albufera en su camper antes de volver a Múnich.",
+   "questions": [
+    "¿Qué hicimos el final del viaje a Valencia?",
+    "¿Con quién visitamos la laguna?",
+    "Who took us around the Albufera?",
+    "Mateo took us for a drive around the Albufera in his camper van before we went back to Munich."
+   ]
+  }
+ ],
+ "e066": [
+  {
+   "content": "Back in Munich and finally ported my mobile number to Fraenk — 10 EUR a month on the Telekom network for 12GB, eSIM activated in five minutes.",
+   "questions": [
+    "Which mobile provider am I with now?",
+    "What does my phone plan cost?",
+    "Did I leave the expensive contract?"
+   ]
+  }
+ ],
+ "e068": [
+  {
+   "content": "SoraPayのアーキテクチャ決定：支払い台帳はAmazon Aurora PostgreSQLに移行する。結局マルチリージョン書き込みは今の規模に不要だったし、シリアライゼーション競合の調査にこれ以上時間を溶かせない。高橋さんも合意。",
+   "questions": [
+    "決済台帳のデータベースは何に変えることになった？",
+    "CockroachDBをやめた理由は？",
+    "What is replacing CockroachDB for the ledger?",
+    "SoraPay architecture decision: the payment ledger will move to Amazon Aurora PostgreSQL, because multi-region writes were not needed at the current scale after all and no more time can be sunk into investigating serialization conflicts, and Takahashi agrees."
+   ]
+  }
+ ],
+ "e069": [
+  {
+   "content": "Good news on Nori! Three Munich cafes converted to paid plans this week (2026-03-25): Café Lotta, Café Marais, and Bohnenwerk. First real recurring revenue, even if it's just 87 EUR a month so far.",
+   "questions": [
+    "Who are my paying customers?",
+    "When did my product first earn money?",
+    "How much monthly revenue did Nori start with?"
+   ]
+  }
+ ],
+ "e070": [
+  {
+   "content": "Meine neue Lieblingsbäckerei um die Ecke heißt Julius Brantner — das Sauerteigbrot hält locker vier Tage frisch. Kostet zwar 6,50 EUR, aber das Supermarktbrot kann man dagegen vergessen.",
+   "questions": [
+    "Wo kaufe ich mein Brot?",
+    "Welche Bäckerei mag ich am liebsten?",
+    "Which bakery do I recommend nearby?",
+    "My new favourite bakery around the corner is called Julius Brantner, whose sourdough bread easily stays fresh for four days, and although it costs 6.50 EUR, supermarket bread is no comparison."
+   ]
+  }
+ ],
+ "e071": [
+  {
+   "content": "I keep Nori issues in a plain GitHub Projects board and only use Linear for Kestrel.",
+   "questions": [
+    "Where is my side project backlog tracked?",
+    "Which tool holds the client's tasks?",
+    "Do I use Linear for Nori?"
+   ]
+  }
+ ],
+ "e072": [],
+ "e073": [
+  {
+   "content": "मम्मी की सेहत के लिए पुणे के डॉक्टर ने उन्हें रोज़ सुबह आधा घंटा योग करने को कहा है। उनकी मुख्य दवा अभी भी मेटफॉर्मिन 500mg है।",
+   "questions": [
+    "माँ कौन-सी गोली लेती हैं?",
+    "डॉक्टर ने मम्मी को क्या कसरत बताई है?",
+    "What medication is my mother on?",
+    "For Mum's health the doctor in Pune has told her to do half an hour of yoga every morning, and her main medicine is still Metformin 500mg."
+   ]
+  }
+ ],
+ "e074": [
+  {
+   "content": "Switched my password manager from 1Password to regular Bitwarden cloud (not self-hosted) — realized I didn't want to debug my own auth server at 11pm when travelling.",
+   "questions": [
+    "Which password manager do I use?",
+    "Where are my logins stored?",
+    "Why didn't I host the vault myself?"
+   ]
+  }
+ ],
+ "e075": [
+  {
+   "content": "Physio Stefan hat mein linkes Knie heute (2026-04-03) gründlich untersucht: kein Meniskusriss, 'nur' Patellaspitzensyndrom. Soll dreimal die Woche einbeinige Kniebeugen auf dem Schrägbrett machen.",
+   "questions": [
+    "Was ist die Diagnose für mein Bein?",
+    "Welche Übungen soll ich machen?",
+    "What did the physiotherapist find in my knee?",
+    "Physio Stefan examined my left knee thoroughly today (2026-04-03): no meniscus tear, 'only' patellar tendinopathy (jumper's knee), and I should do single-leg squats on a slant board three times a week."
+   ]
+  }
+ ],
+ "e076": [
+  {
+   "content": "SoraPay データベース移行議事録（2026年4月4日）。参加者：高橋健二、山本美咲、ロハン。移行窓口：4月18日 02:00 JST メンテナンスウィンドウ（最大45分）。切替前に全件チェックサム検証を実施すること。",
+   "source": "meeting minutes document",
+   "questions": [
+    "データベースの切り替えはいつ予定だった？",
+    "移行前に必ずやる確認は？",
+    "When is the SoraPay migration window?",
+    "SoraPay database migration minutes (4 April 2026): attendees Kenji Takahashi, Misaki Yamamoto and Rohan; migration slot is the maintenance window on 18 April at 02:00 JST (45 minutes at most), with a checksum check of all records to be done before the switch."
+   ]
+  }
+ ],
+ "e077": [
+  {
+   "content": "Retired my worn-out Pegasus and bought a pair of Asics Novablast 4 in blue. Cushioning feels way kinder on the knees on gravel paths.",
+   "questions": [
+    "What running shoes do I wear?",
+    "Which trainers did I replace?",
+    "What footwear is gentle on my joints?"
+   ]
+  }
+ ],
+ "e078": [
+  {
+   "content": "Kicked off my monthly bean order with Sweet Spot Roasters instead — their Kenyan AA has this ridiculous blackcurrant note that beats anything else in town right now.",
+   "questions": [
+    "Which roastery do I subscribe to now?",
+    "What coffee am I getting each month?",
+    "Which beans are my current favourite?"
+   ]
+  }
+ ],
+ "e080": [
+  {
+   "content": "My upstairs neighbor blasted techno until 3am on a Thursday again and I left a pretty petty passive-aggressive sticky note on his mailbox. Kinda regret being dramatic about it.",
+   "questions": [
+    "What problem do I have in my building?",
+    "Who keeps me awake with loud music?",
+    "How did I react to the noise?"
+   ]
+  }
+ ],
+ "e081": [
+  {
+   "content": "Hotel Limmathof Zürich — Buchungsbestätigung #LH-48219. Gast: Rohan Kulkarni | Check-in: 14.04.2026 ab 15:00 | Check-out: 16.04.2026 bis 11:00 | Zimmer: Einzelzimmer Flussblick, Frühstück inkl. | Adresse: Limmatquai 142.",
+   "source": "booking confirmation mail from Hotel Limmathof Zürich",
+   "questions": [
+    "Wo übernachte ich in der Schweiz?",
+    "Wann muss ich auschecken?",
+    "What is my Zurich hotel booking number and address?",
+    "Hotel Limmathof Zurich booking confirmation #LH-48219 for guest Rohan Kulkarni: check-in 14.04.2026 from 15:00, check-out 16.04.2026 by 11:00, single room with river view, breakfast included, address Limmatquai 142."
+   ]
+  }
+ ],
+ "e082": [
+  {
+   "content": "Taking the EuroCity 194 direct from Munich Hbf to the Zurich onsite tomorrow (2026-04-14) — way nicer than dealing with security lines at the airport.",
+   "questions": [
+    "How am I getting to Switzerland?",
+    "Which train do I take to the client visit?",
+    "Do I fly or go by rail to Zurich?"
+   ]
+  },
+  {
+   "content": "Always pick a window seat in the quiet car (Ruhebereich).",
+   "questions": [
+    "What seat should I reserve on trains?",
+    "Where do I like to sit when travelling by rail?",
+    "What are my booking preferences for long journeys?"
+   ]
+  }
+ ],
+ "e083": [
+  {
+   "content": "Solid Kestrel architecture session in Zurich with Vikram Nair and Hannah Vogt. We decided to partition the ClickHouse telemetry table by month and order by (fleet_id, ts) — cut the p95 dashboard query from 4.2s down to 190ms.",
+   "questions": [
+    "How did we speed up the client's dashboard?",
+    "What is the table layout for the fleet data?",
+    "What was decided at the Zurich onsite?"
+   ]
+  }
+ ],
+ "e085": [
+  {
+   "content": "Stopped going to the east-side climbing hall — way too crowded after work. I climb at Heavens Gate in the Ostbahnhof potato silos now, Tuesdays and Thursdays.",
+   "questions": [
+    "Which bouldering gym do I go to now?",
+    "Why did I quit the old one?",
+    "Which days do I climb?"
+   ]
+  }
+ ],
+ "e086": [
+  {
+   "content": "SoraPayのAurora移行、深夜メンテで無事に完了！チェックサム全件一致でダウンタイムは28分だけだった。",
+   "questions": [
+    "台帳の移行はうまくいった？",
+    "切り替え時の停止時間は？",
+    "How did the Aurora migration go?",
+    "SoraPay's Aurora migration finished safely in the late-night maintenance, with all checksums matching and only 28 minutes of downtime."
+   ]
+  },
+  {
+   "content": "Aurora移行の反省点：ステージングでコネクションプール上限を本番と同じにしておかなかったせいで最初5分だけエラーが出た。次回は必ず揃える。",
+   "questions": [
+    "移行直後のエラーの原因は？",
+    "次の切り替えで気をつけることは？",
+    "What lesson did I learn about connection pool limits?",
+    "Lesson from the Aurora migration: because the connection pool limit in staging was not the same as in production, there were errors for just the first 5 minutes, so next time they must be matched."
+   ]
+  }
+ ],
+ "e087": [
+  {
+   "content": "मीरा का वीडियो कॉल आया था — आरव को लकड़ी वाला टी-रेक्स बहुत पसंद आया, वो सोते समय भी उसे हाथ में पकड़े रखता है।",
+   "questions": [
+    "भांजे को तोहफ़ा कैसा लगा?",
+    "आरव किस खिलौने के साथ सोता है?",
+    "Did my nephew like the present?",
+    "Meera made a video call: Aarav really liked the wooden T-Rex and keeps holding it in his hand even while sleeping."
+   ]
+  },
+  {
+   "content": "मीरा अब हैदराबाद की एक हेल्थटेक कंपनी 'प्रवाह हेल्थ' में प्रोडक्ट मैनेजर बन गई है।",
+   "questions": [
+    "बहन क्या काम करती है?",
+    "मीरा किस कंपनी में है?",
+    "What is my sister's new job?",
+    "Meera has now become a product manager at Pravah Health, a healthtech company in Hyderabad."
+   ]
+  }
+ ],
+ "e089": [],
+ "e090": [
+  {
+   "content": "Pointed my nightly restic backups to a Hetzner Storage Box (BX11, 1TB for 3.81 EUR/month) — simpler having everything on one German invoice instead of paying US egress fees.",
+   "questions": [
+    "Where do my backups go now?",
+    "How much does the backup storage cost?",
+    "Why did I leave the American storage provider?"
+   ]
+  }
+ ],
+ "e091": [
+  {
+   "content": "Sofía recibió una oferta buenísima para una beca de investigación en diseño urbano en Madrid, empezando en julio de 2026. Está súper ilusionada pero los dos nos quedamos un poco callados pensando qué significa para nosotros.",
+   "questions": [
+    "¿Qué oportunidad le ofrecieron a Sofía?",
+    "¿Quién podría mudarse a otra ciudad este verano?",
+    "What might change for us as a couple in July?",
+    "Sofía received a great offer for a research grant in urban design in Madrid starting in July 2026, and she is very excited, but we both went a bit quiet thinking about what it means for us."
+   ]
+  }
+ ],
+ "e092": [
+  {
+   "content": "Switched my default browser to Zen Browser on both laptops — vertical tabs and workspaces just click better for separating Kestrel, SoraPay, and Nori tabs.",
+   "questions": [
+    "Which web browser do I use now?",
+    "How do I keep client tabs apart?",
+    "Did I move away from Firefox?"
+   ]
+  }
+ ],
+ "e093": [
+  {
+   "content": "日本語の小説をまた読み始めた。今読んでるのは小川洋子の『博士の愛した数式』。毎晩寝る前に10ページだけ読むルールにしてる。",
+   "questions": [
+    "今読んでいる本は？",
+    "寝る前の習慣は？",
+    "What Japanese novel am I reading?",
+    "I have started reading Japanese novels again, now Yoko Ogawa's 'The Housekeeper and the Professor', with a rule of reading only 10 pages every night before sleeping."
+   ]
+  }
+ ],
+ "e094": [
+  {
+   "content": "जून 2026 की पुणे ट्रिप की फ्लाइट बुक कर ली — लुफ्थांसा LH756 फ्रैंकफर्ट से मुंबई, फिर वहाँ से कैब लेकर पुणे। रिटर्न 21 जून को है।",
+   "questions": [
+    "भारत जाने का टिकट कौन-सा है?",
+    "वापसी कब है?",
+    "What is my flight number to India?",
+    "Booked the flight for the June 2026 Pune trip: Lufthansa LH756 from Frankfurt to Mumbai and then a cab to Pune, with the return on 21 June."
+   ]
+  }
+ ],
+ "e095": [
+  {
+   "content": "Moved Nori's issue tracking out of GitHub into a single markdown file TODO.md inside the repo. Honestly, boards and drag-and-drop columns were just procrastination for a solo project.",
+   "questions": [
+    "Where is Nori's backlog now?",
+    "How do I track bugs for my side project?",
+    "Do I still use a project board for Nori?"
+   ]
+  }
+ ],
+ "e096": [
+  {
+   "content": "Meine Krankenkasse ist die Techniker Krankenkasse (TK).",
+   "questions": [
+    "Wo bin ich krankenversichert?",
+    "Welche Versicherung zahlt meine Arztbesuche?",
+    "Who is my health insurer?",
+    "My health insurer is Techniker Krankenkasse (TK)."
+   ]
+  },
+  {
+   "content": "Heute (2026-04-28) endlich den Bonusantrag für Zahnvorsorge und Sport bei der TK hochgeladen, gibt immerhin 80 Euro zurück.",
+   "questions": [
+    "Habe ich den Bonus schon beantragt?",
+    "Wie viel Geld bekomme ich zurück?",
+    "Did I submit the insurance reward claim?",
+    "Today (2026-04-28) I finally uploaded the bonus application for dental check-ups and sport to TK, which gives 80 euros back."
+   ]
+  }
+ ],
+ "e097": [
+  {
+   "content": "Decided to keep my calendar strictly in Fastmail (along with my custom domain email rohan@kulkarni.dev) — moved off Google Calendar completely so client invites stop getting tangled with personal stuff.",
+   "questions": [
+    "Which calendar do I use?",
+    "What is my email address?",
+    "Where should meeting invitations be sent?"
+   ]
+  }
+ ],
+ "e098": [
+  {
+   "content": "東京の友達ハルカ（前の職場のデザイナー）が秋にミュンヘン出張で来るかもって。美味しいシュニッツェルじゃなくて、むしろバイエルンの地ビール園に連れてってほしいらしい。",
+   "questions": [
+    "ハルカは誰？",
+    "秋に来る予定の友達をどこに案内する？",
+    "Who wants to visit a beer garden?",
+    "My friend Haruka in Tokyo (a designer from my previous workplace) says she may come to Munich on a business trip in autumn, and rather than good schnitzel she wants to be taken to a Bavarian local beer garden."
+   ]
+  }
+ ],
+ "e099": [
+  {
+   "content": "पापा के दाहिने घुटने में काफी दर्द बढ़ गया था, ऑर्थोपेडिक डॉक्टर ने मई 2026 के आखिर में कीहोल सर्जरी (आर्थ्रोस्कोपी) की सलाह दी है। मैं जून में पहुँचूँगा तब तक वो फिजियो शुरू कर देंगे।",
+   "questions": [
+    "पिताजी का ऑपरेशन कब होना है?",
+    "पापा की तबीयत में क्या दिक्कत है?",
+    "What surgery was advised for my father?",
+    "The pain in Dad's right knee had grown a lot, the orthopaedic doctor has advised keyhole surgery (arthroscopy) at the end of May 2026, and by the time I arrive in June he will have started physiotherapy."
+   ]
+  }
+ ],
+ "e100": [
+  {
+   "content": "Tiny habit win: hit 4 consecutive Fridays with zero client calls.",
+   "questions": [
+    "Am I keeping my free day free?",
+    "How is my no-meetings habit going?",
+    "What streak was I proud of?"
+   ]
+  },
+  {
+   "content": "Nori now has 5 paying cafes and I added CSV export for accountants because Café Lotta's bookkeeper asked for it.",
+   "questions": [
+    "How many customers does my product have?",
+    "Why did I build the spreadsheet download?",
+    "What feature did a customer ask for?"
+   ]
+  }
+ ],
+ "e101": [
+  {
+   "content": "Qué noche tan bonita en el Prinzregententheater escuchando a Silvia Pérez Cruz. Sofía casi llora en 'Vestida de nit'. Después cenamos tapas rápidas cerca de Friedensengel.",
+   "questions": [
+    "¿Cómo fue el concierto?",
+    "¿Qué canción emocionó a Sofía?",
+    "How was the night at the theatre?",
+    "What a lovely night at the Prinzregententheater listening to Silvia Pérez Cruz: Sofía almost cried at 'Vestida de nit', and afterwards we had quick tapas near the Friedensengel."
+   ]
+  }
+ ],
+ "e102": [
+  {
+   "content": "Bought a Keychron K2 mechanical keyboard with brown switches for my desk setup — my MacBook keyboard was giving my wrists grief on long Kestrel coding days.",
+   "questions": [
+    "What do I type on at my desk?",
+    "What did I do about wrist pain from typing?",
+    "Which external keyboard did I buy?"
+   ]
+  }
+ ],
+ "e103": [
+  {
+   "content": "Unglaublich, irgendein Idiot hat heute Nacht mein Fahrrad aus dem Hinterhof geklaut — Schloss einfach durchgekniffen. Anzeige bei der Polizeiinspektion 15 in Sendling ist raus, mal sehen ob die Hausratversicherung zahlt.",
+   "questions": [
+    "Wo habe ich den Fahrraddiebstahl angezeigt?",
+    "Was ist mit meinem alten Rad passiert?",
+    "Welche Versicherung soll für den Diebstahl zahlen?",
+    "Was my bike stolen, and where did I report it?",
+    "Unbelievably, some idiot stole my bicycle from the back courtyard last night by cutting through the lock, I have filed a report with Police Inspection 15 in Sendling, and we will see whether the household contents insurance pays."
+   ]
+  }
+ ],
+ "e104": [
+  {
+   "content": "Got a monthly flex-desk pass at Smartvillage Bogenhausen for days when the apartment feels too cramped. Good espresso bar there, even if the U4 commute takes 25 minutes.",
+   "questions": [
+    "Where can I work when home feels too small?",
+    "Which coworking space did I sign up for?",
+    "How long is the ride to my coworking desk?"
+   ]
+  }
+ ],
+ "e105": [
+  {
+   "content": "Picked up a matte-black Cube Nuroad Pro gravel bike to get around town again, plus a heavy Abus Granit XPlus 540 U-lock that weighs like two kilos. Never trusting a cheap cable lock again.",
+   "questions": [
+    "What bike do I ride now?",
+    "Which lock do I use for my bicycle?",
+    "What did I buy to replace my transport in the city?",
+    "What kind of lock do I refuse to rely on?"
+   ]
+  }
+ ],
+ "e106": [
+  {
+   "content": "Radhaus Sendling — Rechnung #RS-2026-0814\nKunde: Rohan Kulkarni\nArtikel: Cube Nuroad Pro (RH 56, matte black) — 1.199,00 EUR\nZubehör: Abus Granit XPlus 540 — 89,90 EUR\nErster kostenloser Sicherheitscheck nach 300 km.",
+   "source": "invoice from Radhaus Sendling",
+   "questions": [
+    "Was hat mein Fahrrad gekostet?",
+    "Welche Rahmenhöhe hat mein Rad?",
+    "Wann ist der erste Sicherheitscheck fällig?",
+    "Where did I buy my bike and what did I pay?",
+    "Radhaus Sendling invoice #RS-2026-0814 for customer Rohan Kulkarni: Cube Nuroad Pro (frame size 56, matte black) 1,199.00 EUR, accessory Abus Granit XPlus 540 lock 89.90 EUR, first free safety check after 300 km."
+   ]
+  }
+ ],
+ "e107": [
+  {
+   "content": "Migrated Nori's production box to helio-2 in Hetzner's Nuremberg datacenter (CPX31, 8GB RAM, NVMe). The old Falkenstein box was hitting swap whenever two cafes uploaded receipt PDFs at once.",
+   "questions": [
+    "Which server runs Nori in production?",
+    "Why did I move Nori off the old machine?",
+    "Where is Nori hosted and with what specs?"
+   ]
+  }
+ ],
+ "e108": [
+  {
+   "content": "Llevamos días planeando un puente largo en octubre para desconectar — hemos apuntado San Sebastián para comer pintxos en la Parte Vieja y pasear por la Concha.",
+   "questions": [
+    "¿Qué escapada teníamos pensada para otoño?",
+    "¿Dónde queríamos ir a comer pintxos?",
+    "What trip were we planning for October?",
+    "We have been planning a long weekend in October for days to switch off, and have noted San Sebastián to eat pintxos in the Parte Vieja and stroll along La Concha."
+   ]
+  }
+ ],
+ "e109": [
+  {
+   "content": "Kestrel's staging ClickHouse node died from a bad NVMe controller overnight, so Hannah spun up kestrel-stg-07.eu-central.internal. Updated my local SSH config and smoke tests to point there.",
+   "questions": [
+    "What is the current Kestrel staging host?",
+    "Why did the staging database machine get replaced?",
+    "Who set up the new test server for Kestrel?"
+   ]
+  }
+ ],
+ "e110": [],
+ "e111": [
+  {
+   "content": "夏の日本行き航空券を取った！8月6日に羽田着、最初の5日間は東京でSoraPayのワークショップ、そのあと新幹線で金沢に行って佐藤健二の展示を手伝って、最後に京都に3泊する予定。",
+   "questions": [
+    "日本にはいつ到着する？",
+    "夏の旅行の行程はどうなっている？",
+    "金沢では誰を手伝う予定？",
+    "What is my itinerary for the Japan trip?",
+    "I got the flight ticket to Japan for the summer: arriving at Haneda on 6 August, first 5 days at a SoraPay workshop in Tokyo, then by shinkansen to Kanazawa to help with Kenji Sato's exhibition, and finally 3 nights in Kyoto."
+   ]
+  }
+ ],
+ "e112": [
+  {
+   "content": "With sunrise hitting 5:30am now I'm waking up at 6:30am easily — gets me an hour of quiet Nori coding before client Slack even flickers.",
+   "questions": [
+    "What time do I get up these days?",
+    "When do I get quiet time for my side project?",
+    "What does my morning routine look like?"
+   ]
+  }
+ ],
+ "e113": [
+  {
+   "content": "Mi profesora de Córdoba se tomó baja por maternidad, así que hoy tuve mi primera clase de conversación en español con Diego, un profe de Ciudad de México. Qué buen rollo tiene, me corrigió un montón de falsos amigos.",
+   "questions": [
+    "¿Quién me da clases de conversación en español?",
+    "¿Por qué cambié de profesora?",
+    "Who is my Spanish tutor?",
+    "My teacher from Córdoba went on maternity leave, so today I had my first Spanish conversation class with Diego, a teacher from Mexico City, who is great fun and corrected lots of false friends."
+   ]
+  }
+ ],
+ "e115": [
+  {
+   "content": "Ugh, got the rejection email from FinBridge in Dublin for their Staff Distributed Systems role after five rounds. Honestly stung more than I expected, even though I wasn't sure I wanted to leave consulting.",
+   "questions": [
+    "How did my job application in Ireland go?",
+    "Which company turned me down?",
+    "How did I feel about possibly leaving freelance consulting?"
+   ]
+  }
+ ],
+ "e116": [
+  {
+   "content": "Ordered a weird wooden kneeling chair from a late-night Instagram ad thinking it would magically fix my posture. Sitting on it felt like medieval torture after 20 minutes, boxed it right back up.",
+   "questions": [
+    "Did the kneeling chair work for me?",
+    "What did I send back that was meant to help my posture?",
+    "Which seating idea should I not try again?"
+   ]
+  }
+ ],
+ "e117": [
+  {
+   "content": "Knee flared up hard after a 12k test run yesterday. Stefan told me to forget the half marathon this year, so my October race goal is a clean 10k instead — no heroics.",
+   "questions": [
+    "What race distance am I aiming for this autumn?",
+    "Why did I drop the half marathon?",
+    "Which injury is limiting my running?"
+   ]
+  }
+ ],
+ "e118": [
+  {
+   "content": "पापा की आर्थ्रोस्कोपी सर्जरी पुणे के दीनानाथ मंगेशकर हॉस्पिटल में बिना किसी दिक्कत के हो गई। डॉक्टर ने कहा कि चार हफ्ते में वो फिर से आराम से टहल सकेंगे।",
+   "questions": [
+    "पापा का ऑपरेशन किस अस्पताल में हुआ था?",
+    "पापा कब तक फिर से चल पाएँगे?",
+    "How did Dad's knee surgery go?",
+    "Dad's arthroscopy surgery was done without any trouble at Deenanath Mangeshkar Hospital in Pune, and the doctor said he will be able to walk comfortably again in four weeks."
+   ]
+  }
+ ],
+ "e119": [
+  {
+   "content": "Von: Sabine Krämer (Café Lotta) <sabine@cafelotta-muc.example>\nBetreff: Feedback zu Nori\nHallo Rohan, der CSV-Export hat unserem Steuerbüro heute zwei Stunden Arbeit gespart! Ein Wunsch noch: könnten wir Lieferantenpreise auch pro Kilogramm statt nur pro Packung eingeben? Liebe Grüße, Sabine",
+   "source": "mail from Sabine Krämer of Café Lotta",
+   "questions": [
+    "Welches Feature hat sich Café Lotta gewünscht?",
+    "Was sagen Kunden über den CSV-Export?",
+    "Wer ist die Ansprechperson bei Café Lotta?",
+    "What feedback did a cafe give about Nori?",
+    "Mail from Sabine Krämer (Café Lotta) to Rohan, subject 'Feedback on Nori': the CSV export saved their tax office two hours of work today, and she asks whether supplier prices could also be entered per kilogram instead of only per pack."
+   ]
+  }
+ ],
+ "e120": [
+  {
+   "content": "Dropped the note app experiment and moved everything into iA Writer backed by a plain synced folder so my ThinkPad on Fedora sees the exact same markdown files without export scripts.",
+   "questions": [
+    "Where do I keep my notes?",
+    "Which writing app do I use across my computers?",
+    "What operating system is on my ThinkPad?"
+   ]
+  }
+ ],
+ "e122": [
+  {
+   "content": "Sofía firmó hoy la beca de diseño urbano en Madrid — se muda el 10 de julio a un estudio en Chamberí. Hemos decidido intentarlo a distancia, turnándonos vuelos cada tres semanas.",
+   "questions": [
+    "¿Cuándo se muda Sofía y a qué barrio?",
+    "¿Por qué se va Sofía a Madrid?",
+    "¿Cómo vamos a llevar la relación a distancia?",
+    "When is Sofía moving to Madrid?",
+    "Sofía signed the urban design grant in Madrid today and moves on 10 July to a studio in Chamberí, and we have decided to try long distance, taking turns flying every three weeks."
+   ]
+  }
+ ],
+ "e124": [
+  {
+   "content": "Swapped my monthly coffee bean delivery to Machhörndl out of Nuremberg — their washed Colombian pink bourbon is unreal on V60.",
+   "questions": [
+    "Which roaster sends me coffee every month?",
+    "What beans did I love for pour-over?",
+    "Where do my coffee beans come from now?"
+   ]
+  }
+ ],
+ "e125": [
+  {
+   "content": "Habe die Laufsohlen auf Empfehlung von Physio Stefan gewechselt — laufe jetzt in Brooks Glycerin GTS 21 für mehr Führung am linken Knie.",
+   "questions": [
+    "In welchen Schuhen laufe ich jetzt?",
+    "Welches Knie braucht mehr Stabilität?",
+    "Wer hat mir den Schuhwechsel empfohlen?",
+    "Which running shoes do I wear?",
+    "I changed my running shoes on Physio Stefan's advice and now run in Brooks Glycerin GTS 21 for more support for my left knee."
+   ]
+  }
+ ],
+ "e127": [
+  {
+   "content": "SoraPayの決済チームで、請求書PDF生成をNodeのPuppeteerからTypstに書き換えた。メモリ消費が10分の1になって、生成も0.2秒で終わる。これは今年一番気持ちいいリファクタリングだったかも。",
+   "questions": [
+    "請求書のPDFは何で作っている？",
+    "Puppeteerをやめた効果は？",
+    "SoraPayで一番気持ちよかった改善は？",
+    "What did we replace Puppeteer with for invoice PDFs?",
+    "In the SoraPay payments team I rewrote invoice PDF generation from Node's Puppeteer to Typst, memory use fell to a tenth and generation now finishes in 0.2 seconds, which may be the most satisfying refactoring of the year."
+   ]
+  }
+ ],
+ "e128": [
+  {
+   "content": "Gave up on the Bogenhausen flex-desk — 50 minutes round-trip on the U-Bahn killed my morning momentum. I'm working two days a week from Werk1 near Ostbahnhof instead, right next to my climbing gym.",
+   "questions": [
+    "Where do I cowork now?",
+    "Why did I quit the desk in Bogenhausen?",
+    "How many days a week do I work outside the flat?"
+   ]
+  }
+ ],
+ "e129": [],
+ "e130": [
+  {
+   "content": "पुणे पहुँच गया! मुंबई एयरपोर्ट से एक्सप्रेसवे पर दो घंटे में घर आ गया। मम्मी ने आते ही गरमागरम पोहा और अदरक वाली चाय बनाई — बारिश की पहली बौछार भी शुरू हो गई।",
+   "questions": [
+    "मैं घर (पुणे) कब और कैसे पहुँचा?",
+    "मम्मी ने आते ही क्या बनाया था?",
+    "When did I travel home to Pune?",
+    "I have reached Pune: it took two hours home from Mumbai airport by the expressway, Mum made hot poha and ginger tea as soon as I arrived, and the first shower of the rains began too."
+   ]
+  }
+ ],
+ "e131": [
+  {
+   "content": "आज एक डरावना वाकया हुआ: आरव ने तिल की चिक्की खाई और उसके होंठ सूज गए और चेहरे पर लाल दाने आ गए। डॉक्टर ने टेस्ट के बाद बताया कि आरव को तिल (सेसम) से एलर्जी है। अब पूरे घर में तिल वाली चीज़ें अलग रखनी पड़ेंगी।",
+   "questions": [
+    "आरव को किस चीज़ से एलर्जी है?",
+    "आरव को क्या खाने को नहीं देना चाहिए?",
+    "Which food is unsafe for Aarav?",
+    "What should I check before cooking for the family?",
+    "A scary thing happened today: Aarav ate sesame chikki, his lips swelled and red rashes came out on his face, and after a test the doctor said Aarav is allergic to sesame, so sesame items must now be kept apart in the whole house."
+   ]
+  }
+ ],
+ "e132": [
+  {
+   "content": "Parents' 35th anniversary dinner tonight at Shabree on FC Road — pure Maharashtrian thali, whole family including Meera and Aarav flew in from Hyderabad. Gave Mom and Dad a framed print from my old Kyoto trip.",
+   "questions": [
+    "Where did we celebrate my parents' wedding anniversary?",
+    "How many years have Mom and Dad been married?",
+    "What present did I give my parents?",
+    "Where do Meera and Aarav live?"
+   ]
+  }
+ ],
+ "e134": [
+  {
+   "content": "Dr. Deshpande Physio Clinic (Pune) — Home Exercise Sheet for Mr. Arvind Kulkarni: 1) Quad sets 3x15 twice daily, 2) Straight-leg raises without weights, 3) Ice right knee for 15 minutes after evening walk. Avoid squatting until August review.",
+   "source": "exercise sheet from Dr. Deshpande Physio Clinic, Pune",
+   "questions": [
+    "What exercises is Arvind Kulkarni supposed to do?",
+    "Which movement should he avoid for now?",
+    "Which physio clinic is treating the knee?"
+   ]
+  }
+ ],
+ "e135": [
+  {
+   "content": "मीरा ने बताया कि वो हैदराबाद में सितंबर की 5K दौड़ की तैयारी कर रही है। वो अपने ऑफिस में प्रोडक्ट टीम के लिए पूरा काम Notion में चलाती है।",
+   "questions": [
+    "मीरा किस दौड़ की तैयारी कर रही है?",
+    "मीरा ऑफिस में कौन सा टूल इस्तेमाल करती है?",
+    "What is Meera training for?",
+    "Meera said that she is preparing for a 5K run in Hyderabad in September, and that in her office she runs all the work for the product team in Notion."
+   ]
+  }
+ ],
+ "e136": [
+  {
+   "content": "Shipped per-kilogram supplier pricing in Nori that Café Lotta requested.",
+   "questions": [
+    "Did we build what Café Lotta asked for?",
+    "Can Nori handle supplier prices by weight?",
+    "What did I release from Pune?"
+   ]
+  },
+  {
+   "content": "Working remote from Pune for a few days, I noticed 9-to-5 overlap with Kestrel is way easier from India in the afternoon than I thought.",
+   "questions": [
+    "Can I work for Kestrel from India?",
+    "How do the time zones fit when I work from Pune?",
+    "Is remote work from my parents' city practical?"
+   ]
+  }
+ ],
+ "e137": [
+  {
+   "content": "プネーからSoraPayの定例に参加。高橋健二さんから「8月の東京ワークショップでは不正検知のルールエンジン設計を一緒にやりたい」って。面白そう。",
+   "questions": [
+    "東京ワークショップで何をする予定？",
+    "不正検知の設計に誘ってくれたのは誰？",
+    "What did Takahashi want to work on with me in August?",
+    "Joined SoraPay's regular meeting from Pune; Kenji Takahashi said he wants to work together on the fraud detection rule engine design at the Tokyo workshop in August, which sounds interesting."
+   ]
+  }
+ ],
+ "e138": [
+  {
+   "content": "Remembered my dad's favorite chai trick while watching him make it this morning: crush green cardamom pods with the skin on and boil the ginger for a full two minutes before adding tea leaves.",
+   "questions": [
+    "How does Dad make his tea?",
+    "What is the trick for good chai?",
+    "How long should the ginger boil?"
+   ]
+  }
+ ],
+ "e139": [
+  {
+   "content": "Wieder zurück in München nach der Indien-Reise. Jetlag hält sich in Grenzen, aber mein Kühlschrank ist komplett leer — erstmal Brötchen bei Julius Brantner holen.",
+   "questions": [
+    "Wann bin ich aus Indien zurückgekommen?",
+    "Wo hole ich meine Brötchen?",
+    "When did I return to Munich from India?",
+    "I am back in Munich after the India trip; the jet lag is bearable but my fridge is completely empty, so first I am getting rolls from Julius Brantner."
+   ]
+  }
+ ],
+ "e140": [
+  {
+   "content": "Kestrel Q2 retrospective done. Big lesson from the ClickHouse project: our initial schema had 14 materialized views that slowed inserts down by 3x — trimming down to 3 rollups fixed it.",
+   "questions": [
+    "What did we learn from the ClickHouse work?",
+    "Why were database writes so slow at Kestrel?",
+    "How many rollups did we keep?"
+   ]
+  },
+  {
+   "content": "Hannah took over technical sign-off for Kestrel for Q3, so I agreed to stay on 2 days a week through September.",
+   "questions": [
+    "How long am I committed to Kestrel?",
+    "Who approves technical decisions at Kestrel now?",
+    "How many days a week do I give Kestrel?"
+   ]
+  }
+ ],
+ "e141": [
+  {
+   "content": "Swapped out the Keychron on my desk for an HHKB Professional Hybrid Type-S that I picked up second-hand from a developer in Schwabing. Topre switches feel like typing on rain.",
+   "questions": [
+    "Which keyboard do I use now?",
+    "What replaced my Keychron?",
+    "Where did I get the used keyboard?"
+   ]
+  }
+ ],
+ "e142": [
+  {
+   "content": "Embalando cajas en el piso de Sofía en Schwabing — qué raro ver las estanterías vacías. Me dejó su planta de monstera para que la cuide en mi salón mientras está en Madrid.",
+   "questions": [
+    "¿De quién es la monstera que tengo en el salón?",
+    "¿Qué me dejó Sofía antes de irse?",
+    "Whose plant am I looking after?",
+    "I am packing boxes in Sofía's flat in Schwabing, where it is strange to see the shelves empty; she left me her monstera plant to look after in my living room while she is in Madrid."
+   ]
+  }
+ ],
+ "e143": [
+  {
+   "content": "Booked a tiny celebration for Nori: hit 11 paying cafes this week (319 EUR MRR)!",
+   "questions": [
+    "How many customers did Nori have in late June?",
+    "What was Nori's monthly revenue?",
+    "What milestone did I celebrate?"
+   ]
+  },
+  {
+   "content": "Added a simple rule for Nori support — never build a feature requested by only one cafe unless two others confirm they'd use it too.",
+   "questions": [
+    "When do I agree to build a customer's request?",
+    "What is my rule for one-off feature asks?",
+    "How do I decide what goes into Nori?"
+   ]
+  }
+ ],
+ "e144": [
+  {
+   "content": "金沢の宿を予約した。ひがし茶屋街の近くの小さなゲストハウス『白梅庵』に3泊。佐藤健二が車で能登の窯元も案内してくれるらしい。",
+   "questions": [
+    "金沢ではどこに泊まる？",
+    "能登の窯元には誰が連れて行ってくれる？",
+    "Where am I staying in Kanazawa?",
+    "I booked a place to stay in Kanazawa: 3 nights at a small guesthouse called Hakubaian near the Higashi Chaya district, and Kenji Sato will apparently also drive me around the pottery kilns in Noto."
+   ]
+  }
+ ],
+ "e145": [
+  {
+   "content": "Heute Post von Vermieter Lukas Weber bekommen: Mieterhöhung ab September auf 1.490 EUR warm wegen 'Mietspiegel-Anpassung'. Für eine schlecht isolierte Altbauwohnung an der lauten Lindwurmstraße zahle ich das nicht — ich schaue mich nach einer ruhigeren Wohnung um.",
+   "questions": [
+    "Warum suche ich eine neue Wohnung?",
+    "Wie hoch sollte die neue Miete werden?",
+    "Wer ist mein Vermieter in der Lindwurmstraße?",
+    "Why did I decide to move out?",
+    "Today I got a letter from my landlord Lukas Weber announcing a rent increase from September to 1,490 EUR including utilities because of a 'rent index adjustment'; I will not pay that for a poorly insulated old-building flat on the noisy Lindwurmstraße, so I am looking for a quieter flat."
+   ]
+  }
+ ],
+ "e146": [
+  {
+   "content": "Decided to keep Kagi as my search engine for another full year (annual billing saved 20 bucks).",
+   "questions": [
+    "Which search engine do I pay for?",
+    "Is my search subscription billed monthly or yearly?",
+    "Did I renew Kagi?"
+   ]
+  },
+  {
+   "content": "Turned off all news alerts on my phone — checking headlines once at lunch is plenty.",
+   "questions": [
+    "How do I keep up with the news?",
+    "Why don't I get breaking news notifications?",
+    "When in the day do I read headlines?"
+   ]
+  }
+ ],
+ "e147": [
+  {
+   "content": "विक्रम काका ने फिर व्हाट्सऐप पर होमियोपैथी के नुस्खे भेजे, इस बार घुटने के दर्द के लिए। मैंने बस हाथ जोड़ने वाला इमोजी भेज दिया।",
+   "questions": [
+    "विक्रम काका अक्सर क्या भेजते रहते हैं?",
+    "मैं उनके नुस्खों का जवाब कैसे देता हूँ?",
+    "Which relative keeps sending remedies?",
+    "Uncle Vikram sent homeopathy remedies on WhatsApp again, this time for knee pain; I just replied with a folded-hands emoji."
+   ]
+  }
+ ],
+ "e148": [
+  {
+   "content": "Caught up with Vicky (Vikram Mehta from Berlin) on a quick call — his photo exhibition at C/O Berlin got extended through August, and he's thinking of switching from Leica to medium-format film.",
+   "questions": [
+    "Who is Vicky?",
+    "What is my photographer friend in Berlin up to?",
+    "Until when could one see Vikram Mehta's show?",
+    "Which camera change is Vicky considering?"
+   ]
+  }
+ ],
+ "e149": [
+  {
+   "content": "小川洋子の小説を読み終えた。次は村上春樹の『風の歌を聴け』を旅行用の文庫本で買っておいた。",
+   "questions": [
+    "次に読む本は何？",
+    "最近どの作家を読み終えた？",
+    "旅行に持っていく文庫本は？",
+    "What am I reading next?",
+    "I finished reading Yoko Ogawa's novel, and next I bought a paperback of Haruki Murakami's 'Hear the Wind Sing' to take on the trip."
+   ]
+  }
+ ],
+ "e150": [
+  {
+   "content": "Cenamos en el restaurante vietnamita 'An Nam' en Sendling como despedida suave antes de que Sofía vuele la semana que viene. Pedimos pho de ternera y rollitos de verano sin cacahuetes ni gambas.",
+   "questions": [
+    "¿Dónde cenamos para despedir a Sofía?",
+    "¿Qué pedimos sin cacahuetes ni gambas?",
+    "Which Vietnamese place did we go to?",
+    "We had dinner at the Vietnamese restaurant 'An Nam' in Sendling as a gentle farewell before Sofía flies next week; we ordered beef pho and summer rolls without peanuts or prawns."
+   ]
+  }
+ ],
+ "e151": [
+  {
+   "content": "Parked my emergency cash in DKB Tagesgeld at 2.1% interest for now, though I know there are better promo rates around.",
+   "questions": [
+    "Where is my emergency fund?",
+    "What interest do my savings earn?",
+    "Which bank holds my rainy-day money?"
+   ]
+  }
+ ],
+ "e152": [
+  {
+   "content": "Finally pulled the trigger on an espresso setup at home — a Niche Zero grinder and a Lelit Mara X machine arrived today. Counter space is gone, happiness is up 400%.",
+   "questions": [
+    "What coffee machine do I own?",
+    "Which grinder do I have at home?",
+    "When did I set up espresso in my kitchen?"
+   ]
+  }
+ ],
+ "e153": [
+  {
+   "content": "Lelit Mara X Quick Dial-In Notes: Keep brew switch in coffee-priority mode (switch position I), aim for 18g in / 38g out in 29 seconds for light-medium roasts, and backflush with Cafiza every 50 shots.",
+   "source": "web page",
+   "questions": [
+    "How do I dial in my espresso machine?",
+    "What dose and yield should I aim for?",
+    "How often should the Mara X be cleaned?"
+   ]
+  }
+ ],
+ "e154": [
+  {
+   "content": "Aktuell habe ich in der Lindwurmstraße noch M-net Glasfaser 100 Mbit für 34,90 EUR — läuft rocksolid, schade dass ich den Vertrag beim Umzug wahrscheinlich ummelden muss.",
+   "questions": [
+    "Welchen Internetanbieter habe ich in der Lindwurmstraße?",
+    "Was kostet mein Internetvertrag?",
+    "Was muss ich beim Umzug noch regeln?",
+    "What internet plan did I have at the old flat?",
+    "At Lindwurmstraße I currently still have M-net fibre at 100 Mbit for 34.90 EUR, which runs rock solid; it is a pity that I will probably have to transfer the contract when I move."
+   ]
+  }
+ ],
+ "e155": [
+  {
+   "content": "Using Plausible Cloud for Nori's marketing site analytics right now — privacy-friendly and clean, paying 9 EUR/month.",
+   "questions": [
+    "How do I track visitors on Nori's website?",
+    "What does Nori's web statistics tool cost?",
+    "Which analytics service am I using?"
+   ]
+  }
+ ],
+ "e156": [
+  {
+   "content": "Lukas Brandt just failed his motorcycle exam and was super bummed, so I told him not to sweat it — took me three tries to finally get my German license.",
+   "questions": [
+    "How many attempts did I need for my German licence?",
+    "Which friend failed a motorbike test?",
+    "What did I tell Lukas Brandt to cheer him up?"
+   ]
+  }
+ ],
+ "e157": [
+  {
+   "content": "Cancelled my Spotify subscription and switched my music library to Tidal HiFi because the lossless ambient playlists sound noticeably cleaner on my Sennheiser HD 650s.",
+   "questions": [
+    "Which music streaming service do I pay for?",
+    "Why did I leave Spotify?",
+    "What headphones do I own?"
+   ]
+  }
+ ],
+ "e158": [
+  {
+   "content": "Acompañé a Sofía al aeropuerto esta mañana para su vuelo a Madrid. Me dio una pena enorme verla pasar el control de seguridad, pero en dos semanas bajo a ver su nuevo estudio.",
+   "questions": [
+    "¿Cuándo se fue Sofía a Madrid?",
+    "¿Cuándo voy a visitarla?",
+    "When did I see Sofía off at the airport?",
+    "I went with Sofía to the airport this morning for her flight to Madrid; it made me very sad to see her go through security, but in two weeks I am going down to see her new studio flat."
+   ]
+  }
+ ],
+ "e159": [
+  {
+   "content": "Ugh, booked a refundable boutique hotel in Kyoto called 'Kamo River Suites' for August and then realized it was a scammy non-refundable rate in the fine print — managed to get my card issuer to reverse it.",
+   "questions": [
+    "Which Kyoto hotel should I avoid?",
+    "Did I get my money back for the Kyoto booking?",
+    "What went wrong with my August hotel reservation?"
+   ]
+  }
+ ],
+ "e160": [
+  {
+   "content": "Ditched Zen after it ate 9GB of RAM during a Kestrel screen-share. Back on Brave on both Mac and Fedora with all the crypto junk toggled off.",
+   "questions": [
+    "Which web browser do I use?",
+    "Why did I stop using Zen?",
+    "How is Brave set up on my computers?"
+   ]
+  }
+ ],
+ "e162": [],
+ "e163": [
+  {
+   "content": "पापा से बात हुई — सर्जरी के बाद अब वो बिना छड़ी के पूरे प्रभात रोड का चक्कर लगा लेते हैं! मम्मी ने कहा कि उनका शुगर लेवल भी पिछले महीने से बेहतर आया है।",
+   "questions": [
+    "सर्जरी के बाद पापा की तबीयत कैसी है?",
+    "पापा का शुगर लेवल कैसा चल रहा है?",
+    "Can Dad walk without a stick now?",
+    "I talked with Dad: after the surgery he can now walk the whole round of Prabhat Road without a stick, and Mum said his sugar level is also better than last month."
+   ]
+  }
+ ],
+ "e164": [
+  {
+   "content": "Started climbing at Einstein Boulderhalle in Werksviertel instead — Lukas Brandt climbs there on Wednesdays and the slab routes are way more creative.",
+   "questions": [
+    "Where do I go bouldering?",
+    "Who can I climb with midweek?",
+    "Why did I switch climbing gyms?"
+   ]
+  }
+ ],
+ "e165": [
+  {
+   "content": "Mi profe de México consiguió un puesto a tiempo completo en un instituto y dejó iTalki, así que ahora practico español los lunes con Valeria, una profe de Buenos Aires. Qué difícil pillarle el voseo al principio.",
+   "questions": [
+    "¿Con quién practico español ahora?",
+    "¿Qué día tengo clase?",
+    "¿Por qué dejé las clases con el profe mexicano?",
+    "Who teaches me Spanish now?",
+    "My Spanish teacher from Mexico got a full-time job at a school and left iTalki, so now I practise Spanish on Mondays with Valeria, a teacher from Buenos Aires; her voseo was very hard to get used to at first."
+   ]
+  }
+ ],
+ "e166": [
+  {
+   "content": "Mateo: Si vas a ver a Sofía a Madrid este finde, pásate por el Mercado de Vallehermoso en Chamberí — en el puesto de Tripea hacen un ceviche increíble (dile sin mariscos para Sofía, tienen versión de corvina sola).",
+   "source": "message from Mateo",
+   "questions": [
+    "¿Dónde comer ceviche en Chamberí?",
+    "¿Qué recomendó Mateo para Madrid?",
+    "¿Qué no puede llevar el ceviche de Sofía?",
+    "Which food stall did Mateo recommend in Madrid?",
+    "Mateo: If you are going to see Sofía in Madrid this weekend, stop by the Mercado de Vallehermoso in Chamberí, where the Tripea stall makes an amazing ceviche (ask for it without seafood for Sofía; they have a version with only corvina)."
+   ]
+  }
+ ],
+ "e167": [
+  {
+   "content": "Finde en Madrid con 39 grados a la sombra! El estudio de Sofía en Chamberí es precioso pero se nota que su vida entera está girando hacia su grupo del CSIC aquí. Nos reímos mucho pero hubo ratos raros.",
+   "questions": [
+    "¿Cómo fue el fin de semana visitando a Sofía?",
+    "¿Con qué grupo trabaja Sofía en Madrid?",
+    "How did my visit to Madrid feel?",
+    "Weekend in Madrid with 39 degrees in the shade; Sofía's studio flat in Chamberí is lovely but you can tell her whole life is now turning towards her CSIC group here, and we laughed a lot but there were some odd moments."
+   ]
+  }
+ ],
+ "e169": [
+  {
+   "content": "Phone battery finally hit 0% twice in one day on the S-Bahn, so I caved and picked up a black titanium iPhone 16 Pro. First iPhone in six years, camera is genuinely absurd.",
+   "questions": [
+    "What phone do I have?",
+    "Why did I replace my old mobile?",
+    "How long had it been since I used an Apple phone?"
+   ]
+  }
+ ],
+ "e170": [
+  {
+   "content": "Habe mein Tagesgeld heute von der DKB zur ING DiBa (Extra-Konto) verschoben — 3,3% Aktionszins und deutlich übersichtlichere App.",
+   "questions": [
+    "Wo liegt mein Tagesgeld jetzt?",
+    "Welchen Zins bekomme ich auf meine Ersparnisse?",
+    "Warum bin ich von der DKB weg?",
+    "Where is my emergency savings money now?",
+    "Today I moved my instant-access savings from DKB to ING DiBa (Extra-Konto), with a 3.3% promotional interest rate and a much clearer app."
+   ]
+  }
+ ],
+ "e171": [
+  {
+   "content": "Kestrel update: we tested batching telemetry ingestion with Kafka vs plain HTTP zstd streams into ClickHouse — zstd HTTP won hands-down on ops simplicity and handles 80k events/sec without a broker to babysit.",
+   "questions": [
+    "Why don't we use Kafka at Kestrel?",
+    "How does telemetry get into ClickHouse?",
+    "What throughput can our ingestion handle?"
+   ]
+  }
+ ],
+ "e172": [
+  {
+   "content": "Wohnungsbesichtigung in der Kazmairstraße 41 (Schwanthalerhöhe) war ein Volltreffer: ruhiger Innenhof, Balkon nach Westen, trockener Fahrradkeller und sehr sympathische Vermieterin Frau Monika Berger. Bewerbungsmappe direkt abgegeben.",
+   "questions": [
+    "Welche Wohnung hat mir bei der Besichtigung gefallen?",
+    "Wer ist die Vermieterin in der Kazmairstraße?",
+    "Wo kann ich dort mein Rad abstellen?",
+    "Which flat did I apply for?",
+    "The flat viewing at Kazmairstraße 41 (Schwanthalerhöhe) was a perfect hit: quiet inner courtyard, west-facing balcony, dry bike cellar and a very likeable landlady, Ms Monika Berger; I handed in my application folder right away."
+   ]
+  }
+ ],
+ "e173": [],
+ "e174": [
+  {
+   "content": "羽田に着いてそのまま水道橋の『ホテル庭東京』にチェックイン。湿気がすごくて駅からの5分で汗だく。夜は神保町でつけ麺を食べて早寝する。",
+   "questions": [
+    "東京ではどのホテルに泊まった？",
+    "到着した夜は何を食べた？",
+    "Which hotel did I stay at in Tokyo?",
+    "I arrived at Haneda and checked straight into Hotel Niwa Tokyo in Suidobashi; it is so humid that the 5-minute walk from the station left me drenched in sweat, and tonight I will eat tsukemen in Jimbocho and go to bed early."
+   ]
+  }
+ ],
+ "e175": [
+  {
+   "content": "SoraPayの東京ワークショップ2日目。不正検知ルールエンジンは独自DSLを作らず、GoにCEL（Common Expression Language）を埋め込む設計で決まった。型安全でサンドボックス実行できるし、非エンジニアでも読みやすい。",
+   "questions": [
+    "不正検知のルールエンジンはどう設計した？",
+    "独自DSLを作らなかった理由は？",
+    "What did we decide for the fraud rules engine?",
+    "Day 2 of SoraPay's Tokyo workshop: we decided the fraud detection rule engine will not use a custom DSL but will embed CEL (Common Expression Language) in Go, which is type-safe, can run sandboxed and is easy to read for non-engineers."
+   ]
+  }
+ ],
+ "e176": [
+  {
+   "content": "SoraPay 不正検知ワークショップ決定メモ（2026年8月9日）\n採用技術：Go + CEL（ルール評価レイテンシ目標 2ms以下）\n担当者：高橋健二（バックエンド）、山本美咲（リスク管理）、ロハン（設計レビュー）\n契約は10月末で一旦区切りとし、運用ハンドオフを完了させる。",
+   "source": "SoraPay workshop decision memo",
+   "questions": [
+    "ルール評価のレイテンシ目標は？",
+    "不正検知の担当者は誰？",
+    "SoraPayの契約はいつ終わる？",
+    "What was agreed at the SoraPay workshop and who owns what?",
+    "SoraPay fraud detection workshop decision memo (9 August 2026): technology adopted is Go + CEL (rule evaluation latency target 2 ms or less); people responsible are Kenji Takahashi (backend), Misaki Yamamoto (risk management) and Rohan (design review); the contract closes for now at the end of October, with the operations handoff completed."
+   ]
+  }
+ ],
+ "e177": [
+  {
+   "content": "Caught dinner in Shimokitazawa with Haruka — confirmed she's definitely coming to Munich for a design conference in October and wants to hit Augustiner-Keller beer garden while she's in town.",
+   "questions": [
+    "Who is visiting me in autumn?",
+    "Why is Haruka coming to Germany?",
+    "Where does Haruka want to go for beer?"
+   ]
+  }
+ ],
+ "e178": [
+  {
+   "content": "北陸新幹線で金沢に到着！ひがし茶屋街の『白梅庵』に荷物を置いて、佐藤健二の展示会場の設営を手伝った。夜はおでん屋『赤玉』で車麩と加賀棒茶割り。",
+   "questions": [
+    "金沢でおでんを食べた店は？",
+    "金沢に着いた日に何を手伝った？",
+    "What did I do on arriving in Kanazawa?",
+    "I arrived in Kanazawa on the Hokuriku Shinkansen, left my luggage at Hakubaian in Higashi Chaya and helped set up Kenji Sato's exhibition venue; in the evening I had kuruma-bu and Kaga bocha highballs at the oden restaurant Akadama."
+   ]
+  }
+ ],
+ "e179": [],
+ "e180": [
+  {
+   "content": "佐藤健二に能登の窯元まで車で連れて行ってもらって、一目惚れした九谷焼の青い湯呑みを一客買った。ミュンヘンに持って帰ってほうじ茶を飲む用にする。",
+   "questions": [
+    "能登で何を買った？",
+    "ほうじ茶はどの器で飲む？",
+    "Which piece of pottery did I bring home from Japan?",
+    "Kenji Sato drove me to the pottery kilns in Noto, and I bought one blue Kutani-ware teacup that I fell for at first sight; I will take it back to Munich to drink hojicha from it."
+   ]
+  }
+ ],
+ "e182": [
+  {
+   "content": "Quick afternoon in Kyoto — got completely drenched walking from Nanzen-ji to Philosopher's Path in a summer squall, dried off at Ippodo Tea with a bowl of thick koicha matcha.",
+   "questions": [
+    "What did I do in Kyoto?",
+    "Where did I have matcha after the rain?",
+    "Which walk did I get soaked on?"
+   ]
+  }
+ ],
+ "e183": [
+  {
+   "content": "जापान से वापस फ्लाइट में बैठने से पहले मम्मी के लिए क्योटो से एक बढ़िया माचा और होजिचा का गिफ्ट बॉक्स ले लिया। आरव के लिए शिंकान्सेन ट्रेन का छोटा मॉडल भी पैक किया है।",
+   "questions": [
+    "जापान से मम्मी के लिए क्या लाया?",
+    "आरव के लिए कौन सा तोहफ़ा लिया?",
+    "What presents did I bring back from Japan?",
+    "Before boarding the flight back from Japan I got a nice matcha and hojicha gift box from Kyoto for Mum, and I also packed a small Shinkansen train model for Aarav."
+   ]
+  }
+ ],
+ "e184": [
+  {
+   "content": "Von: Monika Berger <m.berger@haus-schwanthaler.example>\nBetreff: Zusage Wohnung Kazmairstraße 41\nLieber Herr Kulkarni, wir freuen uns, Ihnen die 2-Zimmer-Wohnung in der Kazmairstraße 41 (3. OG rechts) ab 01.09.2026 zuzusagen. Warmmiete: 1.420 EUR monatlich, Kaution 3 Kaltmieten. Schlüsselübergabe am 31.08. um 17 Uhr.",
+   "source": "mail from the landlord Monika Berger",
+   "questions": [
+    "Wann ist die Schlüsselübergabe?",
+    "Wie hoch ist die Miete und Kaution der neuen Wohnung?",
+    "In welchem Stock liegt meine neue Wohnung?",
+    "When can I move into the new flat and what does it cost?",
+    "From Monika Berger, subject: Confirmation for the flat at Kazmairstraße 41. Dear Mr Kulkarni, we are pleased to offer you the 2-room flat at Kazmairstraße 41 (3rd floor, right) from 01.09.2026; rent including utilities is 1,420 EUR per month, the deposit is 3 months' basic rent, and key handover is on 31.08. at 5 pm."
+   ]
+  }
+ ],
+ "e185": [
+  {
+   "content": "Back in Munich and signed the Kazmairstraße lease!",
+   "questions": [
+    "Did I get the new flat for good?",
+    "When did I sign the rental contract?",
+    "Which street am I moving to?"
+   ]
+  },
+  {
+   "content": "Swapped Nori's marketing analytics to a self-hosted Umami container on helio-2 — saves 9 EUR/month and took twenty minutes.",
+   "questions": [
+    "What tracks visitors on Nori's website now?",
+    "Did I drop Plausible?",
+    "What runs on helio-2 besides the app itself?"
+   ]
+  }
+ ],
+ "e186": [
+  {
+   "content": "Zahnarzt-Prophylaxe bei Dr. Anja Hofmann erledigt — die alte Füllung hinten links ist weiter stabil, muss nicht gebohrt werden.",
+   "questions": [
+    "Wer ist meine Zahnärztin?",
+    "Wie steht es um meine alte Füllung?",
+    "When did I last have my teeth cleaned and what was the result?",
+    "I had my preventive dental cleaning with Dr Anja Hofmann; the old filling at the back left is still stable and does not need drilling."
+   ]
+  }
+ ],
+ "e187": [
+  {
+   "content": "Got an inbound intro from Lukas Brandt to a Munich climate-tech startup called Bergwind Energy — they build wind-turbine sensor dashboards and need a backend architect starting in October.",
+   "questions": [
+    "How did I hear about Bergwind Energy?",
+    "What does the wind turbine company do?",
+    "Which new client lead came in?"
+   ]
+  }
+ ],
+ "e188": [
+  {
+   "content": "Anoche Sofía y yo tuvimos una llamada larguísima y muy honesta, y decidimos dejarlo. Ella ve su futuro en Madrid los próximos tres años y yo estoy echando raíces aquí en Múnich. Nos queremos mucho pero no tenía sentido alargarlo a fuerza de vuelos.",
+   "questions": [
+    "¿Sigo con Sofía?",
+    "¿Por qué terminamos la relación?",
+    "Did Sofía and I break up?",
+    "What is my relationship status?",
+    "Last night Sofía and I had a very long and very honest call and decided to break up; she sees her future in Madrid for the next three years and I am putting down roots here in Munich, and although we love each other very much it made no sense to drag it out with flights."
+   ]
+  }
+ ],
+ "e190": [
+  {
+   "content": "माँ को फोन पर बताया कि सोफिया और मैंने अलग होने का फैसला किया है। माँ ने बहुत समझदारी से सुना, कोई ज़्यादा सवाल नहीं पूछे — बस कहा कि सितंबर में नए घर में शिफ्ट होकर थोड़ा आराम करना।",
+   "questions": [
+    "क्या घर पर सोफिया के बारे में पता है?",
+    "ब्रेकअप सुनकर माँ ने क्या कहा?",
+    "Have I told my mother about the breakup?",
+    "I told Mum on the phone that Sofia and I have decided to separate; she listened very understandingly without asking many questions, and just said to move into the new home in September and rest a little."
+   ]
+  }
+ ],
+ "e191": [
+  {
+   "content": "Shipped Nori's recipe-margin alert feature today (emails cafe owners when milk or bean cost jumps >8%).",
+   "questions": [
+    "Does Nori warn owners about rising ingredient costs?",
+    "What triggers the margin email?",
+    "Which feature did I release in late August?"
+   ]
+  },
+  {
+   "content": "We're at 16 paying cafes now on Nori — slow and steady beats hype.",
+   "questions": [
+    "How many customers does Nori have?",
+    "How is Nori growing?",
+    "What was the cafe count at the end of August?"
+   ]
+  }
+ ],
+ "e192": [
+  {
+   "content": "SoraPay weekly check-in moved from Friday mornings to Wednesday 9am CET (4pm Tokyo) so my Fridays stay completely clear again.",
+   "questions": [
+    "When is the SoraPay weekly call?",
+    "Which day do I keep free of meetings?",
+    "What time is the Tokyo check-in for me?"
+   ]
+  }
+ ],
+ "e193": [
+  {
+   "content": "आज मीरा ने व्हाट्सऐप पर फोटो भेजी — आरव को शिंकान्सेन ट्रेन का मॉडल मिल गया और वो अब हर खिलौने को 'बुलेट ट्रेन' बुला रहा है।",
+   "questions": [
+    "आरव को ट्रेन वाला तोहफ़ा मिला या नहीं?",
+    "आरव हर खिलौने को क्या कहता है?",
+    "Did Aarav receive his present from Japan?",
+    "Today Meera sent a photo on WhatsApp: Aarav got the Shinkansen train model and is now calling every toy a 'bullet train'."
+   ]
+  }
+ ],
+ "e194": [
+  {
+   "content": "Le mandé por correo a Sofía sus libros de arquitectura a Madrid y me quedé la monstera porque me dijo que en su estudio no le da nada de sol directo.",
+   "questions": [
+    "¿Quién se quedó con la planta de Sofía?",
+    "¿Le devolví sus libros a Sofía?",
+    "Do I still have the monstera?",
+    "I mailed Sofía her architecture books to Madrid and kept the monstera because she told me her studio flat gets no direct sun at all."
+   ]
+  }
+ ],
+ "e195": [
+  {
+   "content": "Handed back the old keys to Lukas Weber after hauling 22 boxes out — relieved that my monthly warm rent drops to 1.420 EUR starting September at the new place, and my old deposit comes back in two weeks.",
+   "questions": [
+    "When should my old rental deposit be returned?",
+    "Have I moved out of the Lindwurmstraße flat?",
+    "What is my rent from September?"
+   ]
+  }
+ ],
+ "e196": [
+  {
+   "content": "Started listening to the 'Acquired' podcast while taping boxes — their 4-hour TSMC episode made unpacking almost painless.",
+   "questions": [
+    "Which podcast did I start during the move?",
+    "What was the long chip company episode I liked?",
+    "What do I listen to while doing chores?"
+   ]
+  }
+ ],
+ "e197": [
+  {
+   "content": "पापा की अगस्त वाली डॉक्टर रिव्यू बहुत अच्छी रही — अब वो सुबह 40 मिनट आराम से टहलते हैं और घुटने में सूजन बिल्कुल नहीं है।",
+   "questions": [
+    "पापा की अगस्त की जाँच कैसी रही?",
+    "पापा रोज़ कितनी देर टहलते हैं?",
+    "How is Dad's knee recovering?",
+    "Dad's August doctor's review went very well: he now walks comfortably for 40 minutes in the morning and there is no swelling in his knee at all."
+   ]
+  }
+ ],
+ "e198": [
+  {
+   "content": "Schlüssel für die Kazmairstraße 41 bekommen! Erste Kiste die ich ausgepackt habe war natürlich die Lelit Mara X und meine neue blaue Kutani-Tasse aus Kanazawa.",
+   "questions": [
+    "Wann habe ich die Schlüssel zur neuen Wohnung bekommen?",
+    "Was habe ich als Erstes ausgepackt?",
+    "Where do I live now?",
+    "I got the keys for Kazmairstraße 41; the first box I unpacked was of course the one with the Lelit Mara X and my new blue Kutani cup from Kanazawa."
+   ]
+  }
+ ],
+ "e199": [
+  {
+   "content": "Signed the Bergwind Energy consulting agreement for Q4 (3 days a week, 1,100 EUR/day — first time breaking 1,100!). Kickoff is October 5 with their VP of Engineering, Jonas Keller.",
+   "questions": [
+    "What is my day rate with Bergwind?",
+    "When does the new client work start?",
+    "Who is my contact at Bergwind Energy?",
+    "How many days a week did I sell for the last quarter?"
+   ]
+  }
+ ],
+ "e200": [
+  {
+   "content": "Como ya no tiene sentido ir juntos a San Sebastián, cancelé los hoteles allí y creo que igualmente me haré una escapada corta yo solo en octubre a algún sitio del norte de España.",
+   "questions": [
+    "¿Sigue en pie el viaje a San Sebastián?",
+    "¿Qué plan tengo para octubre?",
+    "Am I still travelling to Spain in autumn?",
+    "Since it no longer makes sense to go to San Sebastián together, I cancelled the hotels there, and I think I will still take a short trip on my own in October somewhere in northern Spain."
+   ]
+  }
+ ],
+ "e201": [
+  {
+   "content": "Heute den Telekom Glasfaser 250 Anschluss in der Kazmairstraße freigeschaltet — 260 Mbit im Speedtest, Videocalls mit Tokio laufen jetzt wie Butter.",
+   "questions": [
+    "Welches Internet habe ich in der neuen Wohnung?",
+    "Wie schnell ist mein Anschluss?",
+    "Who is my internet provider now?",
+    "Today my Telekom fibre 250 connection at Kazmairstraße was activated: 260 Mbit in the speed test, and video calls with Tokyo now run like butter."
+   ]
+  }
+ ],
+ "e202": [
+  {
+   "content": "Set up Lexoffice for my German freelance bookkeeping and VAT returns — Frau Schäfer said the DATEV export from there saves her hours.",
+   "questions": [
+    "What do I use for bookkeeping?",
+    "How do I file VAT as a freelancer?",
+    "Who is Frau Schäfer and what does she get from me?"
+   ]
+  }
+ ],
+ "e203": [
+  {
+   "content": "Found my new morning running loop in Westpark — 8km winding around the East Asian gardens and little lakes, gravel trails are way softer than city pavement.",
+   "questions": [
+    "Where do I usually jog before work?",
+    "How long is my usual running route?",
+    "Which park path is easy on the legs?"
+   ]
+  }
+ ],
+ "e204": [
+  {
+   "content": "Seit dem Umzug ins Westend hole ich mein Sauerteigbrot jetzt bei Bäckerei Neulinger in der Westendstraße — das Roggenmischbrot ist jeden Morgen noch warm.",
+   "questions": [
+    "Wo kaufe ich mein Brot?",
+    "Welche Bäckerei ist in meiner Nachbarschaft?",
+    "Where do I get my bread?",
+    "Since moving to Westend I get my sourdough bread from Bäckerei Neulinger on Westendstraße, where the rye mixed bread is still warm every morning."
+   ]
+  }
+ ],
+ "e205": [
+  {
+   "content": "Went on a truly bizarre first Hinge date tonight with someone named Clara who spent ninety straight minutes pitching me a tokenized dog-walking app. Deleting Hinge for a month.",
+   "questions": [
+    "How did my dating app meetups go?",
+    "Who was the woman with the dog app pitch?",
+    "Why did I take a break from dating apps?"
+   ]
+  }
+ ],
+ "e206": [
+  {
+   "content": "Cancelled my coworking pass — with the quiet courtyard study in this new apartment I'm working from my home office full-time now, maybe ducking into a library on Fridays if I need scenery.",
+   "questions": [
+    "Where do I work from these days?",
+    "Do I still pay for a shared office?",
+    "What is my Friday change-of-scene spot?"
+   ]
+  }
+ ],
+ "e207": [
+  {
+   "content": "मीरा ने आज हैदराबाद की अपनी पहली 5K दौड़ 31 मिनट में पूरी कर ली! उसने फोटो भेजी जिसमें आरव फिनिश लाइन पर मेडल पहनकर खड़ा है।",
+   "questions": [
+    "मीरा ने कौन सी रेस दौड़ी थी?",
+    "बहन का पहला दौड़ने का समय कितना था?",
+    "What was Meera's first race result?",
+    "Meera finished her first 5K run in Hyderabad today in 31 minutes; she sent a photo of Aarav standing at the finish line wearing the medal."
+   ]
+  }
+ ],
+ "e208": [
+  {
+   "content": "Moved my encrypted nightly backups over to BorgBase (EU Frankfurt repository) because they support append-only keys — even if a server gets popped, old snapshots can't be wiped.",
+   "questions": [
+    "Where are my off-site copies stored?",
+    "Why did I choose my backup provider?",
+    "What protects old snapshots if a machine is hacked?"
+   ]
+  }
+ ],
+ "e209": [
+  {
+   "content": "Al final mi escapada de octubre va a ser en Bilbao — en la ciudad que había mirado antes había una maratón y los hoteles estaban imposibles. Reservé tres noches en el Hotel Miró, justo enfrente del Guggenheim.",
+   "questions": [
+    "¿A dónde viajo en octubre?",
+    "¿En qué hotel me alojo?",
+    "Where is my October trip and where am I staying?",
+    "In the end my October trip will be to Bilbao, because the city I had looked at before had a marathon and hotels were impossible; I booked three nights at Hotel Miró, right opposite the Guggenheim."
+   ]
+  }
+ ],
+ "e210": [
+  {
+   "content": "Switched music streaming over to Apple Music now that I'm on an iPhone — honestly the classical and ambient curation is surprisingly solid, and Siri actually finds playlists while I cook.",
+   "questions": [
+    "Which music service do I use now?",
+    "What kind of music do I like having on?",
+    "Which phone am I using?"
+   ]
+  }
+ ],
+ "e212": [
+  {
+   "content": "Neuen Hausarzt im Viertel gefunden: Dr. Tobias Kröger in der Ridlerstraße, nur fünf Minuten zu Fuß von meiner neuen Wohnung. Super entspannte Praxis, Online-Terminbuchung funktioniert sogar.",
+   "questions": [
+    "Wer ist mein Arzt?",
+    "Wohin gehe ich, wenn ich krank bin?",
+    "Who is my family doctor now?",
+    "I found a new family doctor in the neighbourhood, Dr Tobias Kröger on Ridlerstraße, only five minutes' walk from my new flat; it is a very relaxed practice and online booking even works."
+   ]
+  }
+ ],
+ "e214": [
+  {
+   "content": "प्रणव से वो पुराने दो हज़ार यूरो वापस आने की उम्मीद तो मैंने अब छोड़ ही दी है, त्योहार के टाइम पैसों की बात करके मूड नहीं खराब करना।",
+   "questions": [
+    "प्रणव पर कितना उधार बाकी था?",
+    "क्या मैं अपने पैसे वापस माँगने वाला हूँ?",
+    "Does anyone still owe me money?",
+    "I have now given up hope of getting that old two thousand euros back from Pranav; I do not want to spoil the mood by talking about money at festival time."
+   ]
+  }
+ ],
+ "e215": [
+  {
+   "content": "Migrated Nori's server to helio-3 in Hetzner's Helsinki region after Nuremberg had two annoying BGP hiccups in one week. Zero downtime cutover using pg_dump + logical replication.",
+   "questions": [
+    "Where is Nori hosted now?",
+    "Why did we leave the Nuremberg datacentre?",
+    "How did we move the database without an outage?"
+   ]
+  }
+ ],
+ "e216": [
+  {
+   "content": "Switched my coffee subscription to JB Kaffee out in Dachau — their 'Fazenda Ambiental Fortaleza' pulls syrupy chocolate espresso shots on the Mara X without going bitter.",
+   "questions": [
+    "Which roaster do I order beans from?",
+    "Which beans work well on my espresso machine?",
+    "What espresso machine do I have?"
+   ]
+  }
+ ],
+ "e217": [
+  {
+   "content": "Wrapped up my Kestrel Logistics contract cleanly today! Hannah Vogt wrote me a super thoughtful LinkedIn recommendation about the ClickHouse telemetry overhaul.",
+   "questions": [
+    "When did my logistics client work end?",
+    "Who recommended me on LinkedIn?",
+    "What did I build for Kestrel?"
+   ]
+  }
+ ],
+ "e218": [],
+ "e219": [
+  {
+   "content": "SoraPayの10月最終スプリントに向けて、週次ミーティングを火曜朝8:30 CET（日本時間15:30）に変更した。高橋さんと運用ランブックを仕上げるだけ。",
+   "questions": [
+    "SoraPayの定例はいつ？",
+    "高橋さんと残っている作業は何？",
+    "When is the weekly SoraPay meeting?",
+    "For SoraPay's final sprint in October, I moved the weekly meeting to Tuesday at 8:30 am CET (15:30 Japan time); all that is left is to finish the operations runbook with Takahashi."
+   ]
+  }
+ ],
+ "e220": [
+  {
+   "content": "Dark October mornings already hit — alarm is back at 7:00am now so I'm not stumbling around in pitch black.",
+   "questions": [
+    "What time do I get up?",
+    "When does my wake-up call go off in autumn?",
+    "Did I change my morning alarm?"
+   ]
+  }
+ ],
+ "e221": [
+  {
+   "content": "Mich für einen Töpferkurs auf der Drehscheibe im Keramikstudio Westend angemeldet — jeden Donnerstagabend ab 18:30 Uhr. Nach Kanazawa will ich endlich selbst eine brauchbare Teeschale hinbekommen.",
+   "questions": [
+    "Wann ist mein Keramikkurs?",
+    "Was mache ich donnerstagabends?",
+    "Which new craft hobby did I sign up for?",
+    "I signed up for a wheel-throwing pottery course at Keramikstudio Westend, every Thursday evening from 6:30 pm; after Kanazawa I finally want to make a usable tea bowl myself."
+   ]
+  }
+ ],
+ "e222": [
+  {
+   "content": "Guía rápida de Bilbao: Imprescindible la sala de esculturas de acero de Richard Serra en el Guggenheim, caminar por la ría hasta el Casco Viejo y probar los pinchos morunos del Café Iruña frente a los Jardines de Albia.",
+   "source": "web page",
+   "questions": [
+    "¿Qué ver y comer en Bilbao?",
+    "¿Dónde probar pinchos morunos?",
+    "Which Bilbao tips did I save?",
+    "Quick guide to Bilbao: the room of Richard Serra's steel sculptures at the Guggenheim is a must, as is walking along the river to the Casco Viejo and trying the pinchos morunos at Café Iruña opposite the Jardines de Albia."
+   ]
+  }
+ ],
+ "e223": [
+  {
+   "content": "From: Jonas Keller <j.keller@bergwind-energy.example>\nSubject: Welcome to Bergwind — Architecture Kickoff\nHi Rohan, thrilled to have you onboard! You'll pair closely with Tabea Richter on our 10Hz North Sea turbine telemetry ingestion. Staging cluster is live at bw-stg-01.bergwind.internal.",
+   "source": "mail from Jonas Keller",
+   "questions": [
+    "Who do I work with at Bergwind?",
+    "What is the Bergwind test server address?",
+    "What is my wind energy client project about?"
+   ]
+  }
+ ],
+ "e224": [
+  {
+   "content": "First prototype for Bergwind Energy's 10Hz turbine streams: we're starting with TimescaleDB on Postgres because the team already knows SQL tooling inside out.",
+   "questions": [
+    "Which database did the wind turbine prototype start with?",
+    "Why did we pick it at first?",
+    "What data rate do the turbines send?"
+   ]
+  }
+ ],
+ "e225": [
+  {
+   "content": "Ditched cloud password managers completely and moved all my logins into KeePassXC synced between my Mac, ThinkPad, and iPhone via Syncthing. Zero subscription, offline-first.",
+   "questions": [
+    "Where do I keep my passwords?",
+    "How do my credentials stay in step across devices?",
+    "Which devices do I use?"
+   ]
+  }
+ ],
+ "e226": [
+  {
+   "content": "Primer día en Bilbao — caminar por dentro de las espirales de acero de Richard Serra en el Guggenheim me dejó sin palabras. Por la tarde cené pintxos en el Café Iruña y un txakoli fresquísimo.",
+   "questions": [
+    "¿Qué hice mi primer día en Bilbao?",
+    "¿Qué obra de arte me impresionó?",
+    "Where did I eat on my Bilbao trip?",
+    "First day in Bilbao: walking inside Richard Serra's steel spirals at the Guggenheim left me speechless, and in the evening I had pintxos at Café Iruña and a very cold txakoli."
+   ]
+  }
+ ],
+ "e227": [
+  {
+   "content": "Ran the Munich 10k this morning and clocked 48:12! Left knee held up with zero pain — Stefan's slanted-board squats actually worked.",
+   "questions": [
+    "What was my 10k race time?",
+    "What fixed my knee trouble?",
+    "Whose exercise advice helped my running?"
+   ]
+  }
+ ],
+ "e228": [],
+ "e230": [
+  {
+   "content": "Beim Töpferkurs im Keramikstudio Westend eine super nette Architektin namens Elena kennengelernt — wir haben beide unsere ersten Schalen komplett schief gedreht und danach noch ein Bier am Gollierplatz getrunken.",
+   "questions": [
+    "Wie habe ich Elena kennengelernt?",
+    "Was macht Elena beruflich?",
+    "Where did I first meet Elena?",
+    "At the pottery course at Keramikstudio Westend I met a very nice architect named Elena; we both threw our first bowls completely crooked and then had a beer at Gollierplatz."
+   ]
+  }
+ ],
+ "e231": [],
+ "e232": [
+  {
+   "content": "東京からハルカがミュンヘン到着！リクエスト通りアウグスティナー・ケラーのビアガーデンに連れて行ったら、マースジョッキの大きさに爆笑してた。明日はシュタルンベルク湖までサイクリング予定。",
+   "questions": [
+    "ハルカはいつミュンヘンに来た？",
+    "友達をどこのビアガーデンに連れて行った？",
+    "Who visited me from Tokyo?",
+    "Haruka arrived in Munich from Tokyo; as requested I took her to the Augustiner-Keller beer garden, where she burst out laughing at the size of the litre mug, and tomorrow we plan to cycle to Lake Starnberg."
+   ]
+  }
+ ],
+ "e233": [
+  {
+   "content": "Switched my pottery class slot at Keramikstudio Westend to Monday evenings at 18:30 because Bergwind started running live stakeholder demos on Thursday afternoons.",
+   "questions": [
+    "Which day is my ceramics lesson now?",
+    "Why did I move my wheel-throwing class?",
+    "When are the Bergwind demos?"
+   ]
+  }
+ ],
+ "e234": [
+  {
+   "content": "Honestly relieved I didn't end up taking that Dublin payments company job earlier this year — consulting for Bergwind at 1,100 EUR a day gives me way more freedom and time for Nori.",
+   "questions": [
+    "What is my day rate?",
+    "Do I regret turning away from the Ireland job?",
+    "Why do I prefer freelancing right now?"
+   ]
+  }
+ ],
+ "e235": [
+  {
+   "content": "दिवाली की रात को पापा, मम्मी और मीरा के साथ डेढ़ घंटे वीडियो कॉल किया। मैंने यहाँ अपने नए बालकनी में मिट्टी के चार दीये जलाए और बेसन के लड्डू बनाए।",
+   "questions": [
+    "इस साल दिवाली कैसे मनाई?",
+    "त्योहार पर घरवालों से बात हुई थी?",
+    "How did I celebrate Diwali?",
+    "On Diwali night I had an hour and a half video call with Dad, Mum and Meera; here on my new balcony I lit four clay lamps and made besan laddus."
+   ]
+  }
+ ],
+ "e236": [
+  {
+   "content": "Our Postgres time-series setup choked on the 10Hz turbine backfill test at Bergwind (chunk compression lag spiked CPU to 95%). Tabea and I benchmarked QuestDB and decided to switch Bergwind's telemetry store to QuestDB — 12x faster ingestion and tiny disk footprint.",
+   "questions": [
+    "Which database does Bergwind use for turbine data now?",
+    "Why did we drop TimescaleDB?",
+    "How much faster was the new store?"
+   ]
+  }
+ ],
+ "e238": [
+  {
+   "content": "My German bookkeeping tool just announced another 25% price hike for 2027, so I exported everything and moved my freelance invoicing over to Papierkram — cleaner UI and half the cost.",
+   "questions": [
+    "What do I use to send invoices?",
+    "Why did I leave my old accounting software?",
+    "Where is my freelance bookkeeping now?"
+   ]
+  }
+ ],
+ "e239": [
+  {
+   "content": "Adopted a 2-year-old ginger tabby rescue cat from Tierheim München today! Named him Miso. He spent the first hour under the sofa and is now purring on my ThinkPad.",
+   "questions": [
+    "Do I have a pet?",
+    "When and where did I get my cat?",
+    "How old was Miso at adoption?"
+   ]
+  }
+ ],
+ "e240": [
+  {
+   "content": "Tierheim München — Übergabebogen Katze\nName: Miso (Europäisch Kurzhaar, rot getigert, ca. 2 Jahre, kastriert)\nGesundheit: FIV/FeLV negativ, gechipt (Chip-Nr. 276098106441902), nächste Impfung Oktober 2027.\nFutterempfehlung: Animonda Carny Nassfutter (Geflügel/Huhn), kein Getreide.",
+   "source": "document from Tierheim München",
+   "questions": [
+    "Wie lautet Misos Chipnummer?",
+    "Wann braucht die Katze die nächste Impfung?",
+    "What did the shelter say about Miso's health and food?",
+    "Munich animal shelter cat handover sheet: name Miso (European Shorthair, red tabby, about 2 years old, neutered); health: FIV/FeLV negative, microchipped (chip no. 276098106441902), next vaccination October 2027; recommended food: Animonda Carny wet food (poultry/chicken), no grain."
+   ]
+  }
+ ],
+ "e241": [
+  {
+   "content": "Miso heute bei Tierarzt Dr. Markus Brenner in der Ganghoferstraße registriert — er meinte Miso hat top Zähne und soll bei ca. 4,4 kg Gewicht bleiben.",
+   "questions": [
+    "Wer ist Misos Tierarzt?",
+    "Wie schwer soll die Katze sein?",
+    "Which vet looks after my cat?",
+    "Today I registered Miso with the vet Dr Markus Brenner on Ganghoferstraße; he said Miso has excellent teeth and should stay at about 4.4 kg."
+   ]
+  }
+ ],
+ "e242": [],
+ "e243": [
+  {
+   "content": "SoraPayの契約が無事に満了！Go + CELの不正検知エンジンは本番で1.1msで回ってる。高橋健二さんがお礼に宇治の煎茶缶をミュンヘンまで送ってくれるって。良いチームだったなあ。",
+   "questions": [
+    "SoraPayの仕事はいつ終わった？",
+    "作った不正検知の性能は？",
+    "What thank-you gift is Takahashi sending?",
+    "The SoraPay contract ended successfully; the Go + CEL fraud detection engine runs at 1.1 ms in production, Kenji Takahashi says he will send a tin of Uji sencha to Munich as thanks, and it was a good team."
+   ]
+  }
+ ],
+ "e244": [
+  {
+   "content": "मम्मी को वीडियो कॉल पर मीसो को दिखाया — पहले तो थोड़ा चौंकीं कि घर में बिल्ली पाली है, फिर जब मीसो कैमरे के सामने जम्हाई लेने लगा तो हँसने लगीं।",
+   "questions": [
+    "मम्मी ने बिल्ली के बारे में क्या कहा?",
+    "क्या घरवालों ने मीसो को देखा है?",
+    "How did my mum react to the cat?",
+    "I showed Miso to Mum on a video call; at first she was a bit surprised that I keep a cat at home, but when Miso started yawning in front of the camera she began to laugh."
+   ]
+  }
+ ],
+ "e245": [
+  {
+   "content": "Clase con Valeria muy divertida hoy — me estuvo enseñando modismos porteños y le conté de mi viaje a Bilbao. Qué alivio no haber dejado el español aunque ya no esté con Sofía.",
+   "questions": [
+    "¿Quién me da clases de español?",
+    "¿Sigo con Sofía?",
+    "Am I still learning Spanish, and with whom?",
+    "A very fun class with Valeria today: she taught me Buenos Aires idioms and I told her about my trip to Bilbao, and it is a relief that I did not give up Spanish even though I am no longer with Sofía."
+   ]
+  }
+ ],
+ "e246": [
+  {
+   "content": "Had a second proper date with Elena tonight — cooked chana masala at my place (she loved it, no allergies at all!) and Miso immediately climbed into her lap.",
+   "questions": [
+    "How are things going with Elena?",
+    "Does Elena have any food or pet allergies?",
+    "What did I cook for her?"
+   ]
+  }
+ ],
+ "e247": [
+  {
+   "content": "Note to self after adopting Miso: move the monstera plant up onto the high wall shelf because monstera leaves are toxic to cats if chewed!",
+   "questions": [
+    "Which houseplant is dangerous for my cat?",
+    "Where should the monstera go?",
+    "What did I need to cat-proof at home?"
+   ]
+  }
+ ],
+ "e248": [
+  {
+   "content": "विच्ची (बर्लिन वाले विक्रम) ने बताया कि अब वो लिस्बन शिफ्ट होने की सोच रहा है क्योंकि बर्लिन की सर्दी उससे बर्दाश्त नहीं हो रही।",
+   "questions": [
+    "विक्रम कहाँ जाने की सोच रहा है?",
+    "विच्ची बर्लिन क्यों छोड़ना चाहता है?",
+    "Which friend is thinking of moving to Lisbon?",
+    "Vicchi (Vikram from Berlin) told me he is now thinking of moving to Lisbon because he cannot stand the Berlin winter."
+   ]
+  }
+ ],
+ "e249": [
+  {
+   "content": "今月の陶芸教室でやっと湯呑みらしい形が挽けた。乾燥させて11月に白釉をかけて焼く予定。",
+   "questions": [
+    "陶芸で何を作った？",
+    "湯呑みはいつ焼く予定？",
+    "How is my pottery progressing?",
+    "At this month's pottery class I finally managed to throw something shaped like a proper teacup; I plan to let it dry, then apply white glaze and fire it in November."
+   ]
+  }
+ ],
+ "e250": [
+  {
+   "content": "October wrap-up: Nori crossed 22 paying cafes (638 EUR MRR), Bergwind is super energising compared to Kestrel's bureaucracy, and having Miso asleep by the radiator makes Munich autumn feel cozy.",
+   "questions": [
+    "How many customers did Nori have at the end of October?",
+    "What was monthly recurring revenue then?",
+    "How do I feel about Bergwind versus Kestrel?"
+   ]
+  }
+ ],
+ "e251": [
+  {
+   "content": "Using Thunderbird on both Mac and Fedora to read my Fastmail inbox, mostly because the unified inbox filter rules work everywhere.",
+   "questions": [
+    "Which mail app do I use?",
+    "Who hosts my email?",
+    "Why did I pick that mail client?"
+   ]
+  }
+ ],
+ "e252": [
+  {
+   "content": "Tried switching Miso's litter box to Cat's Best wooden pellets since they're biodegradable — let's see if the little guy approves.",
+   "questions": [
+    "What litter am I trying for the cat?",
+    "Why did I try wood pellets?",
+    "What did I change in Miso's toilet tray?"
+   ]
+  }
+ ],
+ "e253": [
+  {
+   "content": "Bergwind's first live turbine-monitoring dashboard is up on Grafana connected straight to QuestDB. Jonas and Tabea love the sub-second zoom on vibration spikes.",
+   "questions": [
+    "What did the first Bergwind monitoring screen run on?",
+    "When did the turbine dashboard go live?",
+    "What did the client team like about it?"
+   ]
+  }
+ ],
+ "e254": [
+  {
+   "content": "Elena and I started sketching out a cozy December holiday trip — right now we're leaning toward four nights in Salzburg for the Christmas markets and winter walks.",
+   "questions": [
+    "Where were we thinking of going at Christmas?",
+    "What is the holiday idea with Elena?",
+    "How long would the winter trip be?"
+   ]
+  }
+ ],
+ "e255": [
+  {
+   "content": "Nori billing is currently running through Stripe directly, which works fine for German cafes, though manually handling reverse-charge VAT for two new Austrian signups is already getting tedious.",
+   "questions": [
+    "How does Nori charge customers?",
+    "What is annoying about Austrian signups?",
+    "What tax chore comes with foreign cafes?"
+   ]
+  }
+ ],
+ "e256": [],
+ "e257": [
+  {
+   "content": "आज मम्मी का 62वाँ जन्मदिन है — पुणे में सुबह गुलदस्ता और सिल्क की साड़ी पहुँच गई जो मीरा ने हैदराबाद से पसंद करके ऑर्डर की थी। रात को सबने वीडियो कॉल पर केक काटा।",
+   "questions": [
+    "मम्मी का जन्मदिन कब है?",
+    "मम्मी को इस साल क्या तोहफ़ा दिया?",
+    "When is my mum's birthday?",
+    "Today is Mum's 62nd birthday: a bouquet and a silk saree that Meera chose and ordered from Hyderabad arrived in Pune in the morning, and at night everyone cut a cake on a video call."
+   ]
+  }
+ ],
+ "e258": [
+  {
+   "content": "My monthly ETF savings plan (Sparplan) at ING DiBa has been going 1,500 EUR/month into the iShares Core MSCI World ETF all year — keeping investing dead boring.",
+   "questions": [
+    "How much do I invest each month?",
+    "Which fund do I buy?",
+    "Which bank holds my savings plan?"
+   ]
+  }
+ ],
+ "e259": [
+  {
+   "content": "高橋健二さんから宇治の煎茶缶がミュンヘンに届いた！同封されてた手書きのメッセージが嬉しすぎる。今夜は金沢の九谷焼の湯呑みで淹れて飲もう。",
+   "questions": [
+    "高橋さんから何が届いた？",
+    "金沢で買った器は何焼き？",
+    "Did the thank-you tea arrive?",
+    "The tin of Uji sencha from Kenji Takahashi arrived in Munich; the handwritten note inside made me very happy, and tonight I will brew it in the Kutani-ware cup from Kanazawa."
+   ]
+  }
+ ],
+ "e260": [
+  {
+   "content": "Picked up a habit of drinking plain chamomile tea at 9pm every night to wind down instead of scrolling on my phone in bed.",
+   "questions": [
+    "What is my bedtime routine?",
+    "What do I drink in the evening?",
+    "How did I cut down late-night phone use?"
+   ]
+  }
+ ],
+ "e261": [
+  {
+   "content": "From: EspressoGear EU <promo@espressogear-eu.example>\nSubject: Early Black Friday — Acaia Lunar Scale 20% Off\nUse code LUNAR20 before November 20 to save 55 EUR on the Acaia Lunar waterproof espresso scale. Free shipping to Germany.",
+   "source": "promotional mail from EspressoGear EU",
+   "questions": [
+    "What was the discount code for the coffee scale?",
+    "Until when was the Acaia offer valid?",
+    "Which coffee gear deal did I save?"
+   ]
+  }
+ ],
+ "e263": [
+  {
+   "content": "Miso was scratching his ears and had a slightly upset stomach all week, so Dr. Brenner put him on an elimination trial — turns out chicken bothers him. Switching his wet food exclusively to MAC's Mono Ente (single-protein duck).",
+   "questions": [
+    "What is Miso allergic to?",
+    "What should the cat eat?",
+    "Why did Miso's food change?"
+   ]
+  }
+ ],
+ "e264": [
+  {
+   "content": "Sofía me escribió un mensaje súper majo desde Madrid contándome que le aprobaron su primer artículo de la beca. Me alegré muchísimo por ella — qué bonito cuando las cosas acaban bien de verdad.",
+   "questions": [
+    "¿Qué noticias tengo de Sofía?",
+    "¿Dónde vive ahora mi ex?",
+    "What did Sofía tell me?",
+    "Sofía wrote me a really nice message from Madrid saying her first article of the fellowship was accepted; I was very happy for her, and it is lovely when things truly end well."
+   ]
+  }
+ ],
+ "e265": [
+  {
+   "content": "Raised Nori's pricing for new cafes to 49 EUR/month today after crossing 28 paying shops (early adopters stay grandfathered at their old rate). Two new cafes in Vienna signed up at the new tier within 48 hours, which tells me I was undercharging all year.",
+   "questions": [
+    "What does Nori cost for new customers?",
+    "Do early users keep their old price?",
+    "Was Nori priced too low?"
+   ]
+  }
+ ],
+ "e267": [
+  {
+   "content": "Miso staged a full-scale protest against the wooden pellets by refusing to step in the box for twelve hours. Switched straight to Premiere Sensitive clumping bentonite litter and peace is restored.",
+   "questions": [
+    "Which litter does the cat accept?",
+    "Did Miso like the wood pellets?",
+    "What should I buy for the litter tray?"
+   ]
+  }
+ ],
+ "e268": [
+  {
+   "content": "陶芸教室で白釉をかけて焼いた湯呑みがついに完成！ちょっと厚めだけど手になじむ感じで愛着が湧く。エレナは小さな花瓶を作ってた。",
+   "questions": [
+    "湯呑みは完成した？",
+    "エレナは陶芸で何を作った？",
+    "How did my first finished cup turn out?",
+    "The teacup I glazed white and fired at pottery class is finally finished; it is a bit thick but fits my hand and I am fond of it, and Elena made a small vase."
+   ]
+  }
+ ],
+ "e269": [
+  {
+   "content": "Came down with a nasty winter head cold — zero voice, living on ginger-turmeric soup and hot lemon water. Cancelled Monday climbing and pottery so I don't infect half of Westend.",
+   "questions": [
+    "When was I sick this winter?",
+    "What do I do on Mondays?",
+    "Why did I skip my classes?"
+   ]
+  }
+ ],
+ "e270": [],
+ "e271": [
+  {
+   "content": "Finally switched Nori's checkout and billing over to Paddle as Merchant of Record so I never have to hand-file cross-border EU cafe VAT again. Worth the slightly higher fee for my sanity.",
+   "questions": [
+    "Which payment provider does Nori use now?",
+    "Who handles EU sales tax for my product?",
+    "Why did I leave Stripe?"
+   ]
+  }
+ ],
+ "e272": [
+  {
+   "content": "विच्ची (विक्रम मेहता) सच में बर्लिन छोड़ रहा है — उसने लिस्बन के प्रिनसिपे रियल इलाके में जनवरी से फ्लैट ले लिया है। फरवरी में मुझे मिलने बुलाया है।",
+   "questions": [
+    "विक्रम अब कहाँ रहेगा?",
+    "विच्ची से मिलने कब जाना है?",
+    "Who invited me to Lisbon?",
+    "Vicchi (Vikram Mehta) really is leaving Berlin: he has taken a flat in the Príncipe Real area of Lisbon from January and invited me to visit in February."
+   ]
+  }
+ ],
+ "e273": [
+  {
+   "content": "Elena: Hey! Drop by my architecture studio (Studio Nord, Gabelsbergerstraße 52) after 6pm if you want to walk to the Tollwood winter market together. Also my friend Lisa got us two tickets to the chamber concert at the Vienna Musikverein on December 27!",
+   "source": "message from Elena",
+   "questions": [
+    "Where does Elena work?",
+    "When is the concert in Vienna?",
+    "Who got us the tickets?"
+   ]
+  }
+ ],
+ "e274": [
+  {
+   "content": "Because of the Musikverein chamber concert tickets, Elena and I booked four nights in Vienna (Dec 25–29) at Hotel Altstadt Vienna in Neubau — taking the Railjet direct from Munich Hbf.",
+   "questions": [
+    "Where are we staying over Christmas?",
+    "When do we travel and how?",
+    "Which city did the holiday end up being?"
+   ]
+  }
+ ],
+ "e275": [
+  {
+   "content": "Ayer cociné las lentejas de la abuela de Carmen con chorizo ahumado y pimentón de la Vera para Elena — dijo que es el mejor plato de cuchara que ha probado este invierno.",
+   "questions": [
+    "¿Qué receta le preparé a Elena?",
+    "¿De quién es la receta de lentejas?",
+    "What Spanish dish did Elena love?",
+    "Yesterday I cooked Carmen's grandmother's lentils with smoked chorizo and pimentón de la Vera for Elena, who said it is the best stew she has had this winter."
+   ]
+  }
+ ],
+ "e276": [
+  {
+   "content": "Late-night brain fart: wrote a two-page pitch doc for a second SaaS called 'PawSlot' for scheduling dog-grooming vans. Read it over espresso and realized I have zero interest in dog grooming and would just starve Nori of attention.",
+   "questions": [
+    "Did I consider building a second product?",
+    "Why did I drop PawSlot?",
+    "What was the dog grooming idea?"
+   ]
+  }
+ ],
+ "e278": [
+  {
+   "content": "Swapped my email client to aerc in the terminal on Fedora and plain Apple Mail on Mac/iPhone — lighter than my old client and zero random indexing spikes.",
+   "questions": [
+    "What do I read mail with now?",
+    "Do I still use Thunderbird?",
+    "Which program handles email on my Linux machine?"
+   ]
+  }
+ ],
+ "e279": [
+  {
+   "content": "夜の定番がカモミールから、京都で買った一保堂の焙じ茶に変わった。カフェインがほとんどなくて香ばしいから、寝る前にちょうどいい。",
+   "questions": [
+    "寝る前に何を飲む？",
+    "今もカモミールを飲んでいる？",
+    "What is my evening drink now?",
+    "My usual evening drink has changed from chamomile to Ippodo hojicha bought in Kyoto; it has almost no caffeine and is fragrant, so it is just right before bed."
+   ]
+  }
+ ],
+ "e280": [
+  {
+   "content": "Bergwind's field engineers wanted interactive blade-pitch replay and custom CSV annotations that our old dashboard tool couldn't handle cleanly, so we built a lean SvelteKit frontend directly on QuestDB's REST API. Deployed to production today.",
+   "questions": [
+    "What does the Bergwind dashboard run on now?",
+    "Why did we replace Grafana?",
+    "When did the replay interface ship?"
+   ]
+  }
+ ],
+ "e281": [
+  {
+   "content": "Weihnachtsgeschenke für die Familie in Pune heute bei der Post aufgegeben: 85% Lindt und Kamillentee für Mama, ein warmer Merinoschal aus dem Allgäu für Papa, glutenfreie Lebkuchen für Meera und ein Bilderbuch über Weltraumraketen für Aarav.",
+   "questions": [
+    "Was habe ich der Familie zu Weihnachten geschickt?",
+    "Was bekommt Aarav?",
+    "Which presents did I post to Pune?",
+    "Today I posted the family's Christmas presents to Pune: 85% Lindt and chamomile tea for Mum, a warm merino scarf from the Allgäu for Dad, gluten-free Lebkuchen for Meera and a picture book about space rockets for Aarav."
+   ]
+  }
+ ],
+ "e282": [
+  {
+   "content": "Rebalanced my monthly ING DiBa ETF savings plan into the Vanguard FTSE All-World (A2PKXG) so emerging markets are included automatically in one fund — still 1,500 EUR/month.",
+   "questions": [
+    "Which fund does my savings plan buy now?",
+    "Why did I change my investment?",
+    "How much goes in every month?"
+   ]
+  }
+ ],
+ "e283": [],
+ "e284": [
+  {
+   "content": "Quick check on Miso after three weeks on single-protein duck food: zero ear scratching, shiny coat, and Dr. Brenner was happy with his 4.4 kg weigh-in.",
+   "questions": [
+    "Did the duck diet work for the cat?",
+    "What does Miso weigh?",
+    "Has the itching stopped?"
+   ]
+  }
+ ],
+ "e285": [
+  {
+   "content": "Bergwind Energy — Q4 Architecture Sign-Off (Dec 9, 2026)\nPrepared by: Jonas Keller & Tabea Richter\nResult: QuestDB telemetry pipeline sustained 120,000 sensor points/sec at 14% CPU across 42 offshore turbines; SvelteKit replay UI live for ops team. Contract extended for H1 2027 (3 days/week).",
+   "source": "document from Bergwind Energy",
+   "questions": [
+    "Was my Bergwind contract extended?",
+    "How well did the telemetry pipeline perform?",
+    "How many days a week do I work for them in 2027?"
+   ]
+  }
+ ],
+ "e286": [
+  {
+   "content": "पापा से फोन पर बात हुई — उनकी सर्जरी वाला दाहिना घुटना अब पूरी तरह ठीक है और वो हर सुबह प्रभात रोड पर 45 मिनट टहलते हैं।",
+   "questions": [
+    "पापा की तबीयत कैसी है?",
+    "पापा के घुटने का ऑपरेशन कैसा रहा?",
+    "How is my dad recovering?",
+    "I talked with Dad on the phone: his right knee, the one operated on, is now completely fine and he walks 45 minutes on Prabhat Road every morning."
+   ]
+  },
+  {
+   "content": "मम्मी का पार्सल आज पुणे पहुँच गया!",
+   "questions": [
+    "क्या क्रिसमस का पार्सल पहुँचा?",
+    "घर भेजा सामान कब मिला?",
+    "Did the gift parcel reach Mum?",
+    "Mum's parcel arrived in Pune today."
+   ]
+  }
+ ],
+ "e288": [
+  {
+   "content": "佐藤健二から年末の挨拶メッセージ。金沢での陶芸ワークショップが軌道に乗って、来春に小さなギャラリーを共同で開くことになったらしい。元気そうで安心した。",
+   "questions": [
+    "佐藤健二は最近どうしている？",
+    "来春ギャラリーを開くのは誰？",
+    "What news did Kenji Sato send?",
+    "Kenji Sato sent a year-end greeting message: his pottery workshop in Kanazawa is on track, he will apparently co-open a small gallery next spring, and I was relieved that he seems well."
+   ]
+  }
+ ],
+ "e289": [
+  {
+   "content": "Última clase del año con Valeria — ya consigo contar anécdotas largas del trabajo sin quedarme bloqueado buscando verbos. Retomamos en enero con podcasts de historia latinoamericana.",
+   "questions": [
+    "¿Cómo va mi español?",
+    "¿Qué haremos en las clases de enero?",
+    "When do my Spanish lessons resume?",
+    "Last class of the year with Valeria: I can now tell long work stories without getting stuck looking for verbs, and in January we resume with Latin American history podcasts."
+   ]
+  }
+ ],
+ "e290": [
+  {
+   "content": "Veloce e-bike shop owner Uwe emailed to say their PocketBase booking widget handled 640 repairs this year with zero downtime — he sent over a free winter tune-up voucher for my Cube Nuroad Pro!",
+   "questions": [
+    "How did the bike shop booking tool do this year?",
+    "What bicycle do I ride?",
+    "Who gave me a free service voucher?"
+   ]
+  }
+ ],
+ "e291": [
+  {
+   "content": "Nori crossed 34 paying cafes right before Christmas (about 1,120 EUR MRR)! Best lesson of the year: boring niche B2B software with real word-of-mouth beats chasing viral launches every time.",
+   "questions": [
+    "How many customers does Nori have at year end?",
+    "What is Nori's monthly revenue?",
+    "What was my biggest business lesson?"
+   ]
+  }
+ ],
+ "e292": [
+  {
+   "content": "मीरा ने फोन करके बताया कि आरव ने नए स्कूल के क्रिसमस प्ले में अंतरिक्ष यात्री (एस्ट्रोनॉट) का रोल किया — अब डायनासोर के साथ-साथ रॉकेट भी उसका फेवरेट है।",
+   "questions": [
+    "आरव को आजकल क्या पसंद है?",
+    "आरव ने स्कूल के नाटक में क्या बना?",
+    "What should I get my nephew — what is he into?",
+    "Meera phoned to say that Aarav played an astronaut in his new school's Christmas play; now rockets are a favourite of his along with dinosaurs."
+   ]
+  }
+ ],
+ "e294": [
+  {
+   "content": "Arranged for my friendly downstairs neighbor Frau Hofstetter to feed Miso twice a day while Elena and I are in Vienna — left her exact notes: two half-cans of duck wet food daily, fresh water, no chicken treats.",
+   "questions": [
+    "Who looks after the cat when I travel?",
+    "What are the feeding instructions for Miso?",
+    "Which neighbour helps me out?"
+   ]
+  }
+ ],
+ "e295": [
+  {
+   "content": "Mateo me escribió felicitándome las fiestas desde Valencia y me contó que el verano que viene quiere recorrer los Pirineos con su furgoneta camper.",
+   "questions": [
+    "¿Qué planes tiene Mateo para el verano?",
+    "¿Dónde está Mateo?",
+    "Who wants to drive a camper van through the Pyrenees?",
+    "Mateo wrote to me from Valencia with holiday wishes and told me that next summer he wants to tour the Pyrenees in his camper van."
+   ]
+  }
+ ],
+ "e296": [
+  {
+   "content": "今年の技術的な一番の学びをメモ：KestrelのClickHouseでもBergwindのQuestDBでも、最初に「小さくて単純なHTTP取り込み」を試した方が、重いメッセージブローカーをいきなり入れるより圧倒的に保守が楽だった。",
+   "questions": [
+    "今年一番の技術的な教訓は？",
+    "データ取り込みにメッセージブローカーは必要？",
+    "What did I learn about ingestion design?",
+    "Noting this year's biggest technical lesson: with both Kestrel's ClickHouse and Bergwind's QuestDB, trying a small and simple HTTP ingestion first was far easier to maintain than bringing in a heavy message broker straight away."
+   ]
+  }
+ ],
+ "e297": [
+  {
+   "content": "Personal rules I'm carrying into 2027: keep Fridays strictly free of client calls for Nori, never take calls before 10:30am CET, stay on 3 client days/week max, and keep my 3-cafe validation rule before building features.",
+   "questions": [
+    "What are my working rules for 2027?",
+    "When can someone book a call with me?",
+    "What must happen before I build a new feature?"
+   ]
+  }
+ ],
+ "e298": [
+  {
+   "content": "विक्रम काका ने साल के आखिर में फिर फोन किया और पूछा कि क्या जनवरी में होमियोपैथी वेबसाइट बन सकती है — मैंने हँसते हुए उन्हें पुणे के एक अच्छे लोकल डेवलपर का नंबर दे दिया।",
+   "questions": [
+    "क्या मैं विक्रम काका की वेबसाइट बना रहा हूँ?",
+    "काका को किसके पास भेजा?",
+    "Did I take on my uncle's website request?",
+    "Uncle Vikram called again at the end of the year and asked whether a homeopathy website could be built in January; I laughed and gave him the number of a good local developer in Pune."
+   ]
+  }
+ ],
+ "e299": [
+  {
+   "content": "Arrived in Vienna on the Railjet yesterday! Hotel Altstadt in Neubau is gorgeous, snow started falling on Spittelberg, and tonight we're grabbing Tafelspitz before tomorrow's Musikverein concert.",
+   "questions": [
+    "When did we get to Vienna?",
+    "How was the hotel?",
+    "What did we plan to eat before the concert?"
+   ]
+  }
+ ],
+ "e300": [
+  {
+   "content": "Back in Munich to a very loud, very needy Miso. Wild year — new apartment, new client, new cat, new partner, 34 cafes on Nori. Starting 2027 feeling way calmer than I started 2026.",
+   "questions": [
+    "How did my year go overall?",
+    "How am I feeling going into 2027?",
+    "What were the big changes of 2026?"
+   ]
+  }
+ ]
+}

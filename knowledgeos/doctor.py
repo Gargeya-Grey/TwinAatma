@@ -428,7 +428,7 @@ def _check_left_out(vault: Path) -> None:
 
 
 def run_doctor(vault: Path) -> int:
-    from knowledgeos.indexer import index_schema_problem, index_state
+    from knowledgeos.indexer import index_schema_problem, is_of_an_older_version, index_state
     from knowledgeos.vault_resolve import is_vault_root
 
     db = vault / "knowledge_index.db"
@@ -561,6 +561,8 @@ def run_doctor(vault: Path) -> int:
         print("  [INFO] Index missing; rebuilt automatically on the next memory call.")
     elif state == "locked":
         print("  [INFO] Index is in use by another process; that is not an error.")
+    elif db.exists() and is_of_an_older_version(db):
+        print("  [INFO] Index was made by an older version; the next memory call builds it again in its place.")
     elif db.exists() and (problem := index_schema_problem(db)) is not None:
         # Openable but the wrong shape: no `links`, a `notes_fts` that is an ordinary
         # table, columns a query names that are not there. `doctor` used to print

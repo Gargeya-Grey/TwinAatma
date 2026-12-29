@@ -9,6 +9,7 @@ from unittest import mock
 from support import SelfGuard, TempVaultCase
 
 from knowledgeos import importer
+from knowledgeos.remembering import RememberingPolicy
 
 EXPORT = """# What the assistant remembers
 
@@ -267,6 +268,36 @@ class ImportMemory(ImportCase):
         self.assertEqual([(r["imported"], r["already_present"], r["left_for_next_run"]) for r in runs],
                          [(2, 0, 3), (2, 2, 1), (1, 4, 0)])
         self.assertEqual([r["found"] for r in runs], [5, 5, 5])
+
+    def test_an_import_reads_the_vault_a_few_times_and_not_once_for_each_fact(self):
+        """700 facts took a minute and a half, because each one read every note again."""
+        api = self.api()
+        words = "heron otter badger finch harbour kettle ticket garden invoice window river stone".split()
+        facts = "".join(f"- The {one} {two} costs {i} euros.\n" for i, (one, two) in enumerate(
+            (one, two) for one in words for two in words[:5]))
+        looks = []
+        look = RememberingPolicy._observe_source
+        with mock.patch.object(RememberingPolicy, "_observe_source", autospec=True,
+                               side_effect=lambda policy, path, **how: looks.append(path) or look(policy, path, **how)):
+            report = importer.import_path(api, self.source("facts.md", facts), "Facts")
+        self.assertEqual((report["imported"], report["failed"]), (60, 0), report)
+        self.assertLess(len(looks), 8 * len(list(self.vault.rglob("*.md"))))
+        self.assertIn("costs 41 euros", str(self.api().search("garden costs 41 euros")))
+
+    def test_an_import_that_is_stopped_leaves_notes_that_are_found(self):
+        api, saved = self.api(), []
+        capture = type(api)._capture
+
+        def stop(self, *args, **kwargs):
+            if len(saved) == 2:
+                raise KeyboardInterrupt
+            saved.append(1)
+            return capture(self, *args, **kwargs)
+
+        source = self.source("facts.md", "- The heron sleeps in Lund.\n- The otter eats in Porto.\n- The finch sings in Graz.\n")
+        with mock.patch.object(type(api), "_capture", stop), self.assertRaises(KeyboardInterrupt):
+            importer.import_path(api, source, "Facts")
+        self.assertIn("Porto", str(self.api().search("otter")))
 
     def test_rules_beyond_one_draft_continue_after_the_decision(self):
         source = self.source("rules.md", "- Always reviews the diff twice.\n- Never merges on a Friday.\n"

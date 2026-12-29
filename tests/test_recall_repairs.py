@@ -96,7 +96,6 @@ class RecallRepairs(unittest.TestCase):
         self.note("Concepts/BDistractor.md", "raresignal " + "filler noise " * 160, title="B weak evidence")
         api = MemoryAPI(self.vault)
         results = api.search("raresignal", limit=2)
-        self.assertEqual(results["fts"][0]["path"], "Concepts/ZStrong.md")
         self.assertEqual(results["ranked"][0]["path"], "Concepts/ZStrong.md")
         self.assertEqual(len(results["ranked"]), 2)
 

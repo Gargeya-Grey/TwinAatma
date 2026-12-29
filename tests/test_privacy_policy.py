@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import secrets
 import shutil
 import subprocess
@@ -59,7 +60,9 @@ class RememberingPolicyTests(unittest.TestCase):
             "in the metadata": f"---\ntitle: Visit\nsummary: {said}\n---\n\nMet on Tuesday.\n",
             "under a key of their own": f"---\ntitle: Visit\nmy_state: {said}\n---\n\nMet on Tuesday.\n",
             **{f"in the metadata, as {form!r}": f"---\ntitle: Visit\n{form.format(said, *said.split(' ', 1))}\n---\n\nMet on Tuesday.\n" for form in (
-                "remarks:\n  - all fine\n  - {0}", "remarks: [fine, '{0}', x]", "remarks: {{a: {0}, b: c}}", "summary: |\n  {0}", "summary: >-\n  {1}\n  {2}",
+                "remarks:\n  - all fine\n  - {0}", "remarks: [fine, '{0}', x]", "remarks: [fine,\n  {0},\n  x]", "remarks:\n  - [fine, {0}]", "app.items: [fine, {0}]", "x/y: [{0}, fine]", "a key of more than sixty signs, which some program wrote into a note: [fine, {0}]",
+                "remarks: {{a: fine,\n  b: x, c: {0},\n  d: x}}", "remarks: [it's fine, {0}]", "remarks: [[fine, x], {0}]", "remarks:\n  - fine\n  - [x,\n    y, {0}, z]",
+                "remarks: [fine, {0}] # not yet", "remarks: [fine, x] # {0}", "remarks:\n  - on: monday\n    also: [fine, {0}]", "remarks: {{a: {0}, b: c}}", "summary: |\n  {0}", "summary: >-\n  {1}\n  {2}",
                 "summary: {1}\n  {2}", "log:\n  - on: monday\n    text: \"{0}\"", "# {0}", "project: x  # {0}", "summary: All fine. {0}.")},
             "in a comment of two lines": f"# Visit\n\nMet on Tuesday.\n\n<!-- later\n{said}\n-->\n",
             "in a link to a page": f"# Visit\n\nMet on Tuesday.\n\n- [{said}](https://example.org/z)\n",
@@ -122,6 +125,81 @@ class RememberingPolicyTests(unittest.TestCase):
             for later in (True, False):
                 with self.subTest(form=name, later=later):
                     self.forget_one_of_two(form.format("The clinic called about results"), form.format("Bring lamps to the party"), later=later)
+
+    def test_a_comma_makes_no_sentence_of_its_own(self):
+        """The title of a saved fact was cut at each comma. Then `as I said before` was forgotten everywhere."""
+        forms = {"a saved fact": "---\ntitle: {0}\ndescription: Inbox capture — {0}\n---\n\n# {0}\n\n{0}.\n", "in quotes": '---\ntitle: "{0}"\n---\n\n{0}.\n',
+                 "a value": "---\nsummary: {0}\n---\n\n{0}.\n", "a list": "---\nnotes:\n  - first\n  - {0}\n---\n\n{0}.\n",
+                 "a list in quotes": "---\nnotes:\n  - '{0}'\n---\n\n{0}.\n", "several lines": "---\nsummary: >\n  {0}\n---\n\n{0}.\n",
+                 "quoted in a list": '---\nitems: ["{0}", "other thing"]\n---\n\n{0}.\n', "a value of JSON": '---\nmeta: {{"msg": "{0}"}}\n---\n\n{0}.\n',
+                 "behind a mark": "---\ntitle: [Draft] {0}\n---\n\n{0}.\n", "below a mark": "---\nsummary: |\n  [Draft]\n  {0}\n---\n\n{0}.\n",
+                 "in one of two quotes": "---\nitems: ['{0}', fine]\n---\n\n{0}.\n"}
+        for name, form in forms.items():
+            for clause in ("as I said before", "wie immer am Montag"):
+                for later in (True, False):
+                    with self.subTest(form=name, clause=clause, later=later):
+                        self.forget_one_of_two(form.format(f"Heron is off today, {clause}"), form.format(f"Otter costs too much, {clause}"), later=later)
+
+    def test_random_metadata_gives_back_no_statement_and_takes_no_clause(self):
+        """Statements in any mix of forms, each held whole, and the words behind a comma held by none."""
+        from knowledgeos.remembering import _fingerprints, _plain_words, _units, _window_digests
+
+        rnd = random.Random(7)
+        keys = ("notes", "app.items", "x/y", "my state", "'quoted key'", "a key of more than sixty signs, which some program wrote into the note")
+
+        def quoted(words):
+            return rnd.choice((f'"{words}"', f"'{words}'"))
+
+        def value(deep):
+            if deep and rnd.random() < 0.3:
+                return "[" + rnd.choice((", ", ",\n    ")).join(value(False) for _ in range(rnd.randint(1, 3))) + "]"
+            words = f"The {rnd.choice(('heron', 'otter'))} number{len(said)} lives in house{len(said)}"
+            clause = rnd.random() < 0.4
+            words += ", as I said before" if clause else ""
+            said.append(words)
+            return quoted(words) if clause or rnd.random() < 0.4 else words
+
+        def held(prints, words):
+            units = _units(_plain_words(words))
+            return any(print_["sha256"] in set(_window_digests(units, kind, print_[kind])) for print_ in prints for kind in print_ if kind != "sha256")
+
+        for number in range(400):
+            said, lines = [], []
+            for key in rnd.sample(keys, 3):
+                form = rnd.randrange(6)
+                if form == 0:
+                    lines.append(f"{key}: {value(False)}")
+                elif form == 1:
+                    lines.append(f"{key}: [{value(True)}, {value(True)}, {value(False)}]" + rnd.choice(("", " # see below")))
+                elif form == 2:
+                    lines += [f"{key}:", *(f"  - {value(True)}" for _ in range(3))]
+                elif form == 3:
+                    lines.append(f"{key}: {{a: {value(False)}, b: {value(True)}}}")
+                elif form == 4:
+                    lines += [f"{key}: |", f"  {value(False)}", "  [Draft] " + value(False)]
+                else:
+                    lines += [f"{key}:", f"  - on: {value(False)}", f"    x.y: {value(True)}"]
+            text = "---\n" + "\n".join(lines) + "\n---\n\nNothing much to say today.\n"
+            prints = _fingerprints(text)
+            with self.subTest(number=number, text=text):
+                self.assertEqual([words for words in said if not held(prints, f"So: {words}!")], [])
+                self.assertFalse(held(prints, "The train leaves at nine, as I said before."))
+
+    def test_the_end_of_a_wrapped_line_is_no_sentence(self):
+        """An editor that breaks lines at 72 signs left `to the house` alone on a line."""
+        first = "On the third of May we carried the heron and the badger back\nto the house. Then came {0}.\n"
+        second = "A path of gravel leads from the garden gate past the pond\nto the house. Then sang {0}.\n"
+        for form in ("{0}", "---\nsummary: |\n  {1}---\n\nText of {2}.\n"):
+            with self.subTest(form):
+                one, two = (form.format(text.format(who), text.format(who).replace("\n", "\n  ", 1), who) for text, who in ((first, "Asha"), (second, "Ben")))
+                self.forget_one_of_two(one, two, later=True)
+
+    def test_a_forgotten_sentence_over_two_lines_is_withheld_whole(self):
+        note = self.vault / "Inbox/wrapped.md"
+        note.parent.mkdir(exist_ok=True)
+        note.write_text("We talked for a long time on Tuesday. My rare illness is\ncalled zeta fever.\n", encoding="utf-8")
+        self.assertTrue(self.api.forget("Inbox/wrapped.md", hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
+        self.assertFalse(self.api.capture("Copy", "My rare illness is called zeta fever.").get("ok"))
 
     def test_forgetting_a_note_of_the_toolkit_hides_no_other_one(self):
         kinds = {

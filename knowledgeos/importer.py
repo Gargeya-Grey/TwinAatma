@@ -379,46 +379,47 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                                     + _older_drafts_not_checked(api))
     rules: list[str] = []
     seen: set[str] = set()
-    for item in items:
-        # The exact label and the exact text: `Chat GPT` and `chat-gpt` are two sources,
-        # and two lines that differ only in spacing can be two facts.
-        identity = [label, *([item.source] if item.source else []), item.text]
-        key = hashlib.sha256("\0".join(identity).encode("utf-8")).hexdigest()
-        if key in seen:
-            continue
-        seen.add(key)
-        report["found"] += 1
-        if item.excluded:
-            report["withheld_by_policy"] += 1
-            continue
-        rule = _rule_line(item)
-        if dry_run:
-            if rule:
-                rules.append(rule)
-            continue
-        target = api.inbox / ("capture-" + hashlib.sha256(("import:" + key).encode()).hexdigest() + ".md")
-        if target.exists():
-            report["already_present"] += 1
-            report["paths"].append(target.relative_to(api.vault).as_posix())
-            if rule:
-                rules.append(rule)
-            continue
-        if report["imported"] >= MAX_ITEMS:
-            report["left_for_next_run"] += 1
-            continue
-        origin = f"{label}, file {item.source}" if item.source else label
-        context = f" ({item.heading})" if item.heading else ""
-        content = f"{item.text}\n\nImported from {origin}{context}."
-        result = api.capture(item.title, content, ["imported", "from-" + slug], "import:" + key)
-        if result.get("ok") is True:
-            report["imported"] += 1
-            report["paths"].append(result["path"])
-            if rule:
-                rules.append(rule)
-        elif result.get("policy") and result.get("ok") is False:
-            report["withheld_by_policy"] += 1
-        else:
-            report["failed"] += 1
+    with api.many_captures():
+        for item in items:
+            # The exact label and the exact text: `Chat GPT` and `chat-gpt` are two sources,
+            # and two lines that differ only in spacing can be two facts.
+            identity = [label, *([item.source] if item.source else []), item.text]
+            key = hashlib.sha256("\0".join(identity).encode("utf-8")).hexdigest()
+            if key in seen:
+                continue
+            seen.add(key)
+            report["found"] += 1
+            if item.excluded:
+                report["withheld_by_policy"] += 1
+                continue
+            rule = _rule_line(item)
+            if dry_run:
+                if rule:
+                    rules.append(rule)
+                continue
+            target = api.inbox / ("capture-" + hashlib.sha256(("import:" + key).encode()).hexdigest() + ".md")
+            if target.exists():
+                report["already_present"] += 1
+                report["paths"].append(target.relative_to(api.vault).as_posix())
+                if rule:
+                    rules.append(rule)
+                continue
+            if report["imported"] >= MAX_ITEMS:
+                report["left_for_next_run"] += 1
+                continue
+            origin = f"{label}, file {item.source}" if item.source else label
+            context = f" ({item.heading})" if item.heading else ""
+            content = f"{item.text}\n\nImported from {origin}{context}."
+            result = api.capture(item.title, content, ["imported", "from-" + slug], "import:" + key)
+            if result.get("ok") is True:
+                report["imported"] += 1
+                report["paths"].append(result["path"])
+                if rule:
+                    rules.append(rule)
+            elif result.get("policy") and result.get("ok") is False:
+                report["withheld_by_policy"] += 1
+            else:
+                report["failed"] += 1
     rules, report["rules_not_drafted"] = _as_draft(list(dict.fromkeys(rules)))
     report["rule_like_lines"] = len(rules)
     if rules and draft_profile and not dry_run:

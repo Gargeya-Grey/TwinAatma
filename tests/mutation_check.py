@@ -81,10 +81,10 @@ MUTATIONS = [
         "reads.removed_metadata_is_not_served",
         "knowledgeos/memory.py",
         """        out: list[dict[str, Any]] = []
-        matcher = _FtsMatcher(query, context=context)""",
-        """        return [dict(row) for row in rows]
+        matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
+        """        return [{**row, "note": ({}, "")} for row in rows]
         out: list[dict[str, Any]] = []
-        matcher = _FtsMatcher(query, context=context)""",
+        matcher = _FtsMatcher(query, context=context, other_words=other_words)""",
     ),
     (
         # Round 11 LOW: store the (prompt, key) tuple again.
@@ -168,20 +168,13 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/memory.py",
-                """                if "snippet" in updated:
-                    # Rebuilt from the file, never from the index.""",
-                """                if False:
-                    # Rebuilt from the file, never from the index.""",
+                """("text", matcher.quote(answers.said(body), size)),""",
+                """("text", row.get("text")),""",
             ),
             (
                 "knowledgeos/search.py",
-                """'' AS snippet""",
-                """substr(f.body, 1, 160) AS snippet""",
-            ),
-            (
-                "knowledgeos/search.py",
-                """{"snippet": ""}""",
-                """{"snippet": row.get("snippet") or ""}""",
+                """AS entity_id, {rank} AS rank""",
+                """AS entity_id, substr(f.body, 1, 160) AS text, {rank} AS rank""",
             ),
             (
                 "knowledgeos/indexer.py",
@@ -516,7 +509,7 @@ MUTATIONS = [
             ),
             (
                 "knowledgeos/memory.py",
-                '''                    text = policy.read(path, historical=False)''',
+                '''                    text = policy.read(path, historical=current != relative)''',
                 '''                    text = path.read_text(encoding="utf-8", errors="replace")''',
             ),
         ],
@@ -544,13 +537,13 @@ MUTATIONS = [
         [
             (
                 "knowledgeos/indexer.py",
-                '''        if fts_kind != "table" or not re.search(r"\\bUSING\\s+fts5\\s*\\(", fts_sql, re.I):''',
-                '''        if fts_kind != "table" or "fts5" not in fts_sql.lower():''',
+                '''    if fts_kind != "table" or not re.search(r"\\bUSING\\s+fts5\\s*\\(", fts_sql, re.I):''',
+                '''    if fts_kind != "table" or "fts5" not in fts_sql.lower():''',
             ),
             (
                 "knowledgeos/indexer.py",
-                '''        conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()''',
-                '''        pass''',
+                '''    conn.execute("SELECT rowid FROM notes_fts WHERE notes_fts MATCH ? LIMIT 1", ("schema_probe",)).fetchone()''',
+                '''    pass''',
             ),
         ],
     ),

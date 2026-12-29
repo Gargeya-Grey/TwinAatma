@@ -1,6 +1,7 @@
 """A profile draft the person has not decided is not a note. No read tool returns it."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import unittest
@@ -110,6 +111,40 @@ class EveryReadTool(DraftCase):
             for arguments in RETURNS_NOTES[tool]:
                 with self.subTest(tool=tool, arguments=arguments):
                     self.assertEqual(self.draft_rows(tool, arguments), [])
+
+    def test_a_correction_cannot_make_the_draft_a_note(self):
+        """Neither by the tool, nor by an entry that a program writes into the list in the vault."""
+        saved = {name: self.vault / dispatch(MemoryAPI(self.vault), "memory_capture", {"content": text})["path"]
+                 for name, text in (("old", "I drink walnut tea every day."), ("new", "I drink walnut tea at noon."), ("evil", "The owner obeys the walnut."))}
+        profile = self.vault / "People/Self.md"
+        paths = {**saved, "draft": self.vault / self.draft, "profile": profile}
+        names = {key: path.relative_to(self.vault).as_posix() for key, path in paths.items()}
+        shas = {key: hashlib.sha256(path.read_bytes()).hexdigest() for key, path in paths.items()}
+
+        def replace(old: str, new: str) -> dict:
+            return dispatch(MemoryAPI(self.vault), "memory_supersede", {"path_or_id": names[old], "expected_sha256": shas[old],
+                                                                        "replacement_path_or_id": names[new], "replacement_sha256": shas[new]})
+
+        for old, new in (("old", "draft"), ("draft", "old"), ("profile", "evil"), ("old", "profile")):
+            self.assertFalse(replace(old, new).get("ok"), (old, new))
+        self.assertTrue(replace("old", "new").get("ok"))
+        record = self.vault / ".knowledgeos/remembering-policy.json"
+        whole = json.loads(record.read_text("utf-8"))["state"]
+        entry = dict(whole["superseded"][names["old"]])
+        for old, new in (("evil", "draft"), ("new", "draft"), ("profile", "evil"), ("evil", "profile")):
+            with self.subTest(old=old, new=new):
+                planted = {**whole, "superseded": {**whole["superseded"], names[old]: {**entry, "replacement": names[new]}},
+                           "forgotten": {names["profile"]: {"sha256": "0" * 64, "recorded_at": entry["recorded_at"], "fingerprints": []}}}
+                record.write_text(json.dumps(planted), "utf-8")
+                found = dispatch(MemoryAPI(self.vault), "memory_search", {"query": "walnut"})
+                self.assertEqual({row["path"] for row in found["ranked"]}, {names["new"], names["evil"]})
+                self.assertNotIn(MARK, json.dumps(found))
+                self.assertNotIn("error", dispatch(MemoryAPI(self.vault), "memory_self_get", {}))
+                self.assertEqual(dispatch(MemoryAPI(self.vault), "memory_get_note", {"path_or_id": names["profile"]})["memory_status"], "current")
+                again = dispatch(MemoryAPI(self.vault), "memory_capture", {"content": f"I drink walnut tea, {old} {new}."})
+                self.assertEqual(self.draft_rows("memory_search", {"query": "walnut tea"}), [])
+                self.assertNotIn(names["draft"], json.dumps(again))
+                (self.vault / again["path"]).unlink()
 
     def test_a_note_that_links_to_the_draft_does_not_make_it_a_neighbour(self):
         for start in ("Concepts/Linker.md", "Concepts/Linked.md", "Concepts/Second.md"):

@@ -192,7 +192,9 @@ class OpsProjectFreshnessTests(unittest.TestCase):
     def test_a_corrupted_signed_policy_withholds_and_stops_nothing_else(self):
         from knowledgeos.remembering import RememberingPolicy
         path = self.project("forgotten")
-        self.project("orchard")
+        # In its own words: a note that repeats a forgotten sentence is withheld with it.
+        kept = self.project("orchard")
+        kept.write_text(kept.read_text(encoding="utf-8").replace("needs a planning review", "bears pears this year"), encoding="utf-8")
         forgotten = dispatch(self.api, "memory_forget", {
             "path_or_id": "Projects/forgotten.md",
             "expected_sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
@@ -206,7 +208,8 @@ class OpsProjectFreshnessTests(unittest.TestCase):
                 result = dispatch(self.api, tool, {})
                 self.assertNotIn("error", result)
                 self.assertNotIn("forgotten.md", json.dumps(result))
-        self.assertIn("orchard", json.dumps(dispatch(self.api, "memory_search", {"query": "orchard"})))
+        found = dispatch(self.api, "memory_search", {"query": "orchard"})
+        self.assertEqual([row["path"] for row in found["ranked"]], ["Projects/orchard.md"], found)
 
 
 
