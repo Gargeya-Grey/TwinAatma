@@ -36,12 +36,14 @@ class DataRepairTests(unittest.TestCase):
         return path
 
     def cli(self, script, *args):
-        return subprocess.run([sys.executable, "-B", str(self.vault / "scripts" / script), *args], cwd=self.vault, capture_output=True, text=True, timeout=60)
+        return subprocess.run([sys.executable, "-B", str(self.vault / "scripts" / script), *args], cwd=self.vault, env=self.env(), capture_output=True, text=True, timeout=60)
+
+    def env(self):
+        """Without an own state folder a test writes into the one of the person who runs it."""
+        return {**os.environ, "KNOWLEDGEOS_STATE_DIR": str(self.root / "state")}
 
     def code(self, code):
-        env = os.environ.copy()
-        env["KNOWLEDGEOS_STATE_DIR"] = str(self.root / "state")
-        return subprocess.run([sys.executable, "-B", "-c", code], cwd=self.vault, env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run([sys.executable, "-B", "-c", code], cwd=self.vault, env=self.env(), capture_output=True, text=True, timeout=60)
 
     def index(self):
         result = self.code("from knowledgeos.indexer import rebuild_index; rebuild_index('.')")

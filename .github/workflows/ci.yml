@@ -57,6 +57,9 @@ jobs:
             git status --porcelain
             exit 1
           fi
+      - name: Assert no test wrote into the state folder of the person who runs it
+        shell: bash
+        run: test ! -e "$HOME/.local/share/TwinAatma"
 
   mutation-check:
     name: known defects really fail their scenarios
