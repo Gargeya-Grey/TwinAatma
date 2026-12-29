@@ -105,21 +105,21 @@ def is_slow(work, text) -> bool:
 
 
 def seconds(work, text) -> float:
-    began = time.process_time()
+    began = time.perf_counter()  # the processor time of Windows goes in steps of 16 ms
     work(text)
-    return time.process_time() - began
+    return time.perf_counter() - began
 
 
 def grows_with_the_square(work, block) -> bool:
     """Whether a text of four times the length takes far more than four times as long.
 
     The square takes sixteen times, a reader that goes through once takes four. The shortest of
-    three runs counts, because another program on the machine only makes a run longer.
+    five runs counts, because another program on the machine only makes a run longer.
     """
     small, large = ((block * size)[:size] for size in (SIZE, GROWN * SIZE))
-    if seconds(work, large) < 0.1:
+    if seconds(work, large) < 0.03:
         return False
-    return min(seconds(work, large) for _ in range(3)) > 2 * GROWN * min(seconds(work, small) for _ in range(3))
+    return min(seconds(work, large) for _ in range(5)) > 2 * GROWN * min(seconds(work, small) for _ in range(5))
 
 
 class EveryPattern(unittest.TestCase):
@@ -147,7 +147,7 @@ class EveryReader(unittest.TestCase):
     """The functions that read a text of a note or of a draft, whole."""
 
     def test_no_reader_takes_the_square_of_a_text(self):
-        from knowledgeos import gate, importer, links, memory, parser, remembering
+        from knowledgeos import answers, gate, importer, links, memory, parser, remembering, words
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
                 os.environ, {"KNOWLEDGEOS_STATE_DIR": folder + "/state"}):
@@ -164,6 +164,12 @@ class EveryReader(unittest.TestCase):
                 "release": policy.release,
                 "excerpt": lambda text: matcher.excerpt(text, 180),
                 "validate_patch": gate.validate_patch,
+                "append_unique": lambda text: gate.append_unique("- a rule\n", text),
+                "append_unique to itself": lambda text: gate.append_unique(text, text),
+                "split_items": importer.split_items,
+                "pieces": words.pieces,
+                "said": answers.said,
+                "metadata_reason of a list": lambda text: remembering.metadata_reason(f"---\ntags: [{text}]\n---\n"),
                 "outside_code_spans": gate._outside_code_spans,
                 "rendered_text": gate.rendered_text,
                 "document_shape": gate.document_shape,

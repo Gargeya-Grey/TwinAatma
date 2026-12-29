@@ -577,12 +577,12 @@ def _strip_container_prefix(line: str) -> str:
     ``> - ## X``, still starting with ``>``, and the caller would conclude "not a
     heading" — the same shape of mistake, one nesting level later.
     """
-    body = line
+    at = 0
     while True:
-        stripped = _CONTAINER_PREFIX_RE.match(body)
+        stripped = _CONTAINER_PREFIX_RE.match(line, at)
         if not stripped:
-            return body
-        body = body[stripped.end():]
+            return line[at:]
+        at = stripped.end()
 
 
 def document_shape(text: str) -> tuple[list[str], list[str]]:
