@@ -145,6 +145,8 @@ class MemoryAPI:
         # How many notes the last look at the vault could not read.
         self.unread_notes = 0
         self._request_local = local()
+        # The notes of an import, which are indexed together when the last one is written.
+        self._waiting: list[Path] | None = None
 
     @contextmanager
     def _request_scope(self):
@@ -774,6 +776,24 @@ class MemoryAPI:
         result["recent_notes"] = rows[:40]
         return self._note_frozen(result)
 
+    @contextmanager
+    def many_captures(self):
+        """Index what is captured in here once, at the end, and look for no older note on the topic.
+
+        Each update of the index reads the whole vault. A stop on the way leaves notes that the
+        next request finds, as it finds every note that was written past the toolkit.
+        """
+        from knowledgeos.indexer import index_files
+
+        self._waiting = []
+        try:
+            yield
+        finally:
+            waiting, self._waiting = self._waiting, None
+            if waiting:
+                with suppress(OSError, sqlite3.Error):
+                    index_files(self.vault, waiting)
+
     @_memory_boundary
     def capture(self, title: str, content: str = "", tags: list[str] | None = None,
                 request_id: str | None = None, privacy: str = "ordinary",
@@ -861,6 +881,9 @@ project:
                 atomic_write(path, text)
         except OSError as exc:
             return {"error": f"cannot write the capture: {exc}"}
+        if self._waiting is not None:
+            self._waiting.append(path)
+            return {"ok": True, "path": self._rel(path), "indexed": False, "policy": "auto_write_inbox"}
         # Index immediately: capture → search in the same chat is the documented loop,
         # and it used to require waiting for the next autopilot breath.
         indexed = True
