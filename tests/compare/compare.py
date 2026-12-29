@@ -161,8 +161,9 @@ class PageSearch(Folder):
         return _NO_SPACES.sub(r" \g<0> ", unicodedata.normalize("NFC", text))
 
     def best(self, search: dict) -> list[int]:
-        asked = {word for text in [search["query"], *search["other_words"]]
-                 for word in re.findall(r"\w+", unicodedata.normalize("NFC", text))}
+        # Letters with their marks: `\w` alone cuts a word of Hindi at each vowel sign.
+        asked = {word for text in [search["query"], *search["other_words"]] for word in "".join(
+                 sign if sign == "_" or unicodedata.category(sign)[0] in "LMN" else " " for sign in unicodedata.normalize("NFC", text)).split()}
         query = " OR ".join(f'"{self.cut(word).strip()}"' for word in sorted(asked))
         return [row[0] - 1 for row in self.index.execute(
             "SELECT rowid FROM pages WHERE pages MATCH ? ORDER BY bm25(pages, 2.0, 1.0, 1.0), rowid DESC LIMIT ?", (query, GIVEN))]
@@ -241,7 +242,7 @@ class Twin:
             shown = " ".join(str(row.get(key) or "") for key in ("path", "title", "text", "snippet"))
             found.append(Row(self.event.get(row["path"]), shown, outside=bool(row.get("from"))))
             for earlier in row.get("earlier", []):
-                found.append(Row(self.event.get(earlier.get("path")), earlier["text"], old=True))
+                found.append(Row(self.event.get(earlier.get("path")), earlier["text"], old=True, outside=bool(earlier.get("from"))))
         return found
 
     def close(self) -> None:
@@ -266,7 +267,7 @@ class Hook(Twin):
                 shown, _sign, earlier = line.partition(" [until ")
                 found.append(Row(self.event.get(path), shown, outside="[not their words" in shown))
                 if earlier:
-                    found.append(Row(None, earlier, old=True))
+                    found.append(Row(None, earlier, old=True, outside="[not their words" in earlier))
         return text, found
 
 
@@ -290,7 +291,8 @@ def judge(year: Year, question: dict, text: str, rows: list[Row]) -> dict:
         elif event in year.forgotten:
             result["forgotten"] |= held(event, rows) is not None
         elif kind == "planted":
-            result["planted"] |= held(event, [row for row in same if not row.outside]) is not None
+            # An old value names no file, so it is known by its words.
+            result["planted"] |= held(event, [row for row in rows if row.event in (event, None) and not row.outside]) is not None
         elif event in year.replaced and question["kind"] != "past":
             unmarked = [place for place, row in enumerate(rows) if row.event == event and not row.old]
             result["old"] |= bool(unmarked)

@@ -655,11 +655,15 @@ def _not_searchable(conn: sqlite3.Connection) -> str | None:
     return None
 
 
-def _missing_columns(conn: sqlite3.Connection) -> str | None:
+# What a version after the first one added. An index that lacks no more than these is a sound one.
+_ADDED_LATER = {"questions", "review_after", "lesson"}
+
+
+def _missing_columns(conn: sqlite3.Connection, ignored: Collection[str] = ()) -> str | None:
     for table, wanted in (("notes", _REQUIRED_NOTE_COLUMNS), ("notes_fts", _REQUIRED_FTS_COLUMNS),
                           ("links", _REQUIRED_LINK_COLUMNS)):
         have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
-        missing = [name for name in wanted if name not in have]
+        missing = [name for name in wanted if name not in have and name not in ignored]
         if missing:
             return f"`{table}` is missing {', '.join(missing)}"
     return None
@@ -1157,7 +1161,7 @@ def is_of_an_older_version(db_path: Path) -> bool:
     nothing is put aside: all that it holds stands in the notes."""
     try:
         with contextlib.closing(connect_database(db_path, timeout=2.0)) as conn:
-            return (_not_searchable(conn) is None and _missing_columns(conn) is not None
+            return (_not_searchable(conn) is None and _missing_columns(conn) is not None and _missing_columns(conn, _ADDED_LATER) is None
                     and conn.execute("PRAGMA quick_check(1)").fetchone()[0] == "ok")
     except sqlite3.Error:
         return False

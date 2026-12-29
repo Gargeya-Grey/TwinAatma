@@ -473,7 +473,7 @@ def share_a_clause_with_a_forgotten_text(w, rnd, data):
     del w.facts[gone]
     is_gone(w, texts[0])
     for path in (kept, keep(texts[2])):
-        if w.finds(path):
+        if path in w.facts and w.finds(path):
             raise Broken(1, f"forgetting a note hides another that shares a clause with it: {w.finds(path)}")
 
 

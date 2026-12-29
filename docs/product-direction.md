@@ -575,7 +575,9 @@ thing and wrong for the rest.
   count. The metadata is read as it stands, line by line, because a reader of values does not see
   each place where words can be. A comma cuts a value only in a list on one line, such as
   `[red, blue]`. In a sentence it cuts nothing, so forgetting `Lunch is off, as I said before`
-  takes no other note that says `as I said before`. A project, an area or a tag does not count, because the next
+  takes no other note that says `as I said before`. A value is taken apart by its form: its lists,
+  its quotes, its comment and its key each go by the signs that YAML gives them, whatever the key
+  is called. A line that was broken by its width is read with the line that it goes on. A project, an area or a tag does not count, because the next
   note has it too. What a template holds is taken away as fingerprints, by the same function.
 - Below an empty metadata block the next block is the one that was meant. It is judged like any
   other when it stands directly below the rule line, has an end and holds no empty line. Elsewhere
@@ -657,11 +659,17 @@ evidence, the time and the consent. No embedding, no cloud, no chore for the per
 - **The name of a replaced note stays taken** when its file is deleted, as that of a forgotten one
   does. The list goes by the name, and hid a new note under it.
 - **A newer note that is private is not named** by the older one.
+- **The profile and its drafts stand in no list of corrections.** A correction could otherwise make
+  a draft answer as a fact, which only a yes in a terminal may do. An entry that says so is not used,
+  also when it comes with the copy in the folder.
+- **An index counts as one of an older version only when it lacks what was added later.** Any other
+  missing column is a fault, and `doctor` names it.
+- **The page search of the comparison keeps the marks of Hindi words,** as TwinAatma does.
 
 **What the added questions give by themselves.** The comparison has a column for it: a page search
-that is given the same questions finds as many facts as TwinAatma. So the questions are the part
+that is given the same questions finds 82 of 86 facts, and TwinAatma 81. So the questions are the part
 that finds. What a page search does not get from them: today's value, the marks, the private notes
-kept back, and half the words.
+kept back, and about half the words.
 
 **Known limits.** Whether a new fact makes an old one untrue is the assistant's judgment. A note
 with many facts, of which one changed, is given as it is. A note that was saved without questions

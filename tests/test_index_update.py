@@ -96,6 +96,18 @@ class UpdatedIndex(TempVaultCase):
         self.assertEqual(list(self.vault.glob("*corrupt*")), [])
         self.assertEqual(rows(self.vault), self.new_index("copy"))
 
+    def test_doctor_calls_a_broken_index_broken(self) -> None:
+        self.ask()
+        index = self.vault / "knowledge_index.db"
+        index.unlink()
+        with contextlib.closing(sqlite3.connect(index)) as conn:
+            conn.executescript("CREATE TABLE notes (id INTEGER PRIMARY KEY); CREATE TABLE links (id INTEGER PRIMARY KEY);"
+                               "CREATE VIRTUAL TABLE notes_fts USING fts5(body)")
+        told = io.StringIO()
+        with contextlib.redirect_stdout(told):
+            self.assertNotEqual(run_doctor(self.vault), 0)
+        self.assertIn("[ERROR] Index", told.getvalue())
+
     def test_after_any_changes_it_equals_a_new_index(self) -> None:
         for seed in range(4):
             with self.subTest(seed=seed):

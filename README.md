@@ -105,10 +105,10 @@ had not seen the program, wrote the year and the 100 questions. The same facts a
 
 | | One big file | Folder and `grep` | Page search | Page search with added questions | TwinAatma |
 |---|---|---|---|---|---|
-| The right fact is in the answer | **86 of 86** | 69 of 86 | 72 of 86 | 81 of 86 | 81 of 86 |
+| The right fact is in the answer | **86 of 86** | 69 of 86 | 73 of 86 | 82 of 86 | 81 of 86 |
 | An old value, with nothing that says it is old | 26 | 14 | 15 | 18 | **1** |
-| A note marked private is handed over | 9 | 5 | 6 | 7 | **0** |
-| Words the assistant reads for one question | 10,790 | 256 | 252 | 260 | **130** |
+| A note marked private is handed over | 9 | 5 | 7 | 6 | **0** |
+| Words the assistant reads for one question | 10,790 | 256 | 248 | 255 | **135** |
 | Words in each new chat, before any question | 10,790 | **0** | **0** | **0** | 2,107 |
 | Seconds for one search | **0.00** | **0.00** | **0.00** | **0.00** | 0.12 |
 | Right answers of a real assistant, 20 questions | 18 | 17 | 15 | 18 | 19 |
@@ -117,9 +117,9 @@ What it says, also where TwinAatma loses:
 
 - One big file finds everything, and costs its whole length in every chat.
 - Finding comes mostly from one idea: your assistant saves each fact with a few questions that it
-  answers. A page search that is given the same questions finds as much.
+  answers. A page search that is given the same questions finds one fact more.
 - What is left to TwinAatma is that it knows which value is true today, keeps a private note to
-  itself, and says it in half the words.
+  itself, and says it in about half the words.
 - It costs about 2,100 words in each new chat, for the tools and the rules. In a chat where you
   ask nothing about yourself, those words are the price.
 - With 20 questions, one or two right answers more or less are chance.

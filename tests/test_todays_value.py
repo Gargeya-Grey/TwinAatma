@@ -145,6 +145,41 @@ class ChangedValues(Answers):
         again = self.save("It is gamma.", title="Heron plan")
         self.assertIn(again["path"], [row["path"] for row in self.rows("heron gamma")])
 
+    def test_a_saved_note_never_becomes_what_replaced_another(self):
+        old, new = (self.sha(self.save(text, title="Dentist")) for text in ("It is Doctor Heron.", "It is Doctor Otter."))
+        self.replace(old, new)
+        (self.vault / new["path"]).unlink()
+        self.save("Totally unrelated note about cost.", title="Dentist")
+        self.assertNotIn("unrelated", json.dumps(self.rows("Doctor Heron")))
+
+    def test_a_request_id_is_not_used_again_for_a_replaced_note(self):
+        old, new = (self.sha(self.save(f"The zebra lives in house {number}.", request_id=f"id {number}")) for number in (1, 2))
+        self.replace(old, new)
+        for number, note in enumerate((old, new), 1):
+            (self.vault / note["path"]).unlink()
+            self.assertIn("error", self.tool("memory_capture", content="The flamingo lives in a pond.", request_id=f"id {number}"))
+
+    def test_a_replacement_that_became_a_link_takes_no_other_note_away(self):
+        old, new = self.values("The glacier trip is in May.", "The glacier trip is in June.")
+        other = self.save("The glacier map is in the blue folder.")
+        outside = self.root / "outside.md"
+        outside.write_text("The glacier trip is a secret.\n", "utf-8")
+        (self.vault / new["path"]).unlink()
+        try:
+            (self.vault / new["path"]).symlink_to(outside)
+        except OSError:
+            self.skipTest("this computer makes no links")
+        self.assertEqual([row["path"] for row in self.rows("glacier")], [other["path"]])
+        self.assertIn("blue folder", json.dumps(self.tool("memory_session_start", task_hint="glacier map")))
+
+    def test_the_old_note_with_the_higher_score_is_told(self):
+        *_old, new = self.values("My old place had a quartz anvil at Lamp Street.", "The workshop is at Harbour Row.",
+                                 "The workshop is at Mill Lane.", "The workshop is at Oak Square.")
+        for number in range(10):
+            self.save(f"Workshop tool number {number} is clean.")
+        row = next(row for row in self.rows("workshop", "quartz anvil missingword") if row["path"] == new["path"])
+        self.assertIn("quartz anvil", row["earlier"][0]["text"])
+
     def test_a_note_is_not_on_its_own_topic(self):
         first = self.save("The heron office is in Lamp Street.", request_id="one")
         new = self.save("The heron office is in Harbour Row.")

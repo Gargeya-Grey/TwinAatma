@@ -346,9 +346,9 @@ def _once(whole: list[dict[str, Any]], by_words: list[dict[str, Any]]) -> tuple[
     for row in by_words:
         if row["path"] in first:
             kept = first[row["path"]]
+            if "met" in row and (row["score"] > kept["score"] or "met" not in kept):
+                kept["met"] = row["met"]
             kept["score"] = max(kept["score"], row["score"])
-            if "met" in row:
-                kept.setdefault("met", row["met"])
     return whole, [row for row in by_words if row["path"] not in first]
 
 

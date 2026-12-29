@@ -321,7 +321,9 @@ class MemoryAPI:
                     # that replaced it answers, and says what was true before.
                     current = answers.current_of(policy.state["superseded"], relative) if needle else relative
                     text = policy.read(path, historical=current != relative)
-                    if text is None:
+                    today = path if current == relative else self._resolve(current)
+                    new_text = text if current == relative else policy.read(today, historical=False)
+                    if text is None or new_text is None or is_undecided_draft(current):
                         continue
                 except (OSError, ValueError):
                     # Deleted, or made unreadable. Serving its text would be a lie.
@@ -373,11 +375,7 @@ class MemoryAPI:
                             answered[current].setdefault("met", relative)
                         continue
                     if current != relative:
-                        path = self._resolve(current)
-                        text = policy.read(path, historical=False)
-                        if text is None:
-                            continue
-                        text = composed(text)
+                        path, text = today, composed(new_text)
                         frontmatter, body = split_frontmatter(text)
                 updated = {**row, "path": current} if current != relative else dict(row)
                 _refresh_display_fields(updated, frontmatter, path, text)
@@ -844,15 +842,17 @@ class MemoryAPI:
             if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink > 1):
                 return {"error": "capture target is linked; refusing to write"}
             path = self._resolve(raw_path)
-            listed = RememberingPolicy(self.vault).state
+            policy = RememberingPolicy(self.vault)
+            taken = policy.taken()
         except (OSError, ValueError) as exc:
             return {"error": f"cannot use the Inbox folder: {exc}"}
-        if request_id and self._rel(path) in listed["forgotten"]:
+        if request_id and self._rel(path) in policy.state["forgotten"]:
             raise PolicyError(WHY_REFUSED["forgotten_literal"])
-        # Another note of this day can have the same title. The name of one that was forgotten or
-        # replaced stays taken when its file is gone: the lists go by it, and would hide the new note.
+        if request_id and self._rel(path) in taken and not path.exists():
+            return {"error": "request_id was already used for a note that was corrected and is gone"}
+        # Another note of this day can have the same title.
         n = 2
-        while not request_id and (path.exists() or any(self._rel(path) in part for part in (listed["forgotten"], listed["superseded"]))):
+        while not request_id and (path.exists() or self._rel(path) in taken):
             path = self._resolve(inbox / f"{today}-{safe}-{n}.md")
             n += 1
         tag_list: list[str] = []

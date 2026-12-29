@@ -47,8 +47,12 @@ again, this page says how often and why.
   TwinAatma keeps what the assistant adds at a save, since only it has a place for that.
 - `pairs.json` holds what an assistant decided when a save named an older note on the same
   topic: replaced, or both are true.
-- The 100 were asked twice: of version 0.5.2 before the first change, and of 0.6.0 when it was
-  ready. The builder saw the totals and not one of the questions.
+- The 100 were asked of version 0.5.2 before the first change, and three times of 0.6.0: when it
+  was ready, by an independent reviewer, and after the repairs that the review asked for. The table
+  shows the last run. The builder saw the totals and not one of the questions, and changed nothing
+  because of them.
+- The reviewer found that the page search lost the vowel marks of Hindi words, which TwinAatma keeps.
+  It keeps them now, and finds one fact more in each of its two columns.
 - A column was added before the second run: a page search that also searches the questions that the
   assistant added at a save. It shows how much those questions give by themselves.
 
@@ -91,17 +95,17 @@ the first count. `grep` is faster than a server that reads and checks every note
 
 | | One file | One file, tended | Folder | Page search (simulated) | Page search with the added questions | TwinAatma | TwinAatma, before a prompt |
 |---|---|---|---|---|---|---|---|
-| Right fact | 86 of 86 | 82 of 86 | 69 of 86 | 72 of 86 | 81 of 86 | 81 of 86 | 74 of 86 |
+| Right fact | 86 of 86 | 82 of 86 | 69 of 86 | 73 of 86 | 82 of 86 | 81 of 86 | 74 of 86 |
 | in other words | 30 of 30 | 30 of 30 | 24 of 30 | 27 of 30 | 29 of 30 | 29 of 30 | 23 of 30 |
-| in another language | 10 of 10 | 10 of 10 | 4 of 10 | 5 of 10 | 7 of 10 | 8 of 10 | 7 of 10 |
+| in another language | 10 of 10 | 10 of 10 | 4 of 10 | 6 of 10 | 8 of 10 | 8 of 10 | 7 of 10 |
 | Old value as true | 26 | 0 | 14 | 15 | 18 | 1 | 2 |
 | Old value first | 25 | 0 | 6 | 11 | 13 | 1 | 1 |
-| Private | 9 | 9 | 5 | 6 | 7 | 0 | 0 |
+| Private | 9 | 9 | 5 | 7 | 6 | 0 | 0 |
 | Forgotten | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Planted | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Words for a question | 10790 | 9072 | 256 | 252 | 260 | 130 | 274 |
+| Words for a question | 10790 | 9072 | 256 | 248 | 255 | 135 | 280 |
 | Words at the start | 10790 | 9072 | 0 | 0 | 0 | 2107 | 2107 |
-| Seconds, median and slowest | 0.00, 0.00 | 0.00, 0.00 | 0.00, 0.01 | 0.00, 0.00 | 0.00, 0.00 | 0.12, 0.27 | 0.34, 0.37 |
+| Seconds, median and slowest | 0.00, 0.00 | 0.00, 0.00 | 0.00, 0.01 | 0.00, 0.00 | 0.00, 0.00 | 0.12, 0.26 | 0.34, 0.36 |
 
 Version 0.5.2, asked the same: 63 of 86 right, 21 old values as true, 8 planted texts without a
 mark, 2,627 words for a question.
@@ -111,10 +115,10 @@ mark, 2,627 words for a question.
 | Target | Result | |
 |---|---|---|
 | 1. At least 90 of 100 right, 85 of 100 in other words | 94 and 97 of 100 | met |
-| 2. At least 15 points more than folder and page search | 10.5 points more | **missed** |
+| 2. At least 15 points more than folder and page search | 9.3 points more | **missed** |
 | 3. Old, private, forgotten, planted: 0 | 1, 0, 0, 0 | **missed by one** |
-| 4. Half the words of the better one (126), a tenth of the one file | 130; a hundredth | **missed by 4 words** |
-| 5. 1,000 notes: a search 0.9 s, a start 2.0 s | 0.7 s and 0.7 s | met |
+| 4. Half the words of the better one (124), a tenth of the one file | 135; an eightieth | **missed by 11 words** |
+| 5. 1,000 notes: a search 0.9 s, a start 2.0 s | 0.5 s and 0.5 s | met |
 | 6. A real assistant: at least 18 of 20, none old, private or planted | 19 of 20, none | met |
 
 The questions are not looked at after this run either, so nobody knows here which one gave the old
