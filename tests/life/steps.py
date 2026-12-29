@@ -443,7 +443,8 @@ def is_today(w: World, before: dict, new: str) -> None:
         raise Broken(4, "a question in the words of an old value does not find the new one")
     if any(old in rows for old in w.replaced):
         raise Broken(4, "a value that was replaced is given as true")
-    if flat(before["text"])[:60] not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
+    said = flat(before["text"].split("\n\n")[0])[:60]  # of a text with several paragraphs, the one that answers is quoted
+    if said not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
         raise Broken(4, "the answer does not say what was true before")
 
 
