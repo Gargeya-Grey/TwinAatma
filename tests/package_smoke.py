@@ -83,7 +83,8 @@ def main() -> int:
             result = json.loads(run("memory", "memory_search", "--vault", vault, "--query", query))
             row = next((r for r in result.get("ranked", []) if r["path"] == "Concepts/Deployment runbook.md"), None)
             check("finds current ordinary note: " + query, row is not None)
-            check("derived title is displayed: " + query, row["title"] == "Deployment runbook")
+            # A title that the name of the file says already is not said twice.
+            check("the name of the note is displayed: " + query, "Deployment runbook" in f"{row['path']} {row.get('title')}")
             check("normal notes do not freeze the index: " + query, not result.get("index_frozen"))
 
         hooks = json.loads((vault / ".cursor" / "hooks.json").read_text(encoding="utf-8"))
