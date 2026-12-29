@@ -19,6 +19,7 @@ from unittest import mock
 import knowledgeos
 
 SIZE = 40_000  # large enough that the square of it is far over the limit on a fast machine too
+GROWN = 4  # times SIZE: here a slow reader shows on a fast machine too, where SIZE alone stays below LIMIT
 LIMIT = 0.5  # processor seconds; a pattern that reads the text once needs a few milliseconds
 ALWAYS = ["a", "0", " ", "\n", "é"]
 BLOCKS = ["<!--", "<div ", "<a\n", "%%", "```\n", "`` ", "[[", "](", "[a](", "[a](b(", "---\n", "a: ", "- a\n",
@@ -103,6 +104,24 @@ def is_slow(work, text) -> bool:
         signal.signal(signal.SIGVTALRM, previous)
 
 
+def seconds(work, text) -> float:
+    began = time.process_time()
+    work(text)
+    return time.process_time() - began
+
+
+def grows_with_the_square(work, block) -> bool:
+    """Whether a text of four times the length takes far more than four times as long.
+
+    The square takes sixteen times, a reader that goes through once takes four. The shortest of
+    three runs counts, because another program on the machine only makes a run longer.
+    """
+    small, large = ((block * size)[:size] for size in (SIZE, GROWN * SIZE))
+    if seconds(work, large) < 0.1:
+        return False
+    return min(seconds(work, large) for _ in range(3)) > 2 * GROWN * min(seconds(work, small) for _ in range(3))
+
+
 class EveryPattern(unittest.TestCase):
     maxDiff = None
 
@@ -160,6 +179,8 @@ class EveryReader(unittest.TestCase):
                     if is_slow(reader, text):
                         slow.append((name, text[:16]))
                         break
+                else:
+                    slow += [(name, block, "grows") for block in BLOCKS + ALWAYS if grows_with_the_square(reader, block)]
         self.assertEqual(slow, [])
 
 

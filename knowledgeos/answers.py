@@ -151,7 +151,7 @@ _NEW_LOG = re.compile(r"\s*(?:<!--[^>]*-->\s*)?\| Topic \|[^\n]*\n\|[-| ]*\|\s*(
 
 def _start_row(row: dict[str, Any]) -> dict[str, Any]:
     text, whole = str(row.get("excerpt") or ""), not row.get("excerpt_truncated")
-    short = _brief_row({**row, "text": said(text).strip() if whole else text})
+    short = _brief_row({**row, "text": said(text).replace("\r\n", "\n").strip() if whole else text})
     short["excerpt"] = short.pop("text", "")
     if not whole:
         short.update({key: row[key] for key in ("excerpt_truncated", "excerpt_start", "excerpt_end") if key in row})

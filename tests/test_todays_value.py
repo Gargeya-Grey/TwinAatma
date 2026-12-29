@@ -338,6 +338,18 @@ class FewWords(Answers):
             "path": "Decisions/pool.md", "type": "decision", "status": "active", "on": "2026-03-01",
             "excerpt": "# Swimming\n\nBadger pool on Fridays."})
 
+    def test_a_note_of_a_windows_editor_reads_like_any_other(self):
+        text = "---\ntype: decision\nstatus: active\ncreated: 2026-03-01\n---\n\n# Swimming\n\nBadger pool on Fridays.\n"
+        given = []
+        for ends in ("\n", "\r\n"):
+            (self.vault / "Decisions").mkdir(exist_ok=True)
+            (self.vault / "Decisions/pool.md").write_bytes(text.replace("\n", ends).encode())
+            hint = "when does the badger pool open"
+            given.append(([row for row in self.start_of_a_chat(self.vault, hint)["context"]["relevant"]["ranked"]
+                           if row["path"] == "Decisions/pool.md"], self.rows(hint)))
+        self.assertEqual(given[1], given[0])
+        self.assertTrue(given[0][0])
+
     def test_the_start_of_a_chat_gives_the_whole_profile_and_no_empty_part(self):
         given = self.start_of_a_chat(self.vault, "plan")["context"]["self"]["sections"]
         whole = self.tool("memory_self_get")["sections"]

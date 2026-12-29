@@ -905,8 +905,9 @@ def _parts(sentence):
     parts = []
     for part in _CUT.split(_ADDRESS.sub("|", sentence)):
         words = part.split()
-        while words and (words[0][0] in "#^" or not words[0].isdigit() and not any(map(str.isalpha, words[0]))):
-            del words[0]
+        first = next((place for place, word in enumerate(words)
+                      if word[0] not in "#^" and (word.isdigit() or any(map(str.isalpha, word)))), len(words))
+        words = words[first:]
         while words and words[-1][0] in "#^":
             del words[-1]
         if sum(map(str.isalpha, "".join(words))) > 1:

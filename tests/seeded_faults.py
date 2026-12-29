@@ -57,6 +57,10 @@ class Fault(NamedTuple):
 
 FAULTS = [
     # ---------------------------------------------------------------- memory stops
+    Fault("a long row of signs takes the square of its length", "test_patterns_are_fast", "- a matter of time alone", (
+        (K + "remembering.py", "        words = words[first:]\n", "        for _ in range(first):\n            del words[0]\n"),)),
+    Fault("a note of a Windows editor costs more words than another", "test_todays_value", "- the simulator does not count signs", (
+        (K + "answers.py", '.replace("\\r\\n", "\\n").strip() if whole', ".strip() if whole"),)),
     Fault("a link that is not closed stops memory for good", "test_patterns_are_fast", "save_a_piece_of_a_page save_long_dull_text", (
         (K + "links.py", r'''r"\[[^\[\]]+\]\(((?:[^()\n]|\([^()\n]*\))+)\)"''', r'''r"\[[^\]]+\]\(((?:[^()]+|\([^()]*\))+)\)"'''),)),
     Fault("one note that cannot be read stops all others", "test_left_out", "drop_an_ugly_file save", (
