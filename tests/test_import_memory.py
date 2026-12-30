@@ -199,6 +199,19 @@ class ImportMemory(ImportCase):
                 other = importer.import_path(self.api(), source, "A third assistant")
                 self.assertEqual(other["imported"], 2)
 
+    def test_a_fact_that_differs_in_one_sign_is_another_fact(self):
+        for first, second in (("The balance is +500 euros.", "The balance is -500 euros."), ("I learn C with Mira.", "I learn C++ with Mira."),
+                              ("The mix is 1/2 water.", "The mix is 1.2 water."), ("The order number is #4532.", "The order number is #4533."),
+                              ("Buy a lamp #home", "Buy a lamp #work")):
+            with self.subTest(first=first):
+                self.tearDown()
+                self.setUp()
+                made, = importer.import_path(self.api(), self.source("list.md", f"- {first}\n"), "Diary")["paths"]
+                (self.vault / "Archive").mkdir(exist_ok=True)
+                (self.vault / made).rename(self.vault / "Archive/moved.md")
+                self.assertEqual(importer.import_path(self.api(), self.source("list.md", f"- {first}\n"), "Diary")["paths"], ["Archive/moved.md"])
+                self.assertEqual(importer.import_path(self.api(), self.source("list.md", f"- {second}\n"), "Diary")["imported"], 1)
+
     def test_importing_twice_drafts_one_profile_change(self):
         source = self.source("assistant-memory.md", EXPORT)
         first = importer.import_path(self.api(), source, "Other assistant")

@@ -16,7 +16,7 @@ MOST_EARLIER = 2
 _GOOD = 0.8
 
 # What `capture` writes around the words of the person.
-_LINKS_FOOTER = re.compile(r"\n## Links\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z")
+_LINKS_FOOTER = re.compile(r"\n## Links(?:[ \t]+#[^\n]*)?\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z")
 _HEAD = re.compile(r"\A\s*# ([^\n]*)\n+")
 
 

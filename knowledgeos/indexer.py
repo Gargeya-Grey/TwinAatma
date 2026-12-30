@@ -315,6 +315,7 @@ def observe_sources(vault: Path) -> Sources:
     from knowledgeos.remembering import RememberingPolicy, _AdmittedSource, _UnavailableSource, notes_seen
 
     policy = RememberingPolicy(vault)
+    policy.learn()
     sources = Sources()
     for path in _markdown_inventory(vault, sources.left_out):
         observed = policy._observe_source(path)

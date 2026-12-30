@@ -6,6 +6,7 @@ lists by the path of a note, so each of these is a way to lose what the list say
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import unittest
 
@@ -14,6 +15,19 @@ from test_todays_value import Answers, ChangedValues
 ODD_NAMES = ("Projects/Summer.MD", "Projects/Party.Md", "Projects/Book: club.md", "Projects/back\\slash.md", "A: plans/one.md",
              "Projects/what? *now* \"yes\" <b>.md", "Projects/ leading.md", "Projects/two  spaces .md", "Projects/Büro 東京.md",
              "Projects/dots...md", "Projects/#tag [x](y).md", "Projects/-dash.md", "Projects/50%.md", "Projects/quote's.md", "Projects/tab\there.md")
+
+
+REWRITTEN = {  # by another system, or by a program that edits metadata
+    "with the line ends of Windows": lambda text: text.replace("\n", "\r\n"),
+    "with a tag behind its last heading": lambda text: text.replace("## Links", "## Links #archive"),
+    "with double quotes around the time": lambda text: re.sub(r"(?m)^timestamp: (.+)$", r'timestamp: "\1"', text),
+    "with single quotes around the time": lambda text: re.sub(r"(?m)^timestamp: (.+)$", r"timestamp: '\1'", text),
+    "with another form of the time": lambda text: re.sub(r"(?m)^timestamp: (.+)T(.+)Z$", r"timestamp:  \1 \2+00:00", text),
+    "with milliseconds": lambda text: re.sub(r"(?m)^timestamp: (.+\.\d{3})\d+Z$", r"timestamp: \1Z", text),
+    "with bold words": lambda text: re.sub(r"(Heron|Vegetarian)", r"**\1**", text),
+    "without an end of the last line": lambda text: text.rstrip(),
+    "with other signs of a list": lambda text: text.replace("\n- [", "\n* ["),
+}
 
 
 class MovedNotes(ChangedValues):
@@ -122,6 +136,83 @@ class MovedNotes(ChangedValues):
         self.assert_old(older, moved)
         self.move(moved, new["path"])  # and back again
         self.assert_old(older, new["path"])
+
+    def test_a_note_that_was_rewritten_is_the_same_note(self):
+        for way, change in REWRITTEN.items():
+            for place, keep in ((None, False), ("Archive/x.md", False), ("Archive/x.md", True)):
+                with self.subTest(way=way, place=place, keep=keep):
+                    self.tearDown()
+                    self.setUp()
+                    old, _new = self.values("My dentist is Heron.", "My dentist is Otter.")
+                    gone = self.sha(self.save("Vegetarian"))
+                    self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"]).get("ok"))
+                    for number, path in enumerate((old["path"], gone["path"])):
+                        self.move(path, place.replace("x", str(number)) if place else path, keep=keep or not place, change=change)
+                    self.assertEqual([row["path"] for row in self.rows("Heron")], [_new["path"]])
+                    self.assertEqual(self.rows("Vegetarian"), [])
+
+    def test_notes_of_one_day_are_not_one_note(self):
+        """Older versions wrote the day alone. A program can make a whole time of it, and it is the same in each note."""
+        for name, text in (("one", "Vegetarian"), ("two", "The boat is green."), ("old", "My dentist is Heron."), ("other", "The lamp is broken.")):
+            (self.vault / f"Inbox/{name}.md").write_text(f"---\ntitle: {name}\ntimestamp: 2026-12-01T00:00:00.000Z\n---\n\n{text}\n", encoding="utf-8")
+        gone = self.sha({"path": "Inbox/one.md"})
+        self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"]).get("ok"))
+        self.replace(self.sha({"path": "Inbox/old.md"}), self.sha(self.save("My dentist is Otter.")))
+        for name in ("one", "old"):
+            os.unlink(self.vault / f"Inbox/{name}.md")
+        self.assertEqual([row["path"] for row in self.rows("boat")], ["Inbox/two.md"])
+        self.assertEqual([row["path"] for row in self.rows("lamp")], ["Inbox/other.md"])
+
+    def test_a_decision_of_an_older_version_goes_with_the_note_too(self):
+        """Up to 0.6.1 an entry of the list held the path alone. It is completed before the person moves the note."""
+        from knowledgeos import remembering
+
+        old, new = self.values("My dentist is Heron.", "My dentist is Otter.")
+        gone = self.sha(self.save("Vegetarian"))
+        self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"]).get("ok"))
+        policy = remembering.RememberingPolicy(self.vault)
+        with policy.lock():
+            policy._sign({**policy.signed, **{part: {path: {key: value for key, value in record.items() if "same" not in key}
+                                                     for path, record in policy.signed[part].items()} for part in ("forgotten", "superseded")}})
+        remembering._LEARNED.clear()
+        self.rows("dentist")
+        for number, path in enumerate((old["path"], gone["path"])):
+            self.move(path, f"Archive/{number}.md", change=lambda text: text.replace("tags: [", "tags: [archive, "))
+        self.assertEqual([row["path"] for row in self.rows("Heron")], [new["path"]])
+        self.assertEqual(self.rows("Vegetarian"), [])
+        self.assertEqual(remembering.RememberingPolicy(self.vault).trouble, [])
+
+    def test_the_place_of_a_new_value_that_a_person_wrote_is_used_again(self):
+        old, new = (self.vault / "Inbox" / f"{name}.md" for name in ("before", "now"))
+        for path, name in ((old, "Tern"), (new, "Egret")):
+            path.write_text(f"My optician is {name}.\n", encoding="utf-8")
+        self.replace(self.sha({"path": "Inbox/before.md"}), self.sha({"path": "Inbox/now.md"}))
+        new.write_text("My optician is Egret, near the harbour.\n", encoding="utf-8")  # written on where it lies
+        self.assertEqual([row["path"] for row in self.rows("Tern")], ["Inbox/now.md"])
+        new.write_text("My optician is Egret.\n", encoding="utf-8")
+        self.move("Inbox/now.md", "Archive/now.md", change=lambda text: "#eyes\n" + text)
+        new.write_text("The groceries are ready for pickup.\n", encoding="utf-8")
+        self.assertEqual([row["path"] for row in self.rows("Tern")], ["Archive/now.md"])
+        self.assertEqual(self.tool("memory_get_note", path_or_id="Inbox/before.md")["superseded_by"], "Archive/now.md")
+
+    def test_a_copy_of_the_new_value_is_corrected(self):
+        old, new = self.values("My tutor is Swan.", "My tutor is Crane.")
+        copy = self.sha({"path": self.move(new["path"], "Archive/tutor.md", keep=True, change=lambda text: text.replace("tags: [", "tags: [old, "))})
+        last = self.sha(self.save("I switched to Finch."))
+        self.replace(copy, last)
+        for name in ("Swan", "Crane"):
+            row, = self.rows(name)
+            self.assertEqual(row["path"], last["path"])
+            self.assertIn(name, row["earlier"][0]["text"])
+
+    def test_a_copy_with_another_sign_is_another_note(self):
+        for text, other in (("The balance is +500 euros.", "The balance is -500 euros."), ("I learn C with Mira.", "I learn C++ with Mira."), ("Pay order #4532.", "Pay order #4533.")):
+            with self.subTest(text=text):
+                self.tearDown()
+                self.setUp()
+                old, _new = self.values(text, "That was settled in the harbour hall.")
+                made = self.move(old["path"], "Projects/made.md", keep=True, change=lambda note: note.replace(text[:-1], other[:-1]))
+                self.assertEqual(self.tool("memory_get_note", path_or_id=made)["memory_status"], "current")
 
     def test_a_value_changes_twice_and_each_note_is_moved_in_between(self):
         for tag in ("", "archive, "):

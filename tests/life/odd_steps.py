@@ -321,7 +321,7 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     """The person forgets the whole note, so a sentence is gone from wherever it stood in it."""
     number = rnd.randrange(10**6)
     # The number stands in each run of eight words: two notes with eight equal words in a row, a date with them, are one sentence.
-    said = rnd.choice((f"Illness {number} is called quiet zeta fever {number}", f"I live in Zeta{number}", f"Zeta{number} fever came back", f"Zeta{number} lives upstairs"))
+    said = rnd.choice((f"Illness {number} is called quiet zeta fever {number}", f"I live in Zeta{number}", f"Zeta{number} fever came back", f"Zeta{number} lives upstairs", f"I am Zeta{number}", f"Soy de Zeta{number}"))
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
                          f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
                          f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",
@@ -360,6 +360,9 @@ def tidy_up(w, rnd, data):
         text = text.replace("tags: [", "tags: [archive, ", 1)
     if rnd.random() < 0.3:
         text = text.replace("\n## Links", "\n#archive\n\n## Links", 1)
+    text = rnd.choice((  # another system or a program that edits metadata writes it in its own form
+        lambda note: note, lambda note: note, lambda note: note.replace("\n", "\r\n"), lambda note: note.replace("## Links", "## Links #archive"),
+        lambda note: re.sub(r"(?m)^timestamp: (.+)$", r'timestamp: "\1"', note), lambda note: note.rstrip()))(text)
     copied = path in w.replaced and rnd.random() < 0.3
     w.write(new, text)
     if not copied:

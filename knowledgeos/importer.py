@@ -360,8 +360,8 @@ def _undrafted(api: Any, rules: list[str]) -> tuple[list[str], str | None, int]:
     return [rule for rule in rules if not held.issuperset(gate.asked_lines(rule))], waiting, unchecked
 
 
-def _words_of(text: str) -> tuple[str, ...]:
-    return tuple(re.findall(r"\w+", text))
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
 
 
 class _Imported:
@@ -381,12 +381,15 @@ class _Imported:
                 if isinstance(tags, list) and "imported" in tags:
                     where = str(frontmatter.get("source") or "")
                     legacy = "" if where else (re.findall(r"(?m)^Imported from ([^\n]+)\.\s*$", body) or [""])[-1]
-                    body = answers.said(re.sub(r"(?<!\S)#[^\s#]+", "", body))
-                    if legacy:
-                        body = body.rpartition(f"Imported from {legacy}.")[0]
-                    self.known.setdefault(_words_of(body), []).append((where or legacy, path.relative_to(self.api.vault.resolve()).as_posix()))
+                    # Each sign of the fact counts: `+500` and `-500` are two. A line of tags alone was added later.
+                    plain = "\n".join(body.splitlines())
+                    for text in (plain, re.sub(r"(?m)^[ \t]*(?:#[^\s#]+[ \t]*)+$", "", plain)):
+                        text = answers.said(text)
+                        if legacy:
+                            text = text.rpartition(f"Imported from {legacy}.")[0]
+                        self.known.setdefault(_one_line(text), []).append((where or legacy, path.relative_to(self.api.vault.resolve()).as_posix()))
         # The heading behind the origin is left out: the same fact under another heading is the same fact.
-        return next((path for words in (_words_of(item.text), _words_of(f"{item.title} {item.text}"))
+        return next((path for words in (_one_line(item.text), _one_line(f"# {item.title} {item.text}"))
                      for where, path in self.known.get(words, ()) if where == origin or where.startswith(origin + " (")), None)
 
 

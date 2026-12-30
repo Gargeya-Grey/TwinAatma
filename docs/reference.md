@@ -89,10 +89,13 @@ of it stands in another note. Each sentence counts, wherever it stood in the not
 heading, in the metadata, in a comment, behind a date, a tick box or a name. A line that comes from a template, a heading that another
 of your notes has too, the name of a project and the name of a linked note hide nothing. Two
 words ("Next steps"), a heading of fewer than five words and a table cell of fewer than four
-count only when the note holds nothing longer, because many notes share them. So does a name
-(`Client: Bank of America`). Three words beside others on a line (`Mira: Maya lives upstairs`,
-`Status: on the way`) are looked for where they are said alone, not inside a longer sentence. A
-sum is one word: `Budget: CAD 34,000` hides no other note with that sum.
+count only when the note holds nothing longer, because many notes share them. Three words
+beside others on a line (`Mira: Maya lives upstairs`, `Status: on the way`), or a name of any
+length (`Client: IBM India Ltd`), are looked for where they are said alone, not inside a longer
+sentence. The page of that client and a list of clients stay. Only a name such as `Bank of America`
+looks like a sentence (`Soy de Madrid`), so a list that holds it is withheld. A note of one word
+(`Vegetarian`) stays forgotten wherever it is moved, and its word hides nothing else. A sum is one
+word: `Budget: CAD 34,000` hides no other note with that sum.
 
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
