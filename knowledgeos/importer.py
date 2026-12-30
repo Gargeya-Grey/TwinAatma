@@ -20,9 +20,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
-from knowledgeos import gate
+from knowledgeos import answers, gate
 from knowledgeos.data_ops import is_side_file
+from knowledgeos.indexer import iter_notes
 from knowledgeos.parser import split_frontmatter
+from knowledgeos.remembering import RememberingPolicy
 from knowledgeos.words import spaced
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -31,7 +33,7 @@ MAX_FILES = 200
 # note that is already present does not count.
 MAX_ITEMS = 500
 MAX_RULES = 12
-MAX_RULE_CHARS = 200
+MAX_RULE_CHARS = 600  # a longer one is a story that begins like a rule. It stays a note, and is counted
 SOURCE_SUFFIXES = {".md", ".mdc", ".txt", ".markdown"}
 
 _BULLET = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
@@ -143,7 +145,7 @@ def _rule_line(item: Item) -> str | None:
     lines = [line[:4] + " ".join(line[4:].split()) if line.startswith("  - ") else " ".join(line.split())
              for line in lines]
     rule = "\n".join(lines)
-    if not 3 <= len(rule.split()) <= 40 or len(rule) > MAX_RULE_CHARS or "```" in rule or "~~~" in rule:
+    if len(rule.split()) < 2:
         return None
     if not (_RULE.match(rule) or _A_NAME_PREFERS.match(rule)):
         return None
@@ -166,7 +168,8 @@ def _as_draft(rules: list[str]) -> tuple[list[str], int]:
     """The rules in the form that a profile draft takes, and how many it does not take in any form."""
     taken = []
     for rule in rules:
-        form = next((form for form in _in_code_form(rule) if gate.validate_patch("* " + form) is None), None)
+        form = None if len(rule) > MAX_RULE_CHARS or "```" in rule or "~~~" in rule else next(
+            (form for form in _in_code_form(rule) if gate.validate_patch("* " + form) is None), None)
         if form is not None:
             taken.append(form)
     return taken, len(rules) - len(taken)
@@ -357,6 +360,39 @@ def _undrafted(api: Any, rules: list[str]) -> tuple[list[str], str | None, int]:
     return [rule for rule in rules if not held.issuperset(gate.asked_lines(rule))], waiting, unchecked
 
 
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+class _Imported:
+    """The imported facts that lie elsewhere now. A person tidies, and the same file twice still adds nothing."""
+
+    def __init__(self, api: Any):
+        self.api, self.known = api, None
+
+    def path(self, item: Item, origin: str) -> str | None:
+        if self.known is None:
+            self.known = {}
+            policy = RememberingPolicy(self.api.vault)
+            for path in iter_notes(self.api.vault):
+                text = policy.read(path) or ""
+                frontmatter, body = split_frontmatter(text) if "imported" in text[:4000] else ({}, "")
+                tags = frontmatter.get("tags")
+                if isinstance(tags, list) and "imported" in tags:
+                    where = str(frontmatter.get("source") or "")
+                    legacy = "" if where else (re.findall(r"(?m)^Imported from ([^\n]+)\.\s*$", body) or [""])[-1]
+                    # Each sign of the fact counts: `+500` and `-500` are two. A line of tags alone was added later.
+                    plain = "\n".join(body.splitlines())
+                    for text in (plain, re.sub(r"(?m)^[ \t]*(?:#[^\s#]+[ \t]*)+$", "", plain)):
+                        text = answers.said(text)
+                        if legacy:
+                            text = text.rpartition(f"Imported from {legacy}.")[0]
+                        self.known.setdefault(_one_line(text), []).append((where or legacy, path.relative_to(self.api.vault.resolve()).as_posix()))
+        # The heading behind the origin is left out: the same fact under another heading is the same fact.
+        return next((path for words in (_one_line(item.text), _one_line(f"# {item.title} {item.text}"))
+                     for where, path in self.known.get(words, ()) if where == origin or where.startswith(origin + " (")), None)
+
+
 def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool = False,
                  draft_profile: bool = True) -> dict[str, Any]:
     """Capture each item once, then draft one profile change from the rule-like lines.
@@ -379,6 +415,7 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                                     + _older_drafts_not_checked(api))
     rules: list[str] = []
     seen: set[str] = set()
+    elsewhere = _Imported(api)
     with api.many_captures():
         for item in items:
             # The exact label and the exact text: `Chat GPT` and `chat-gpt` are two sources,
@@ -404,13 +441,20 @@ def import_items(api: Any, items: Iterable[Item], label: str, *, dry_run: bool =
                 if rule:
                     rules.append(rule)
                 continue
+            origin = f"{label}, file {item.source}" if item.source else label
+            context = f" ({item.heading})" if item.heading else ""
+            lies_at = elsewhere.path(item, " ".join(origin.split()))
+            if lies_at:
+                report["already_present"] += 1
+                report["paths"].append(lies_at)
+                if rule:
+                    rules.append(rule)
+                continue
             if report["imported"] >= MAX_ITEMS:
                 report["left_for_next_run"] += 1
                 continue
-            origin = f"{label}, file {item.source}" if item.source else label
-            context = f" ({item.heading})" if item.heading else ""
-            content = f"{item.text}\n\nImported from {origin}{context}."
-            result = api.capture(item.title, content, ["imported", "from-" + slug], "import:" + key)
+            # In the metadata, so that each answer says it, however short the quotation is.
+            result = api.capture(item.title, item.text, ["imported", "from-" + slug], "import:" + key, source=origin + context)
             if result.get("ok") is True:
                 report["imported"] += 1
                 report["paths"].append(result["path"])
@@ -481,8 +525,8 @@ def import_path(api: Any, path: Path, label: str | None = None, *, dry_run: bool
                         f"read: {shown}. Write the metadata as plain `key: value` lines, without "
                         "`{...}`, tags or anchors, and run the import again")
     if report["rules_not_drafted"]:
-        problems.append(f"{report['rules_not_drafted']} line(s) that read like rules hold signs that the profile "
-                        "does not take, so they are saved as notes and not drafted")
+        problems.append(f"{report['rules_not_drafted']} line(s) that read like rules are longer than {MAX_RULE_CHARS} signs, "
+                        "or hold signs that the profile does not take. They are saved as notes and not drafted")
     if report["drafts_not_checked"]:
         problems.append(f"{report['drafts_not_checked']} earlier profile draft(s) could not be checked: the "
                         "draft file is gone or was changed, or the draft is not in the signed record. A rule "

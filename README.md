@@ -122,8 +122,9 @@ What it says, also where TwinAatma loses:
   same questions finds one fact more.
 - What is left to TwinAatma is that it knows which value is true today, keeps a private note to
   itself, and says it in about half the words.
-- It costs about 2,100 words in each new chat, for the tools and the rules. In a chat where you
-  ask nothing about yourself, those words are the price.
+- It costs about 2,100 words in each new chat, for the tools and the rules, and about 900 more when
+  the assistant reads your profile and the nearest notes at the start. In Claude Code up to 280 words
+  come before each answer. In a chat where you ask nothing about yourself, those words are the price.
 - With 20 questions, one or two right answers more or less are chance.
 
 [How it was measured](tests/compare/README.md), with the targets that were written down first, the
@@ -135,7 +136,8 @@ three that were missed, and the command to run it yourself.
 uv tool upgrade twinaatma
 ```
 
-Then start your assistant again: a chat that is still open keeps the old version.
+Then start your assistant again: a chat that is still open keeps the old version, and can say that
+the memory is unavailable. If two computers share a vault, update both.
 
 To undo everything, in this order:
 

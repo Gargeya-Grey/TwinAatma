@@ -211,6 +211,14 @@ class LeftOut(TempVaultCase):
         later = import_items(self.api(), split_items("## About me\n\n- The boat is green.\n"), "ChatGPT")
         self.assertEqual((later["imported"], later["withheld_by_policy"]), (1, 0))
 
+    def test_an_import_of_an_older_version_keeps_its_other_facts(self):
+        """Up to 0.6.1 the line about the source stood in the body of each fact."""
+        for name, fact in (("desk", "My desk stands in Pune."), ("logo", "The heron logo is blue.")):
+            (self.vault / "Inbox" / f"{name}.md").write_text(
+                f"---\ntitle: {name}\ntags: [imported, from-chatgpt]\n---\n\n# {name}\n\n{fact}\n\nImported from ChatGPT (About me).\n", encoding="utf-8")
+        self.forget("Inbox/desk.md")
+        self.assertEqual(len(dispatch(self.api(), "memory_search", {"query": "heron logo"})["ranked"]), 1)
+
     def test_forgetting_the_newer_note_leaves_the_older_one_and_no_name(self):
         old, new = (dispatch(self.api(), "memory_capture", {"title": title, "content": text})["path"] for title, text in (
             ("Old logo", "The logo is a heron in blue."), ("New logo", "The sign is an otter on green ground.")))

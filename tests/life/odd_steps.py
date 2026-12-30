@@ -14,6 +14,7 @@ import resource
 import shutil
 import sqlite3
 import stat
+from pathlib import Path
 
 from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, import_text, is_gone, is_today, known, saved, step)
 from world import Broken, World, flat, short
@@ -319,12 +320,13 @@ def forget_a_list_of_links(w, rnd, data):
 def forget_a_note_with_words_in_every_corner(w, rnd, data):
     """The person forgets the whole note, so a sentence is gone from wherever it stood in it."""
     number = rnd.randrange(10**6)
-    said = rnd.choice((f"The quiet illness of number {number} is called zeta fever", f"I live in Zeta{number}", f"Zeta{number} fever came back"))
+    # The number stands in each run of eight words: two notes with eight equal words in a row, a date with them, are one sentence.
+    said = rnd.choice((f"Illness {number} is called quiet zeta fever {number}", f"I live in Zeta{number}", f"Zeta{number} fever came back", f"Zeta{number} lives upstairs", f"I am Zeta{number}", f"Soy de Zeta{number}"))
     corner = rnd.choice((f"## Links\n- [[Clinic]]\n\n## Private\n{said}.", f"## Links\n- [[Clinic]] {said}.", f"<!-- {said} -->",
                          f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
                          f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",
-                         f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", f"| 28.12.2026: {said} | x |"))
-    place = rnd.choice(("", "summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
+                         f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", "Mira: **{}** {}".format(*said.split(" ", 1)), "- [x] \"{}\" {}".format(*said.split(" ", 1)), f"| 28.12.2026: {said} | x |"))
+    place = "" if rnd.random() < 0.5 else rnd.choice(("summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
     if place:
         head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, f"Lamps and chairs for number {number}."))
     else:
@@ -333,8 +335,79 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     if not forget_path(w, path).get("ok"):
         raise Broken(6, "forgetting is refused")
     w.gone.append(said)
+    if rnd.random() < 0.3:  # it is tidied away like any other note
+        w.write(f"Archive/visit {number}.md", "#old\n" + w.read(path) if not head else w.read(path).replace("---\n", "---\ntags: [old]\n", 1))
+        (w.vault / path).unlink()
     if w.tool("memory_capture", _scan=False, content=f"{said}.").get("ok"):
         raise Broken(5, "a sentence of a forgotten note is saved again")
+
+
+@step(2)
+def tidy_up(w, rnd, data):
+    """The person moves, copies or renames notes. What was decided about each stays true."""
+    decided = [path for path in sorted(w.replaced | set(w.facts)) if (w.vault / path).is_file() and not w.facts.get(path, {}).get("hand")]
+    if not decided:
+        raise Skip
+    path = rnd.choice(decided)
+    stem = rnd.choice((Path(path).stem, f"tidy {rnd.randrange(10**6)}", f"Tidy: {rnd.randrange(10**6)}"))
+    new = f"{rnd.choice(('Archive', 'Projects/old things', 'Concepts'))}/{stem}{rnd.choice(('.md', '.md', '.MD'))}"
+    if (w.vault / new).exists():
+        raise Skip
+    text = w.read(path)
+    if rnd.random() < 0.5:  # a note program corrects the links of what it moves
+        text = text.replace("](_Index.md)", "](../Inbox/_Index.md)")
+    if rnd.random() < 0.3:
+        text = text.replace("tags: [", "tags: [archive, ", 1)
+    if rnd.random() < 0.3:
+        text = text.replace("\n## Links", "\n#archive\n\n## Links", 1)
+    text = rnd.choice((  # another system or a program that edits metadata writes it in its own form
+        lambda note: note, lambda note: note, lambda note: note.replace("\n", "\r\n"), lambda note: note.replace("## Links", "## Links #archive"),
+        lambda note: re.sub(r"(?m)^timestamp: ([^\r\n]+)", r'timestamp: "\1"', note), lambda note: note.rstrip()))(text)
+    copied = path in w.replaced and rnd.random() < 0.3
+    w.write(new, text)
+    if not copied:
+        (w.vault / path).unlink()
+    if path in w.replaced:
+        w.replaced |= {new}
+    else:
+        w.facts[new] = w.facts.pop(path)
+    if path in w.foreign:
+        w.foreign[new] = w.foreign[path]
+    w.new_chat()
+    w.tool("memory_timeline")
+    if path in w.replaced and w.tool("memory_get_note", path_or_id=new).get("memory_status") != "historical":
+        raise Broken(4, "a value that was replaced is current again after its note was moved")
+    if path not in w.replaced and (why := w.finds(new)):
+        raise Broken(1, "a fact that was moved: " + why)
+
+
+@step(1)
+def decide_about_a_note_with_an_odd_name(w, rnd, data):
+    """What can be found can be forgotten and corrected."""
+    number = rnd.randrange(10**6)
+    ask = f"matter {number}"
+    name = f"Projects/{rnd.choice(('Book: {0}.md', 'Summer {0}.MD', 'Party {0}.Md', 'back {0}.slash.md', 'what {0}?.md', 'a {0}  b.md'))}".format(number)
+    try:
+        w.write(name, f"# {ask}\n\nThe matter {number} is in the harbour hall.\n")
+    except OSError:
+        raise Skip from None  # a name that this system does not have
+    w.facts[name] = {"text": f"The matter {number} is in the harbour hall.", "ask": ask, "hand": True}
+    if w.finds(name):
+        raise Broken(1, "a note with an odd name is not found")
+    if rnd.random() < 0.5:
+        if not forget_path(w, name).get("ok"):
+            raise Broken(6, "a note with an odd name cannot be forgotten")
+        del w.facts[name]
+        w.gone.append(f"The matter {number} is in the harbour hall")
+        return
+    text = f"The matter {number} moved to the station."
+    new = saved(w, w.tool("memory_capture", content=text), text, ask)
+    sha = {path: w.tool("memory_get_note", path_or_id=path)["sha256"] for path in (name, new)}
+    if not w.tool("memory_supersede", path_or_id=name, expected_sha256=sha[name], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
+        raise Broken(6, "a note with an odd name cannot be corrected")
+    before = w.facts.pop(name)
+    w.replaced |= {name}
+    is_today(w, before, new)
 
 
 @step(1)

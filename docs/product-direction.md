@@ -117,7 +117,10 @@ rests on five points, all on the released version, installed by the line in the 
 2. **Watched.** The checks find such faults without help, measured by putting the old faults back.
 3. **Smarter,** measured against a folder of Markdown files and against plain page search.
 4. **Met by a stranger** who has only the README.
-5. **Two verdicts** that say yes: the builder's, and one of an independent reviewer of another vendor.
+5. **Two verdicts** that say yes: the builder's, and one of an independent reviewer who starts fresh and has
+   seen none of the work. It was of another vendor until 29 December. Since 30 December it is Claude
+   Opus 5.6 at its highest setting, by the owner's order. The builder uses the same model, so its yes counts for a
+   little less, and the report says so.
 
 ### State after the 0.5 work
 
@@ -707,6 +710,45 @@ was changed as a rule, not as a case:
   does not: under that word a degree means that it is seen.
 - Every help text names the command `twinaatma`. Files of imported notes keep their
   names made of a number: it is what stops a second import from saving a fact twice.
+
+### Decisions of 29 December 2026: after the verdict on 0.6.1
+
+A second reviewer said "not finished", with five faults. What they have in common is a list or a
+limit that was right for the notes the toolkit writes, and not for the ones a person keeps.
+
+- **A decision goes with the note, not with its path.** The list of corrections named a note by its path
+  only, so an old value was true again after its note was moved. The path still decides first. A note with
+  the same words, saved at the same moment, is the same note or a copy; links and tags do not count. When nothing
+  lies at the path any more, the moment alone is enough, and of a note that a person wrote, its file name with half of its
+  sentences. So a save now writes the real time into `timestamp`: the same sentence said again later is a new note, and
+  is true, and so is a note that a person makes from an old one with another value. One class decides this
+  (`_Listed`). The place is worked out for each question from the notes that are there, and nothing is
+  written, so a note can also go back. Rejected: the file name alone (two folders often hold a
+  `notes.md`), and to write the new path into the signed list (a move and a way back give a circle). The record has
+  two more fields. A version before 0.6.2 does not read a list with them, and a correction that it recorded is followed only
+  while the text of the note stays the same.
+- **Any name that the search finds can be decided about.** The list refused `.MD`, a colon and a
+  backslash, because such a name means something else on another system. That is no reason to refuse the
+  person: nothing is read by a name before it is asked where the path leads.
+- **Three words are a sentence where they are said alone.** Behind a name they were left out, for
+  `Status: on the way` says little. The first repair judged by the words whether three of them can be a
+  sentence. It hid notes with the name of a client or the same sum, and it let `The diagnosis changed` through. So the
+  words are not judged any more: the same three words count as a whole sentence, and never inside a longer one. The same
+  holds for a name of any length, since `I am Jewish` looks like one. The page of a client and a list of names stay. A sum is one word.
+- **A decision is about a note, not about a path.** The path is only the first place to look. A note is known by the moment
+  it was saved and by its words. So a forgotten note of one word stays forgotten in another folder, a chain of corrections
+  holds when a note in its middle was moved, and another note that now has the old name is another note. An import knows
+  its own facts by their words and origin, wherever they lie. What a note says is compared, and not its form: line ends,
+  bold words and quotes around the time change nothing, and `+500` and `-500` are two facts. An entry of an older version
+  held the path alone. The first look at the vault completes it, while the note still lies where it was.
+- **Where a text came from stands in the metadata.** An import wrote it at the end of the text, where a
+  short quotation cuts it off. A note of an earlier import is known by its tag.
+- **A limit is told.** The import left out rules of fewer than three and more than forty words in silence.
+  Two words are a rule now, and what is too long is counted and named.
+- **The comparison says what it leaves out:** the first call of a chat, and that a page search could leave out
+  marked pages too.
+- A test of speed uses processor time, because another program on the machine made it fail. It found a
+  square in the first repair of the three words.
 
 ## Roadmap
 

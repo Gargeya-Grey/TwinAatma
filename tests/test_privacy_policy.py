@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import random
 import secrets
@@ -48,8 +49,63 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(all(token.encode() not in path.read_bytes() for path in self.vault.rglob("*") if path.is_file()), "capture persisted excluded material")
 
     def test_a_sentence_of_a_forgotten_note_is_withheld_wherever_it_stood(self):
-        for said in ("My rare illness is called the zeta fever", "I live in zeta", "zeta fever came back"):
+        for said in ("My rare illness is called the zeta fever", "I live in zeta", "I am Zeta", "Soy de Zeta", "Stage Three Zeta Cancer", "zeta fever came back", "zeta lives upstairs", "The zeta changed"):
             self.forget_and_say_again(said)
+
+    def test_a_line_that_only_says_where_or_how_hides_no_other_note(self):
+        """`Status: on the way` of a forgotten note is no sentence about anybody."""
+        for line in ("Status: on the way", "Place: in the office", "- [ ] Anna: at the station"):
+            with self.subTest(line=line):
+                words = line.rpartition(": ")[2]
+                self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\nThe parcel is {words} since Monday.\n", later=True)
+                self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\nThe parcel is **{words}** since Monday (\"{words}\").\n", later=True)
+
+    def test_a_name_of_three_words_hides_no_other_note_that_holds_it(self):
+        for line in ("Our client \u00abCaf\u00e9 Sierra Alta\u00bb orders roasted beans every second Monday.", "Client: Caf\u00e9 Sierra Alta", "Client: Bank of America",
+                     "Client: IBM India Ltd", "Client: ACME Consulting Group", "Client: Tata Consultancy Services Limited",
+                     "Paid **the blue door** for the lamps of last week.", "We met (Caf\u00e9 Sierra Alta) on Monday.", "Bank: Haus am See"):
+            with self.subTest(line=line):
+                name = next(name for name in ("Caf\u00e9 Sierra Alta", "Bank of America", "the blue door", "Haus am See",
+                                         "IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited") if name in line)
+                self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\nThe parcel for {name} is here.\n", later=True)
+
+    def test_a_forgotten_sentence_of_three_words_comes_back_in_no_form(self):
+        note = self.vault / "Inbox/diary.md"
+        note.parent.mkdir(exist_ok=True)
+        note.write_text("# Diary\n\nThe sparrows flew away.\n\nMira: Maya lost it\nMira: Soy de Madrid\n", encoding="utf-8")
+        self.assertTrue(self.api.forget("Inbox/diary.md", hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
+        for said in ("Maya lost it", "Soy de Madrid"):
+            for form in ("{0}", "{0}!", "- {0}", "**{0}**", "- [x] {0} #sad", "- [ ] {0}", "> {0}", "> [!note] {0}", "\"{0}\"", "<b>{0}</b>", "2026-12-30: {0}", "- 10:30 - {0}",
+                         "Dec 30, 2026: {0}", "The boat is green. {0}. It rains.", "One line.\n{0}\nAnother line.", "# {0}\n\n{0}."):
+                with self.subTest(said=said, form=form):
+                    answer = self.api.capture("Copy", form.format(said))
+                    self.assertFalse(answer.get("ok"), answer)
+        for other in ("I think Maya lost it on Monday.", "We ate paella, a dish that is not soy de Madrid."):
+            with self.subTest(other=other):
+                self.assertTrue(self.api.capture("Another", other).get("ok"))
+
+    def test_a_client_in_a_forgotten_diary_does_not_take_the_page_of_that_client(self):
+        for name in ("IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited", "Bank of America", "Haus am See"):
+            for line in (f"Client: {name}", f"Paid **{name}** for the lamps.", f"2026-12-28 {name} - paid"):
+                with self.subTest(line=line):
+                    page = f"---\ntitle: {name}\ntype: project\n---\n\n# {name}\n\nInvoices are paid on the first Friday.\n"
+                    self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", page, later=True)
+                    rows = MemoryAPI(self.vault).search("invoices first Friday")
+                    self.assertIn("another one.md", json.dumps(rows))
+
+    def test_a_person_in_a_forgotten_diary_does_not_take_a_list_of_persons(self):
+        for name in ("Anna Maria Weber", "IBM India Ltd", "Tata Consultancy Services Limited"):
+            for line in ("- {0}", "- **{0}**", "1. {0}", "{0}", "- [[{0}]]", "- [ ] {0}"):
+                with self.subTest(name=name, line=line):
+                    self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\nMet: {name}\n", f"# Party\n\n{line.format(name)}\n- Otter GmbH\n- Mira\n", later=True)
+
+    def test_a_sum_hides_no_other_note_that_holds_it(self):
+        for line, other in (("Budget ceiling: CAD 34,000 | Planned start: January 12", "The kitchen costs CAD 34,000 in all."),
+                            ("Budget: EUR 1.250.000,50", "The house costs EUR 1.250.000,50 in all."), ("Budget: CAD 34 000", "The kitchen costs CAD 34 000 in all."),
+                            ("Budget: USD 34.50", "The cost is USD 34.50 for the show."), ("Budget: INR 1,50,000", "The hall costs INR 1,50,000 a day."),
+                            ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
+            with self.subTest(line=line):
+                self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\n{other}\n", later=True)
 
     def forget_and_say_again(self, said):
         places = {
@@ -76,15 +132,18 @@ class RememberingPolicyTests(unittest.TestCase):
                 "{0} ^block1", "{0} #health", "#health {0}.", "{0} [^1]", "{0} \u2705 2026-12-28", "{0} (10:30)", "<b>{0}</b>", "{0}<br>More words", "<p class='x'>{0}.</p>")},
             **{f"in a table, as {form!r}": f"# Visit\n\n| a | b |\n|---|---|\n| {form.format(said)} | x |\n" for form in ("2026-12-28: {0}.", "- [x] {0}", "{0}<br>More words")},
         }
+        first, rest = said.split(" ", 1)
+        places.update({f"with a sign inside, as {form!r}": f"# Visit\n\nMet on Tuesday.\n\n{form.format(first, rest)}.\n" for form in (
+            "Mira: **{0}** {1}", "- [ ] *{0}* {1}", "Mira: \"{0}\" {1}", "Mira: [[{0}]] {1}", "2026-12-28 - ~~{0}~~ {1}")})
         for number, (place, text) in enumerate(places.items()):
             with self.subTest(place=place, said=said):
-                word = f"zeta{len(said)}x{number}"
+                word = f"zeta{sum(map(ord, said))}x{number}"
                 name = f"Inbox/visit-{word}.md"
                 note = self.vault / name
                 note.parent.mkdir(exist_ok=True)
-                note.write_text(text.replace("zeta", word), encoding="utf-8")
+                note.write_text(re.sub("(?i)zeta", lambda found: found[0][0] + word[1:], text), encoding="utf-8")
                 self.assertTrue(self.api.forget(name, hashlib.sha256(note.read_bytes()).hexdigest()).get("ok"))
-                again = self.api.capture("Copy", said.replace("zeta", word) + ".")
+                again = self.api.capture("Copy", re.sub("(?i)zeta", lambda found: found[0][0] + word[1:], said) + ".")
                 self.assertFalse(again.get("ok"), again)
 
     def forget_one_of_two(self, first, second, *, later):

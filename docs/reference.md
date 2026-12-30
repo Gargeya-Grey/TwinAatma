@@ -39,14 +39,15 @@ Claude Code and Codex are the two that were tried in real chats.
 assistant, a `CLAUDE.md`, an `AGENTS.md`, or a folder of agent memory files. It only reads the
 source.
 
-- Each fact becomes an ordinary note that says where it came from. The same file twice adds
-  nothing.
+- Each fact becomes an ordinary note that says where it came from, and so does each answer that
+  quotes it. The same file twice adds nothing.
 - A paragraph of a single word is left out. A list entry of a single word is kept.
 - A line that is a rule at its start ("Always …", "Never …", "I prefer …") goes into **one
   profile draft** for you to decide. A rule you rejected is not drafted again.
 - An item is kept whole, however long it is. A rule goes into the draft as you wrote it. When the
   profile cannot take it so (a type such as `List<String>` looks like HTML), it stands there as
-  code.
+  code. A rule of one word, one of more than 600 signs and one with a block of code stay notes. The
+  report counts the long ones.
 - [What looks like a password or a key](#passwords-and-keys) is left out. A file that marks itself
   private is left out whole. The report names each file that was skipped.
 - One run writes at most 500 notes and drafts at most 12 rules. The same command goes on from
@@ -61,7 +62,10 @@ am allergic to peanuts". The toolkit has no language model of its own and needs 
 
 - **Today's value.** When you tell something that has changed, the assistant sees the older note
   and connects the two. From then on the new value answers, and the old one stands beside it only
-  as what was true until that day. No file is deleted or changed.
+  as what was true until that day. No file is deleted or changed. You can move, rename or copy both
+  notes, or give them a tag: the old value stays old. A note that you wrote by hand is known again
+  by its words, or by its name with half of its sentences. When all of that changes at once, it
+  counts as a new note.
 - **Whose words they are.** What came from a web page, a mail or a document is marked with where
   it came from, so it is not taken for something you said.
 - **Few words.** An answer holds the notes that match best, and of a long note the passage that
@@ -85,7 +89,13 @@ of it stands in another note. Each sentence counts, wherever it stood in the not
 heading, in the metadata, in a comment, behind a date, a tick box or a name. A line that comes from a template, a heading that another
 of your notes has too, the name of a project and the name of a linked note hide nothing. Two
 words ("Next steps"), a heading of fewer than five words and a table cell of fewer than four
-count only when the note holds nothing longer, because many notes share them.
+count only when the note holds nothing longer, because many notes share them. Three words
+beside others on a line (`Mira: Maya lives upstairs`, `Status: on the way`), or a name of any
+length (`Client: IBM India Ltd`), are looked for where they are said alone, not inside a longer
+sentence. The page of that client and a list of clients stay. Only a name such as `Bank of America`
+looks like a sentence (`Soy de Madrid`), so a list that holds it is withheld. A note of one word
+(`Vegetarian`) stays forgotten wherever it is moved, and its word hides nothing else. A sum is one
+word: `Budget: CAD 34,000` hides no other note with that sum.
 
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in

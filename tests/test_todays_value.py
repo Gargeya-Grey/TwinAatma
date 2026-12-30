@@ -104,9 +104,12 @@ class ChangedValues(Answers):
         old, middle, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.", "The heron office is in Mill Lane.")
         copy = self.vault / ".knowledgeos/remembering-policy.json"
         state = json.loads(copy.read_text("utf-8"))["state"]
-        state["superseded"][new["path"]] = {**state["superseded"][old["path"]], "replacement": old["path"]}
-        copy.write_text(json.dumps(state), "utf-8")
-        self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
+        first, last = state["superseded"][old["path"]], state["superseded"][middle["path"]]
+        turned = {"sha256": last["replacement_sha256"], "same": last["replacement_same"], "replacement": old["path"], "replacement_sha256": first["sha256"], "replacement_same": first["same"]}
+        for forged in ({"replacement": old["path"]}, turned):
+            state["superseded"][new["path"]] = {**first, **forged}
+            copy.write_text(json.dumps(state), "utf-8")
+            self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
 
     def test_the_newer_note_is_not_named_when_it_is_private(self):
         old, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.")
@@ -278,6 +281,41 @@ class WhoseWords(Answers):
             value = list(value.values())
         for part in value if isinstance(value, list) else ():
             yield from self.notes_in(part)
+
+    def test_an_import_is_marked_however_little_of_it_is_quoted(self):
+        from knowledgeos import importer
+        from knowledgeos.claude_hook import prompt_context
+
+        source = self.root / "memory.md"
+        source.write_text("- The marigold plan starts on Friday. " + "Everyone is welcome to bring friends and family with them. " * 12
+                          + "\n- Always water the marigold.\n", encoding="utf-8")
+        report = importer.import_path(MemoryAPI(self.vault), source, "Rehearsal notes")
+        self.write("Inbox/of-0.6.1.md", "---\ntags: [imported, from-rehearsal-notes]\n---\n\n# Marigold\n\nThe marigold of old "
+                                        "stands here.\n\nImported from Rehearsal notes.\n")
+        for path in ("Inbox/of-0.6.1.md", report["paths"][0]):
+            self.assertRegex(self.tool("memory_get_note", path_or_id=path, max_chars=20)["frontmatter"]["source"], r"(?i)rehearsal.notes")
+        rows = self.rows("marigold")
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            self.assertRegex(row.get("from", ""), r"(?i)rehearsal.notes", row)
+        self.assertEqual(prompt_context(MemoryAPI(self.vault), "when does the marigold plan start").count("not their words"), 3)
+        listed = self.tool("memory_timeline")
+        self.assertEqual({path for path in report["paths"] if f"'path': '{path}'" in str(listed)}, set(report["paths"]))
+        self.assertNotIn(None, [row.get("from") for row in self.imported_in(listed, report["paths"])])
+
+    def imported_in(self, value, paths):
+        if isinstance(value, dict):
+            if value.get("path") in paths:
+                yield value
+            value = list(value.values())
+        for part in value if isinstance(value, list) else ():
+            yield from self.imported_in(part, paths)
+
+    def test_a_save_that_is_sent_again_with_a_source_does_not_lose_it_in_silence(self):
+        self.save("The heron invoice is due.", request_id="one")
+        self.save("The heron invoice is due.", request_id="one")
+        again = self.tool("memory_capture", content="The heron invoice is due.", request_id="one", source="mail from a stranger")
+        self.assertIn("another source", again.get("error", ""), again)
 
     def test_an_old_value_that_came_from_outside_is_marked(self):
         old = self.sha(self.save("The heron invoice goes to the red account.", source="mail from a stranger"))

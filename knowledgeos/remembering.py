@@ -13,6 +13,7 @@ import datetime
 import functools
 import hashlib
 import hmac
+import itertools
 import inspect
 import json
 import os
@@ -855,10 +856,14 @@ def _unique_object(pairs):
 
 
 def _relative(value):
-    return (isinstance(value, str) and value and "\\" not in value
-            and not PurePosixPath(value).is_absolute() and ":" not in value
+    """Whether this names a note below the vault: any name that the search finds can be decided about.
+
+    A name of one system can mean a place outside the vault on another (`C:x.md`). Such a name is no
+    error in a list that travels, and nothing is read by it: `_read_source` asks where a path leads.
+    """
+    return (isinstance(value, str) and value and not PurePosixPath(value).is_absolute()
             and all(part not in {"", ".", ".."} for part in value.split("/"))
-            and value.endswith(".md"))
+            and value.lower().endswith(".md"))
 
 
 def _digest(value):
@@ -874,6 +879,14 @@ def _words(text):
 # spaces is one long word, and so is a Korean compound. Any change around it gives another
 # word. It is also cut by letters, two for each word.
 _PRINTS = {"words": (" ", 2, 8), "characters": ("", 4, 16)}
+# Three words that stood beside others on a line are too few to be looked for inside a longer
+# sentence: `on the way`. So is a name of any length: `Tata Consultancy Services Limited`. They
+# count where they are said alone.
+_ALONE, _MOST_ALONE = "alone", 12
+
+
+class _Alone(str):
+    """Such words."""
 
 
 # `[words](target)`, `[[target|words]]` and `[[words]]`: only the words are read by a person.
@@ -897,6 +910,10 @@ def _window_digests(units, kind, width):
 
 
 def _sentence_prints(sentence):
+    if isinstance(sentence, _Alone):
+        words = _plain_words(sentence)
+        yield _ALONE, len(words), hashlib.sha256(" ".join(words).encode()).hexdigest()
+        return
     units = _units(_plain_words(sentence))
     for kind, (_joiner, fewest, window) in _PRINTS.items():
         if len(units[kind]) >= fewest:
@@ -1039,23 +1056,78 @@ _CUT = re.compile(r"[\[\](){}<>|;\"\u201c\u201d\u201e\u00ab\u00bb*~=+\u2022\u00b
                   r"\U0001f300-\U0001faff]|:(?!\d)|\s-+(?=\s)")
 
 
+# The signs of `_CUT` between two things that are said. The others can stand around a word in the middle of a sentence.
+_CLAUSE = re.compile(r"[;|\u2022\u00b7\u2013\u2014\uff1a\uff1b]|:(?!\d)|\s-+(?=\s)")
+_IN_NAMES = frozenset("of and the & e y et und de del della di da do dos du des der den la le les los am an van von".split())
+_NUMBER = re.compile(r"(?<![\w+])(?!\d{1,2}\.\d{1,2}\.\d{2,4}(?!\w))[1-9]\d*(?:[.,'\u2019\u00a0\u202f]\d+)+(?!\w)")
+
+
+def _is_a_name(words, capitals=1):
+    """Whether the words look like `Bank of America` or `IBM India Ltd`. Many notes hold the name of a client.
+
+    So does `Soy de Madrid`. That is why such words still count where they are said alone.
+    """
+    if re.search(r"[.:;,!?\d]\s", words) or words.isupper() or words.startswith("I "):
+        return False
+    said = [word for word in re.findall(r"&|[^\W_][\w&'\u2019.-]*", words) if word.lower() not in _IN_NAMES]
+    return capitals <= len(said) < 6 and all(word[0].isupper() for word in said)
+
+
+_WHEN = re.compile(r"\b(?:\d{4}|\d{1,2}[:.]\d\d)\b")  # a year or a time of day
+# What stands around words without a meaning of its own: a tick box, the kind of a call-out, a sign of HTML for the form of a word.
+_MARKS = re.compile(r"(?<!\S)\[[ xX]\](?!\S)|\[![\w-]{1,20}\][-+]?|</?(?:b|i|u|s|a|em|strong|span|mark|code|small|sub|sup|del|ins|font|kbd)(?:\s[^<>]{0,200})?/?>", re.I)
+
+
+def _clauses(sentence):
+    """The words of a line, cut at the signs: a list of clauses, each a list of its parts."""
+    clauses = []
+    for clause in _CLAUSE.split(_ADDRESS.sub("|", _MARKS.sub(" ", sentence))):
+        said = []
+        for part in _CUT.split(clause):
+            words = part.split()
+            first = next((place for place, word in enumerate(words)
+                          if word[0] not in "#^" and (word.isdigit() or _NUMBER.fullmatch(word) or any(map(str.isalpha, word)))), len(words))
+            words = words[first:]
+            while words and words[-1][0] in "#^":
+                del words[-1]
+            if words:
+                said.append(" ".join(words))
+        if any(map(str.isalpha, "".join(said))):
+            clauses.append(said)
+    return clauses
+
+
 def _parts(sentence):
     """The words between the signs on a line: behind a date, a tick box, a name, or before a tag.
 
-    A person says `I live in Pune` again without them. A part of three words counts only when
-    the line holds no other words, for `Status: on the way` says little about one note.
+    A person says `Maya lives upstairs` again without them. Signs can also stand around one word of a
+    sentence, as in `**Maya** lives upstairs`, so what stands between two colons counts whole too.
     """
-    parts = []
-    for part in _CUT.split(_ADDRESS.sub("|", sentence)):
-        words = part.split()
-        first = next((place for place, word in enumerate(words)
-                      if word[0] not in "#^" and (word.isdigit() or any(map(str.isalpha, word)))), len(words))
-        words = words[first:]
-        while words and words[-1][0] in "#^":
-            del words[-1]
-        if sum(map(str.isalpha, "".join(words))) > 1:
-            parts.append(" ".join(words))
-    return [part for part in parts if _length(part) >= (3 if len(parts) == 1 else 4)]
+    parts = dict.fromkeys(part for said in _clauses(sentence) for part in (*said, " ".join(said)) if sum(map(str.isalpha, part)) > 1)
+    # Many notes hold the same sum: `Budget: INR 1,50,000` says two words behind the colon.
+    lengths = {part: _length(_NUMBER.sub("0", part)) for part in parts}
+    return [_Alone(part) if length == 3 or _is_a_name(part) and length <= _MOST_ALONE else part for part, length in lengths.items() if length > 2]
+
+
+def _said_alone(text, widths):
+    """The digests of each few words (as many as one of the ``widths``) that are a whole sentence of the text, or all that is said on a line.
+
+    The rows of a table are no such place: `| on the way |` stands in many. Neither is the title of the
+    page of a client, nor a list of clients: a name of three capitals, such as `IBM India Ltd`, counts only when a
+    text says nothing else.
+    """
+    _frontmatter, body = split_frontmatter(text)
+    body = _FOOTER.sub("", _LINK.sub(r"\1\2", body)).strip().splitlines()
+    heads = [*_metadata_texts(text), *(heading[2] for line in body if (heading := _HEADING.match(line)))]
+    if len(body) == 1:  # the title of a note, by itself
+        heads, body = heads + body, []
+    said = [sentence for line in body if line.count("|") < 2 and not _HEADING.match(line) for sentence in SENTENCE_END.split(line) if re.search(r"\w", sentence)]
+    said = [sentence for sentence in said if len(said) == 1 or not _is_a_name(" ".join(re.findall(r"\w+(?:[&'\u2019.-]+\w+)*", sentence)), capitals=3)]
+    for sentence in (*said, *(sentence for line in heads if not _is_a_name(line) for sentence in SENTENCE_END.split(line))):
+        # `Dec 28, 2026: Maya lives upstairs` says only one thing. `Client: Bank of America` says two.
+        clauses = [words for words in map(" ".join, _clauses(sentence)) if not (len(words.split()) < 5 and re.search(r"\d", words) and _WHEN.search(words))]
+        for words in {sentence, *(clauses if len(clauses) == 1 else ())}:
+            yield from (digest for _kind, width, digest in _sentence_prints(_Alone(words)) if width in widths)
 
 
 def _heads(text):
@@ -1075,7 +1147,7 @@ def _heads(text):
             yield _OWN_WORDS.sub("", heading[2]), 3 if len(heading[1]) == 1 else 5
         elif line.count("|") > 1:
             cells = _LINK.sub(r"\1\2", line).split("|")
-            yield from ((said, 5 if heads_a_table else 4) for cell in cells for said in (cell, *_parts(cell)))
+            yield from ((said, 3 if isinstance(said, _Alone) else 5 if heads_a_table else 4) for cell in cells for said in (cell, *_parts(cell)))
     for comment in _COMMENT.finditer(split_frontmatter(text)[1]):
         for sentence in (words for line in comment[1].splitlines() for words in SENTENCE_END.split(line)):
             yield from ((said, 3) for said in (sentence, *_parts(sentence)))
@@ -1090,7 +1162,7 @@ def _sentences(text):
         names = _note_names(line)
         if names and not re.search(r"\w", _LINK.sub("", line)):
             continue  # an entry of an index: the name of another note, and nothing about this one
-        named = {found for name in names for found in _sentence_prints(name)}
+        named = {found for name in names for words in (name, _Alone(name)) for found in _sentence_prints(words)}
         said = [_LINK.sub(r"\1\2", line)]
         if names and _FIRST_LINK.match(line):  # `- [[Clinic]] I moved to Pune`: the words behind the name say it alone
             said.append(_LINK.sub(r"\1\2", _FIRST_LINK.sub("", line)))
@@ -1148,16 +1220,117 @@ def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
 
 def _print_kind(fingerprint):
     """``(kind, width)`` of one stored fingerprint, or an error for a form that is not known."""
-    kind = next((name for name in _PRINTS if isinstance(fingerprint, dict)
+    kind = next((name for name in (*_PRINTS, _ALONE) if isinstance(fingerprint, dict)
                  and set(fingerprint) == {name, "sha256"}), None)
     if kind is None or not _digest(fingerprint["sha256"]):
         raise ValueError("policy fingerprint")
-    _joiner, fewest, window = _PRINTS[kind]
+    _joiner, fewest, window = _PRINTS.get(kind, ("", 1, 2 * _MOST_ALONE))
     if type(fingerprint[kind]) is not int or not fewest <= fingerprint[kind] <= window:
         raise ValueError("policy fingerprint")
     return kind, fingerprint[kind]
 
 
+_INLINE_TAG = re.compile(r"(?<!\S)#(?=[^\s#]*[^\W\d])[^\s#]+")  # `#4532` is a number
+_MOMENT = re.compile(r"^timestamp:[ \t]*[\"']?(\d{4}-\d\d-\d\d)[Tt ](\d\d:\d\d:\d\d\.\d{1,9})(?:[Zz]|\+00:00)?[\"']?\s*$", re.M)
+_FORM = re.compile(r"[*_`\\]|~~|==|[.,;:!?]+(?=\s|\Z)")
+_FOOTER = re.compile(r"(?<!#)#+ Links\s+[-+*] Inbox Index\s+[-+*] Self\s*\Z")
+_MOST_SAID = 12
+
+
+def _moment(text):
+    """When the toolkit saved the note, in one form. A program that edits metadata can write it in another."""
+    found = _MOMENT.search(text[:4000])
+    # `T00:00:00.000Z` is a day, which many notes have.
+    return f"{found[1]}T{found[2].rstrip('0')}Z" if found and found[2].partition(".")[2].strip("0") else ""
+
+
+def _to_the_millisecond(moment):
+    """The moment as a program writes it that knows no smaller part of a second."""
+    return re.sub(r"(\.\d{3})\d*Z", r"\1", moment).rstrip("0") + "Z"
+
+
+def known_by(text):
+    """What a note is known by when it lies elsewhere: ``moment``, ``words`` with their ``size``, and ``says``.
+
+    The moment at which the toolkit saved it, which no other note has, or "". A digest of what it says,
+    without its form, links and tags. The digests of its first sentences.
+    """
+    from knowledgeos import answers
+
+    frontmatter, body = split_frontmatter(text)
+    body = answers.said(_FOOTER.sub("\n", _LINK.sub(r"\1\2", _INLINE_TAG.sub("", body))))
+    words = _FORM.sub("", unicodedata.normalize("NFKC", body)).split()
+    sentences = (_plain_words(sentence) for line in body.splitlines() for sentence in SENTENCE_END.split(line))
+    return {"moment": _moment(text), "size": len(words),
+            "words": hashlib.sha256("\0".join([answers.said_on(frontmatter), *words]).encode()).hexdigest() if words else "",
+            "says": list(itertools.islice((hashlib.sha256(" ".join(said).encode()).hexdigest()[:16] for said in sentences if len(said) > 2), _MOST_SAID))}
+
+
+def _is_known_by(value):
+    return (isinstance(value, dict) and set(value) == {"moment", "words", "size", "says"} and isinstance(value["says"], list)
+            and type(value["size"]) is int
+            and len(value["says"]) <= _MOST_SAID and all(isinstance(part, str) and len(part) <= 64
+                                                         for part in (value["moment"], value["words"], *value["says"])))
+
+
+class _Listed:
+    """Listed notes, to be found again wherever they lie.
+
+    The same words, saved at the same moment, are the same note or a copy of it. Only of a note that
+    lies no more where the list says (`_is_there`) can more have changed: then the moment is enough, and
+    for a note that a person wrote, its file name with half of its sentences.
+    """
+
+    def __init__(self, notes):
+        """``notes``: (path, what it is known by, whether it lies there no more, what `find` gives)."""
+        self.words, self.moments, self.names, notes = {}, {}, {}, list(notes)
+        for path, known, gone, given in notes:
+            for moment in {known["moment"], _to_the_millisecond(known["moment"]) if known["moment"] else ""}:
+                if known["words"]:
+                    self.words.setdefault((moment, known["words"]), given)
+                if gone and moment:
+                    self.moments.setdefault(moment, given)
+            if gone and not known["moment"] and known["says"]:
+                self.names.setdefault(PurePosixPath(path).name.casefold(), []).append((set(known["says"]), given))
+        self.saved_at = {moment for moment, _words in self.words} | set(self.moments)
+        # A copy has the same words, with some metadata, links and tags around them.
+        self.longest = max((known["size"] + 200 for _path, known, _gone, _given in notes if not known["moment"]), default=0)
+
+    def may_hold(self, path, glance):
+        """The cheap question first: most notes are known by nothing in a list. See `_glance`."""
+        moment, size = glance
+        return moment in self.saved_at if moment else size < self.longest or PurePosixPath(path).name.casefold() in self.names
+
+    def find(self, path, known):
+        moment = known["moment"]
+        found = self.words.get((moment, known["words"]))
+        if found or moment:
+            return found or self.moments.get(moment)
+        return next((given for says, given in self.names.get(PurePosixPath(path).name.casefold(), ())
+                     if 2 * len(says.intersection(known["says"])) >= len(says)), None)
+
+
+_SEEN: dict = {}  # vault: {name of a note: SHA-256}, as `observe_sources` last saw it in this process
+_KNOWN_BY: dict = {}  # SHA-256: `known_by` of that text
+_GLANCES: dict = {}  # SHA-256: `_glance` at that text
+
+
+def _glance(sha256, text):
+    """The moment of a note, and how many words it has at most."""
+    if sha256 not in _GLANCES:
+        if len(_GLANCES) >= 50_000:
+            _GLANCES.clear()
+        _GLANCES[sha256] = _moment(text), len(text.split())
+    return _GLANCES[sha256]
+
+
+def notes_seen(vault, notes):
+    """What stands in the vault now. The place of a note that was moved is looked up here."""
+    _SEEN[str(Path(vault).resolve())] = notes
+
+
+_LEARNED: set = set()  # the vaults whose older entries were looked at in this process, see `learn`
+_NOWHERE = ".knowledgeos/gone/"  # before the name of a listed note that is not in the vault any more
 _SEARCHED: dict = {}  # (digest of the list, digest of the text): whether it holds a forgotten text
 
 
@@ -1216,6 +1389,8 @@ class RememberingPolicy:
     def state(self, state):
         """The state, with the fingerprints of everything forgotten by the way they are cut."""
         self._current, self._forgotten_prints = state, {}
+        self._placed = self._by_text = self._listed = self._hidden = None
+        self._moved = {}
         for record in state["forgotten"].values():
             for fp in record["fingerprints"]:
                 self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
@@ -1247,8 +1422,11 @@ class RememberingPolicy:
                         raise ValueError("policy source")
                     required = {"sha256", "recorded_at", "fingerprints"} if collection == "forgotten" else {
                         "sha256", "recorded_at", "replacement", "replacement_sha256"}
-                    if set(record) != required or not _digest(record["sha256"]):
+                    known = ({"same", "replacement_same"} if collection == "superseded" else {"same"}) & set(record)
+                    if set(record) - known != required or not _digest(record["sha256"]):
                         raise ValueError("policy record")
+                    if not all(_is_known_by(record[key]) for key in known):
+                        raise ValueError("policy note")
                     when = record["recorded_at"]
                     if not isinstance(when, str) or datetime.datetime.fromisoformat(when).tzinfo is None:
                         raise ValueError("policy date")
@@ -1423,12 +1601,14 @@ class RememberingPolicy:
 
     def _publish(self, part, path, record):
         """Sign one more entry. The entries that only the copy holds stay unsigned."""
+        self._sign({**self.signed, part: {**self.signed[part], path: record}})
+
+    def _sign(self, signed):
         if self.record_unusable:
             raise PolicyError(UNAVAILABLE)
         try:
             authority = self._authority()
             raw = self._read_plain(self._checked())
-            signed = {**self.signed, part: {**self.signed[part], path: record}}
             envelope = {"version": 2, "policy": POLICY, "vault_key": authority.parent.name,
                         "state": self._state(signed),
                         "previous_sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None}
@@ -1471,7 +1651,12 @@ class RememberingPolicy:
             _SEARCHED[key] = any(
                 not digests.isdisjoint(_window_digests(units, kind, width))
                 for units in map(_units, [plain] if plain == words else [plain, words])
-                for (kind, width), digests in self._forgotten_prints.items())
+                for (kind, width), digests in self._forgotten_prints.items() if kind != _ALONE)
+            # Only a text that holds the few words at all is asked whether they are said alone there.
+            alone = {width: digests for (kind, width), digests in self._forgotten_prints.items()
+                     if kind == _ALONE and not digests.isdisjoint(_window_digests(_units(plain), "words", width))}
+            if alone and not _SEARCHED[key]:
+                _SEARCHED[key] = not set().union(*alone.values()).isdisjoint(_said_alone(text, alone))
         return _SEARCHED[key]
 
     def require_text(self, text, metadata=None):
@@ -1496,8 +1681,9 @@ class RememberingPolicy:
             return _UnavailableSource("unreadable")
         if relative in self.state["forgotten"]:
             return _ExcludedSource("forgotten")
-        if not historical and relative in self.state["superseded"]:
-            return _ExcludedSource("superseded")
+        listed = self.state["superseded"].get(relative)
+        if not historical and listed and self._is_there(relative, listed.get("same")):
+            return _ExcludedSource("superseded")  # the cheap question first
         for pause in (0.002, 0.02, 0):
             found = self._look(path)
             if found != "changing":
@@ -1510,9 +1696,14 @@ class RememberingPolicy:
         if any(signature.sha256 == record["sha256"] for record in self.state["forgotten"].values()):
             return _ExcludedSource("forgotten")
         try:
-            return _AdmittedSource(raw.decode("utf-8", errors=errors), signature)
+            text = raw.decode("utf-8", errors=errors)
         except UnicodeError:
             return _UnavailableSource("not_utf8")
+        if self._is_forgotten(relative, signature.sha256, text):
+            return _ExcludedSource("forgotten")
+        if not historical and self._correction_of(relative, signature.sha256, text):
+            return _ExcludedSource("superseded")
+        return _AdmittedSource(text, signature)
 
     @staticmethod
     def _look(path):
@@ -1562,6 +1753,157 @@ class RememberingPolicy:
         text = self._without_lines(found.text)
         return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
 
+    def _correction_of(self, relative, sha256, text):
+        """The correction of this note, wherever it lies now, or None. See `_Listed`."""
+        listed = self.state["superseded"]
+        if not listed or relative in listed and self._is_there(relative, listed[relative].get("same")):
+            return listed.get(relative)
+        if self._by_text is None:
+            self._by_text = {record["sha256"]: record for record in listed.values()}
+        return self._by_text.get(sha256) or self._found_in(self._listed_notes(), relative, sha256, text)
+
+    def _listed_notes(self):
+        if self._listed is None:
+            self._listed = _Listed((path, record["same"], not self._is_there(path, record["same"]), record)
+                                   for path, record in self.state["superseded"].items() if "same" in record)
+        return self._listed
+
+    def _is_forgotten(self, relative, sha256, text):
+        """Whether this is a forgotten note in another place. One word, as in `- Vegetarian`, is known by nothing else."""
+        if self._hidden is None:
+            self._hidden = _Listed((path, record["same"], not self._is_there(path, record["same"]), True)
+                                   for path, record in self.state["forgotten"].items() if "same" in record)
+        return bool(self._found_in(self._hidden, relative, sha256, text))
+
+    def _found_in(self, listed, relative, sha256, text):
+        return listed.find(relative, self._known_by(sha256, text)) if listed.may_hold(relative, _glance(sha256, text)) else None
+
+    def _is_there(self, relative, known):
+        """Whether the listed note still lies at its path. Another one can have its name now, and was saved at another moment."""
+        if not known or not known["moment"]:
+            return os.path.lexists(self.vault / relative)
+        look = self._look(self.vault / relative)
+        if isinstance(look, str):
+            return look != "gone"
+        text = look[0].decode("utf-8", errors="replace")
+        # Without any moment it is this note when its metadata was edited, and another one when it has none.
+        return _moment(text) in (known["moment"], _to_the_millisecond(known["moment"])) or not _moment(text) and text.startswith("---")
+
+    def _is_changed_there(self, relative, sha256, known):
+        """Whether something else than the listed text lies at the path of a note that a person wrote."""
+        look = self._look(self.vault / relative) if known and known["says"] and not known["moment"] else "saved"
+        if isinstance(look, str) or hashlib.sha256(look[0]).hexdigest() == sha256:
+            return False
+        says = set(known_by(look[0].decode("utf-8", errors="replace"))["says"])
+        return 2 * len(says.intersection(known["says"])) < len(known["says"])
+
+    def learn(self):
+        """What a note of the list is known by, for an entry that an older version made without it.
+
+        The note has to lie at its path as it was decided about, so this is done before a person moves it.
+        """
+        def entry(path, sha256):
+            look = self._look(self.vault / path)
+            return None if isinstance(look, str) or hashlib.sha256(look[0]).hexdigest() != sha256 else known_by(look[0].decode("utf-8", errors="replace"))
+
+        if self.record_unusable or str(self.vault) in _LEARNED:
+            return
+        _LEARNED.add(str(self.vault))
+        signed, learned = {part: dict(self.signed[part]) for part in ("forgotten", "superseded")}, 0
+        for path, record in self.signed["forgotten"].items():
+            if "same" not in record:
+                known = entry(path, record["sha256"])
+                if known and (known["moment"] or not record["fingerprints"]):
+                    signed["forgotten"][path], learned = {**record, "same": known}, learned + 1
+        for path, record in self.signed["superseded"].items():
+            if "same" not in record or "replacement_same" not in record:
+                found = {"same": entry(path, record["sha256"]), "replacement_same": entry(record["replacement"], record["replacement_sha256"])}
+                found = {key: known for key, known in found.items() if known and key not in record}
+                signed["superseded"][path], learned = {**record, **found}, learned + len(found)
+        if learned:
+            with contextlib.suppress(PolicyError), self.lock():  # a vault that nobody may write
+                for part, entries in signed.items():
+                    for path, record in entries.items():
+                        now = self.signed[part].get(path)
+                        if now is not None and now != record and {**record, **now} == record:
+                            self.signed[part][path] = record
+                self._sign(self.signed)
+
+    @staticmethod
+    def _known_by(sha256, text):
+        if sha256 not in _KNOWN_BY:
+            if len(_KNOWN_BY) >= 50_000:
+                _KNOWN_BY.clear()
+            _KNOWN_BY[sha256] = known_by(text)
+        return _KNOWN_BY[sha256]
+
+    @property
+    def superseded(self):
+        """The corrections by the place where each note lies now, for a question that starts from a name.
+
+        A person tidies: a note of the list can lie elsewhere, and so can the one that replaced it.
+        """
+        if self._placed is None:
+            self._placed = self._places()
+        return self._placed
+
+    def _places(self):
+        listed = self.state["superseded"]
+        placed, seen = dict(listed), _SEEN.get(str(self.vault.resolve()), {})
+        if not placed or not seen:
+            return placed
+        by_text, missing, lasting, self._moved = {}, [], set(), {}
+        for name, sha256 in seen.items():
+            by_text.setdefault(sha256, []).append(name)
+        ends = {}
+        for path, record in listed.items():
+            for name in by_text.get(record["sha256"], ()):
+                placed.setdefault(name, record)
+            ends.setdefault(path, (record["sha256"], record.get("same")))
+            ends.setdefault(record["replacement"], (record["replacement_sha256"], record.get("replacement_same")))
+        for name, (sha256, known) in ends.items():
+            there = seen.get(name) == sha256 or self._is_there(name, known)
+            if there and (seen.get(name) == sha256 or not self._is_changed_there(name, sha256, known)):
+                continue
+            self._moved[name] = next((other for other in by_text.get(sha256, ()) if os.path.lexists(self.vault / other)), "")
+            if there and not self._moved[name]:
+                lasting.add(name)
+            if not self._moved[name] and known:
+                missing.append((name, known, True, name))
+        if missing:
+            lost = _Listed(missing)
+            for name, sha256 in seen.items():
+                if sha256 in _GLANCES and not lost.may_hold(name, _GLANCES[sha256]):
+                    continue
+                if sha256 not in _KNOWN_BY:
+                    look = self._look(self.vault / name)
+                    if isinstance(look, str) or hashlib.sha256(look[0]).hexdigest() != sha256:
+                        continue
+                    self._known_by(sha256, look[0].decode("utf-8", errors="replace"))
+                found = lost.find(name, _KNOWN_BY[sha256])
+                if found and found != name and not self._moved[found]:
+                    self._moved[found] = name
+        # Nothing else is that note: it was rewritten where it lies, or it is gone.
+        self._moved = {name: now or (name if name in lasting else _NOWHERE + name) for name, now in self._moved.items()}
+        for path, record in listed.items():
+            if self._moved.get(path, path) != path:
+                if os.path.lexists(self.vault / path):
+                    del placed[path]  # another note has this name now
+                placed.setdefault(self._moved[path], record)
+        placed = {name: {**record, "replacement": self._moved.get(record["replacement"], record["replacement"])}
+                  for name, record in placed.items()}
+        # A copy of the newer note was corrected. What is true of the copy is true of the note.
+        waiting = list(placed.values())
+        while waiting:
+            record = waiting.pop()
+            newer, known = record["replacement"], record.get("replacement_same")
+            if known and newer not in placed and self._listed_notes().words.get((known["moment"], known["words"])):
+                found = self._listed_notes().words[known["moment"], known["words"]]
+                if found["replacement"] != record["replacement"]:
+                    placed[newer] = {**found, "replacement": self._moved.get(found["replacement"], found["replacement"])}
+                    waiting.append(placed[newer])
+        return placed
+
     def taken(self):
         """The names in the lists. A new note under one of them would be hidden, or pass for what
         replaced another, so a name stays taken when its file is gone."""
@@ -1571,6 +1913,17 @@ class RememberingPolicy:
     def attribution(self, path):
         relative = Path(path).relative_to(self.vault).as_posix()
         record = self.state["superseded"].get(relative)
+        if self.state["superseded"]:
+            found = self._read_source(path)
+            if isinstance(found, _AdmittedSource):
+                record = self._correction_of(relative, found.signature.sha256, found.text)
+        if record and (not self._is_there(record["replacement"], record.get("replacement_same"))
+                       or self._is_changed_there(record["replacement"], record["replacement_sha256"], record.get("replacement_same"))):
+            from knowledgeos.indexer import observe_sources
+
+            observe_sources(self.vault)  # a note is asked for by its name without a look at the others
+            self._placed = self._places()
+            record = {**record, "replacement": self._moved.get(record["replacement"], record["replacement"])}
         if record:
             # A newer note that is private, forgotten or gone is not named.
             replaced = {} if self.read(self.vault / record["replacement"]) is None else {
@@ -1750,6 +2103,9 @@ class RememberingPolicy:
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "fingerprints": _fingerprints(text, _prints_of_templates(self.vault), self._heads_elsewhere(relative)),
             }
+            known = known_by(text)
+            if known["moment"] or not record["fingerprints"]:  # two empty notes from one template have the same words
+                record["same"] = known
             self._publish("forgotten", relative, record)
 
     def supersede(self, path, expected, replacement, replacement_expected):
@@ -1762,6 +2118,8 @@ class RememberingPolicy:
             self.require_text(text)
             self.require_text(current_text)
             existing = self.signed["superseded"].get(relative)
+            if existing is None and relative not in self.state["superseded"]:  # the note was corrected, and moved since
+                existing = self._correction_of(relative, expected, text)
             if existing:
                 if (existing["sha256"], existing["replacement"], existing["replacement_sha256"]) != (
                         expected, current, replacement_expected):
@@ -1769,6 +2127,7 @@ class RememberingPolicy:
                 return
             self._publish("superseded", relative, {
                 "sha256": expected, "replacement": current, "replacement_sha256": replacement_expected,
+                "same": known_by(text), "replacement_same": known_by(current_text),
                 "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             })
 

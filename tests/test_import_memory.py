@@ -1,7 +1,9 @@
 """Importing memory from other assistants: useful on day one, and never past the gates."""
 from __future__ import annotations
 
+import json
 import os
+import re
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -139,6 +141,19 @@ class ImportMemory(ImportCase):
         again = importer.import_path(api, source, "Old notes")
         self.assertIsNone(again["profile_draft"], again)
 
+    def test_a_rule_of_any_length_is_drafted_or_counted(self):
+        long = "Always " + "check the tests, the notes and the numbers, " * 4 + "then ship."
+        endless = "Never " + "stop and wait for a slow answer, " * 40 + "ever."
+        source = self.vault.parent / "rules.md"
+        source.write_text("".join(f"- {rule}\n" for rule in ("Always ask.", "Never interrupt.", "I prefer tea.", long, endless)), encoding="utf-8")
+        api = self.api()
+        report = importer.import_path(api, source, "Old notes")
+        self.assertEqual((report["imported"], report["rule_like_lines"], report["rules_not_drafted"]), (5, 4, 1), report)
+        self.assertTrue(any("not drafted" in line for line in report["problems"]), report)
+        self.assertTrue(self.approve(report["profile_draft"]).get("ok"))
+        for rule in ("Always ask.", "Never interrupt.", "I prefer tea.", long):
+            self.assertIn(f"* {rule}\n", self.self_text())
+
     def test_a_rule_that_no_profile_takes_does_not_stop_the_others(self):
         source = self.vault.parent / "rules.md"
         source.write_text("- Always hide this\u00ad word here.\n- Never deploy on a Friday.\n", encoding="utf-8")
@@ -160,6 +175,42 @@ class ImportMemory(ImportCase):
         again = importer.import_path(self.api(), source, "Other assistant", draft_profile=False)
         self.assertEqual((again["imported"], again["already_present"]), (0, 5), again)
         self.assertEqual(sorted(p.name for p in (self.vault / "Inbox").iterdir()), before)
+
+    def test_importing_twice_adds_nothing_when_a_fact_lies_elsewhere(self):
+        """Moved and tagged, also a fact that an older version imported, whose source stood in its body."""
+        text = "## About me\n\n- My dentist is Doctor Heron in Lamp Street.\n- Vegetarian\n\n## Travel\n\n- Vegetarian\n"
+        for old in (False, True):
+            with self.subTest(old=old):
+                self.tearDown()
+                self.setUp()
+                source = self.source("list.md", text)
+                first = importer.import_path(self.api(), source, "Other assistant")
+                (self.vault / "Archive").mkdir(exist_ok=True)
+                for number, name in enumerate(first["paths"]):
+                    note = (self.vault / name).read_text(encoding="utf-8").replace("tags: [", "tags: [archive, ")
+                    if old:
+                        said = re.search(r"(?m)^source: (.*)\n", note)
+                        note = note.replace(said[0], "").replace("\n## Links", f"\nImported from {json.loads(said[1]) if said[1][0] == chr(34) else said[1]}.\n\n## Links")
+                    (self.vault / f"Archive/fact {number}.md").write_text(note, encoding="utf-8")
+                    (self.vault / name).unlink()
+                again = importer.import_path(self.api(), source, "Other assistant")
+                self.assertEqual((again["imported"], again["already_present"]), (0, 2), again)
+                self.assertEqual(sorted(again["paths"]), [f"Archive/fact {number}.md" for number in range(2)])
+                other = importer.import_path(self.api(), source, "A third assistant")
+                self.assertEqual(other["imported"], 2)
+
+    def test_a_fact_that_differs_in_one_sign_is_another_fact(self):
+        for first, second in (("The balance is +500 euros.", "The balance is -500 euros."), ("I learn C with Mira.", "I learn C++ with Mira."),
+                              ("The mix is 1/2 water.", "The mix is 1.2 water."), ("The order number is #4532.", "The order number is #4533."),
+                              ("Buy a lamp #home", "Buy a lamp #work")):
+            with self.subTest(first=first):
+                self.tearDown()
+                self.setUp()
+                made, = importer.import_path(self.api(), self.source("list.md", f"- {first}\n"), "Diary")["paths"]
+                (self.vault / "Archive").mkdir(exist_ok=True)
+                (self.vault / made).rename(self.vault / "Archive/moved.md")
+                self.assertEqual(importer.import_path(self.api(), self.source("list.md", f"- {first}\n"), "Diary")["paths"], ["Archive/moved.md"])
+                self.assertEqual(importer.import_path(self.api(), self.source("list.md", f"- {second}\n"), "Diary")["imported"], 1)
 
     def test_importing_twice_drafts_one_profile_change(self):
         source = self.source("assistant-memory.md", EXPORT)

@@ -344,12 +344,14 @@ def main() -> int:
         others = [] if chosen.only_twin else [OneFile(year), TendedFile(year), Folder(year), PageSearch(year), PageSearchWithQuestions(year)]
         try:
             all_measured = [measure(memory, year, questions, asked) for memory in [*others, twin, Hook(twin)]]
+            first_calls = [words(twin.tool("memory_session_start", task_hint=question["question"])) for question in questions[:20]]
         finally:
             twin.close()
     table = {measured["name"]: summary(measured) for measured in all_measured}
     print("| | " + " | ".join(table) + " |\n" + "|---" * (len(table) + 1) + "|")
     for count in next(iter(table.values())):
         print(f"| {count} | " + " | ".join(str(column[count]) for column in table.values()) + " |")
+    print(f"\nNot in the table: the first call of a chat (`memory_session_start`) gives {round(statistics.mean(first_calls))} words.")
     if chosen.misses:
         for measured in all_measured:
             for row in measured["results"]:
