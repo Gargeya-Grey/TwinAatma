@@ -136,7 +136,8 @@ three that were missed, and the command to run it yourself.
 uv tool upgrade twinaatma
 ```
 
-Then start your assistant again: a chat that is still open keeps the old version.
+Then start your assistant again: a chat that is still open keeps the old version, and can say that
+the memory is unavailable. If two computers share a vault, update both.
 
 To undo everything, in this order:
 
