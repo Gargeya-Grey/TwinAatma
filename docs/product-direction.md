@@ -117,7 +117,10 @@ rests on five points, all on the released version, installed by the line in the 
 2. **Watched.** The checks find such faults without help, measured by putting the old faults back.
 3. **Smarter,** measured against a folder of Markdown files and against plain page search.
 4. **Met by a stranger** who has only the README.
-5. **Two verdicts** that say yes: the builder's, and one of an independent reviewer of another vendor.
+5. **Two verdicts** that say yes: the builder's, and one of an independent reviewer who starts fresh and has
+   seen none of the work. It was of another vendor until 29 December. Since 30 December it is Claude
+   Opus 5.6 at its highest setting, by the owner's order. The builder uses the same model, so its yes counts for a
+   little less, and the report says so.
 
 ### State after the 0.5 work
 
