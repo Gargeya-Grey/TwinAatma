@@ -104,9 +104,12 @@ class ChangedValues(Answers):
         old, middle, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.", "The heron office is in Mill Lane.")
         copy = self.vault / ".knowledgeos/remembering-policy.json"
         state = json.loads(copy.read_text("utf-8"))["state"]
-        state["superseded"][new["path"]] = {**state["superseded"][old["path"]], "replacement": old["path"]}
-        copy.write_text(json.dumps(state), "utf-8")
-        self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
+        first, last = state["superseded"][old["path"]], state["superseded"][middle["path"]]
+        turned = {"sha256": last["replacement_sha256"], "same": last["replacement_same"], "replacement": old["path"], "replacement_sha256": first["sha256"], "replacement_same": first["same"]}
+        for forged in ({"replacement": old["path"]}, turned):
+            state["superseded"][new["path"]] = {**first, **forged}
+            copy.write_text(json.dumps(state), "utf-8")
+            self.assertEqual([row["path"] for row in self.rows("heron office")], [new["path"]])
 
     def test_the_newer_note_is_not_named_when_it_is_private(self):
         old, new = self.values("The heron office is in Lamp Street.", "The heron office is in Harbour Row.")

@@ -326,7 +326,7 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
                          f"<!-- later --> {said}.", f"- [{said}](https://example.org/z)", f"> {said}.", f"| {said} | x |", f"[^1]: {said}.", f"<!-- later\n{said}\n-->",
                          f"- [x] {said}.", f"2026-12-28: {said}.", f"- 2026-12-28 10:30 - {said}", f"**Anna** (10:30): {said}.", f"{number}) {said}", f"{said} #health",
                          f"{said} ^block1", f"> [!note] {said}.", f"{said}<br>More words", "Mira: **{}** {}".format(*said.split(" ", 1)), "- [x] \"{}\" {}".format(*said.split(" ", 1)), f"| 28.12.2026: {said} | x |"))
-    place = rnd.choice(("", "summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
+    place = "" if rnd.random() < 0.5 else rnd.choice(("summary: {0}", "remarks:\n  - fine\n  - {0}", "summary: |\n  {0}", 'note: {{"a": "{0}"}}', "# {0}", "summary: All fine. {0}."))
     if place:
         head, corner = f"---\ntitle: Visit {number}\n{place.format(said)}\n---\n\n", rnd.choice((corner, f"Lamps and chairs for number {number}."))
     else:
@@ -362,7 +362,7 @@ def tidy_up(w, rnd, data):
         text = text.replace("\n## Links", "\n#archive\n\n## Links", 1)
     text = rnd.choice((  # another system or a program that edits metadata writes it in its own form
         lambda note: note, lambda note: note, lambda note: note.replace("\n", "\r\n"), lambda note: note.replace("## Links", "## Links #archive"),
-        lambda note: re.sub(r"(?m)^timestamp: (.+)$", r'timestamp: "\1"', note), lambda note: note.rstrip()))(text)
+        lambda note: re.sub(r"(?m)^timestamp: ([^\r\n]+)", r'timestamp: "\1"', note), lambda note: note.rstrip()))(text)
     copied = path in w.replaced and rnd.random() < 0.3
     w.write(new, text)
     if not copied:

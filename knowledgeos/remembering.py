@@ -1122,9 +1122,9 @@ def _said_alone(text, widths):
     if len(body) == 1:  # the title of a note, by itself
         heads, body = heads + body, []
     said = [sentence for line in body if line.count("|") < 2 and not _HEADING.match(line) for sentence in SENTENCE_END.split(line) if re.search(r"\w", sentence)]
-    said = [sentence for sentence in said if len(said) == 1 or not _is_a_name(" ".join(re.findall(r"[\w&'\u2019.-]*\w", sentence)), capitals=3)]
+    said = [sentence for sentence in said if len(said) == 1 or not _is_a_name(" ".join(re.findall(r"\w+(?:[&'\u2019.-]+\w+)*", sentence)), capitals=3)]
     for sentence in (*said, *(sentence for line in heads if not _is_a_name(line) for sentence in SENTENCE_END.split(line))):
-    # `Dec 28, 2026: Maya lives upstairs` says only one thing. `Client: Bank of America` says two.
+        # `Dec 28, 2026: Maya lives upstairs` says only one thing. `Client: Bank of America` says two.
         clauses = [words for words in map(" ".join, _clauses(sentence)) if not (len(words.split()) < 5 and re.search(r"\d", words) and _WHEN.search(words))]
         for words in {sentence, *(clauses if len(clauses) == 1 else ())}:
             yield from (digest for _kind, width, digest in _sentence_prints(_Alone(words)) if width in widths)
