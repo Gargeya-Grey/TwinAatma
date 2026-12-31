@@ -637,7 +637,7 @@ def make_copy(destination: pathlib.Path) -> None:
     directories = ("knowledgeos", "tests", "Templates", ".cursor")
     files = ("AGENTS.md", "README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md",
              "pyproject.toml", "setup.py", "MANIFEST.in", "pyinstaller.spec",
-             "knowledgeos.config.example.json")
+             "knowledgeos.config.example.json", "docs/reference.md")  # the last: `PlacesInTheReference` reads it
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".knowledgeos", "_assets")
     for name in directories:
         source = ROOT / name
@@ -646,6 +646,7 @@ def make_copy(destination: pathlib.Path) -> None:
     for name in files:
         source = ROOT / name
         if source.is_file():
+            (destination / name).parent.mkdir(exist_ok=True)
             shutil.copy2(source, destination / name)
 
 

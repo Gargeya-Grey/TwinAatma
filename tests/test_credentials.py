@@ -13,10 +13,12 @@ import string
 import time
 import unittest
 from pathlib import Path
+from typing import NamedTuple
 
 from support import TempVaultCase
+from knowledgeos import importer
 from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved
-from knowledgeos.memory import dispatch
+from knowledgeos.memory import MemoryAPI, dispatch
 from test_every_script import FACTS
 
 # The invented secrets are stored in pieces, or a secret scanner takes them for real ones.
@@ -27,9 +29,9 @@ def text_of(entry) -> str:
     return entry if isinstance(entry, str) else entry["text"]
 
 
-def as_given(text: str) -> str:
+def as_given(text: str, name: str = "") -> str:
     """What an assistant gets of a note with this text."""
-    return "" if holds_credential(text) else hide(text)
+    return "" if holds_credential(text) else hide(text, name)
 
 
 def as_file_name(text: str) -> str:
@@ -381,6 +383,86 @@ class AListOfPasswords(unittest.TestCase):
         after = "Plan: LISBON2024 with Milo."
         self.assertIn(after, hide(self.text("## Passwords\n\n", "- {}: {}") + f"\n\n## Travel\n\n{after}\n"))
         self.assertIn(after, hide(self.text("Passwords:\n", "- {}: {}") + f"\n\nThe rest is dull.\n\n{after}\n"))
+
+
+ENTRIES = "- Wifi: {}", "* Wifi - {}", "1. Wifi {}", "2) Wifi = {}", "Wifi: {}", "- Wifi → {}", "- [ ] Wifi: {}", "- {}", "- {} (Wifi)", "- **Wifi** {}"
+HEADINGS = "# Passwords\n", "# Passwords\n\n", "### Mots de passe\n\n", "Passwords\n===\n\n", "**Passwords**\n\n", "**Passwörter**\n", "Contraseñas:\n\n", "Here are my passwords:\n", "パスワード\n\n"
+
+
+class Imported(NamedTuple):
+    """An example that comes in as a file, by `twinaatma import`."""
+    file: str
+    text: str
+
+
+class PlacesInTheReference(TempVaultCase):
+    """Three reviews found the same fault: the reference named a kind of text ("a list below Passwords"), and the rule knew some forms of it.
+
+    So the reference names forms and no kinds. Each entry of its two lists stands here word for word with examples, and an entry
+    without examples fails. `{}` is the value. An example with a name is a note that is called so.
+    """
+    VALUES = ("Otter2031", "maple-ridge-42", "BlueWhale77", "sunflower88", "Pq7xT2mLw9", "GranitMond55", "tango_81x", "Harbor#Nine2")
+    KEPT_BACK = {
+        "in the sentence with the word for a password": ["The password for the guest network is now {}.", "Das Passwort vom Gastnetz ist jetzt {}.", "{} (wifi password)", "I changed the wifi password to {} on Monday."],
+        "in the line just below that sentence, when the line holds only the value. It can stand behind a bullet when the sentence ends with a colon": [
+            "The wifi password of the cabin is below.\n{}\n", "Wifi password at the cabin\n\n{}\n", "Wifi password at the cabin\n`{}`\n", "- Wifi password at the cabin:\n  - {}\n", "The wifi password is this one:\n- {}\n"],
+        'in a table, in the column that is called "Password"': ["| Site | User | Password |\n|---|---|---|\n| Wifi | milo | {} |\n", "| Passwort | Seite |\n|---|---|\n| {} | Wifi |\n"],
+        'in a list below a heading or a line that only says so ("# Passwords", "**Passwords**", "Here are my passwords:"), when each entry has a bullet, a number or a colon': [
+            f"{head}{'- Bike: ask Milo' if row.startswith('- ') else '1. Bike: ask Milo'}\n{row}\n" for head in HEADINGS for row in ENTRIES],
+        "in an entry that an import took out of such a list, when the heading stands in the imported file": [
+            Imported("list.md", f"{head}{row}\n") for head in ("# Passwords\n\n", "My passwords:\n") for row in ("- Wifi: {}", "- Wifi - {}", "* Wifi {}")],
+        'in a note with a name of at most three words that says so ("Passwords", "My passwords", "Family passwords 2026")': [
+            (name, f"{row}\n") for name in ("Passwords", "My passwords", "Family passwords 2026", "Mots de passe", "my-old-passwords", "Meine Passwörter") for row in (*ENTRIES, "Wifi - {}", "Wifi {}", "Wifi = {}")],
+    }
+    CODES = ("4821", "73051", "904418", "20264817")
+    CODE_KEPT_BACK = {"a door code or a PIN of four to eight numbers, in a sentence that names a code and what it opens": [
+        "The code of the garage door is {}.", "Der Code für die Haustür ist {}.", "My phone unlocks with the PIN {}."]}
+    GIVEN = {
+        'a password of ordinary words ("my password is sunshine"), and one with fewer than six signs': ["my password is sunshine", "The password of the shed is ab12."],
+        'most passwords in a text without a word for one ("Netflix: hunter22", "login: hunter22"), also below "Logins" or "PINs"': ["Netflix: hunter22", "login: hunter22", "# Logins\n\n- Netflix: hunter22", ("PINs", "- Netflix: hunter22")],
+        'a list of another form: below a line that is no heading, entries without a bullet, a number or a colon ("Wifi - Otter2031")': ["**Passwords**\n\nWifi - Otter2031\nBank - BlueWhale77\n", "Passwords\n\nWifi - Otter2031\n"],
+        'a list in a note with a longer name ("Online accounts and passwords") or with a number that is no year ("Passwords v2")': [("Online accounts and passwords", "- Wifi: Otter2031"), ("Passwords v2", "- Wifi: Otter2031")],
+        'a list in an imported file that says only in its file name what it holds. Write "# Passwords" above the list first': [Imported("Passwords.md", "- Wifi: Otter2031\n- Bank: BlueWhale77\n")],
+        'the key of a program that you bought ("Key: 7H2K-99PL-QQ31"), and a door code with a letter in it': ["Key: 7H2K-99PL-QQ31", "The code of the garage door is 48B1."],
+        "a bank account number, and the number of a passport": ["My bank account has the number 4479120833.", "My passport number is C01X00T47."],
+    }
+
+    @staticmethod
+    def entries(opening):
+        text = (Path(__file__).parents[1] / "docs/reference.md").read_text(encoding="utf-8").partition("## Passwords and keys")[2].partition("\n## ")[0]
+        listed = text.partition(opening)[2].partition("\n\n")[2].partition("\n\n")[0]
+        return [" ".join(entry.split()) for entry in re.split(r"(?m)^- ", listed)[1:]]
+
+    def given(self, example, value=""):
+        """What an assistant gets of the example, and what it holds."""
+        if isinstance(example, Imported):
+            source = self.root / example.file
+            source.write_text(example.text.replace("{}", value), encoding="utf-8")
+            api = MemoryAPI(self.vault)
+            report = importer.import_path(api, source)
+            self.assertTrue(report["paths"] or report["withheld_by_policy"], report)
+            return "\n".join(api.get_note(path)["body"] for path in report["paths"])
+        name, text = example if isinstance(example, tuple) else ("", example)
+        return as_given(text.replace("{}", value), name)
+
+    def test_each_entry_of_the_reference_has_its_examples_here(self):
+        self.assertEqual(self.entries("The value is looked for in these places."), [*self.KEPT_BACK, *self.CODE_KEPT_BACK])
+        self.assertEqual(self.entries("These are not recognised"), list(self.GIVEN))
+
+    def test_what_it_says_is_kept_back_is(self):
+        for table, values in ((self.KEPT_BACK, self.VALUES), (self.CODE_KEPT_BACK, self.CODES)):
+            for entry, examples in table.items():
+                for example in examples:
+                    with self.subTest(entry=entry[:40], example=example):
+                        self.assertEqual([value for value in values if value in self.given(example, value)], [])
+
+    def test_what_it_says_is_given_is(self):
+        """When the rule learns one of these, the reference has to say so too."""
+        for entry, examples in self.GIVEN.items():
+            for example in examples:
+                with self.subTest(entry=entry[:40], example=example):
+                    self.assertNotIn(HIDDEN, self.given(example))
+                    self.assertTrue(self.given(example))
 
 
 class NamesOfThings(unittest.TestCase):

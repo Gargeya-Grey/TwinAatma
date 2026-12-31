@@ -224,6 +224,34 @@ class OtherWords(Answers):
         later = self.save("A beaver built a dam.", questions=question)
         self.assertEqual([row["path"] for row in self.rows("animal lake")], [later["path"]])
 
+    def test_a_number_sign_in_a_question_or_a_source_begins_no_words_of_the_person(self):
+        """` #12` inside quotes is no comment. It was read as one, and all that stood behind it on the line counted as forgotten."""
+        shared = "Who fixed the broken printer?"
+        for number, (first, others) in enumerate((
+                ({"questions": ["What is issue #12 about?", shared]}, {"questions": [shared]}),
+                ({"questions": ["Who?", "Is it # 4?", shared, "And then?"]}, {"questions": [f"{shared} {shared}"]}))):
+            with self.subTest(first=first):
+                gone, kept = self.sha(self.save(f"A heron stood at gate {number}.", **first)), self.save(f"An otter swam by pier {number}.", **others)
+                self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+                self.assertEqual([row["path"] for row in self.rows(f"otter pier {number}")][:1], [kept["path"]])
+                self.save(f"A beaver built dam {number}.", **others)
+        for place, source in (("shed", "Slack, #general of the whole office"), ("hall", "it's the page: 'Boats' #3 of the old harbour")):
+            with self.subTest(source=source):
+                gone = self.sha(self.save(f"The lamp in the {place} is blue.", source=source))
+                self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+                self.save(f"The ladder stands beside the {place}.", source=source)
+
+    def test_a_comment_of_the_person_is_forgotten_with_the_note(self):
+        """Behind a value without quotes, and behind one with them, such words are the person's own."""
+        for number, line in enumerate(('project: Harbour # The marten sleeps under roof 0', 'source: "a #1 page" # The marten sleeps under roof 1')):
+            with self.subTest(line=line):
+                path = self.vault / "Projects" / f"marten {number}.md"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(f"---\n{line}\n---\n\nA quiet day {number}.\n", encoding="utf-8")
+                note = self.sha({"path": path.relative_to(self.vault).as_posix()})
+                self.assertTrue(self.tool("memory_forget", path_or_id=note["path"], expected_sha256=note["sha256"])["ok"])
+                self.assertFalse(self.tool("memory_capture", content=f"The marten sleeps under roof {number}.").get("ok"))
+
     def test_a_secret_or_a_forgotten_text_is_not_saved_as_a_question_or_a_source(self):
         gone = self.sha(self.save("The heron nests behind the old mill."))
         self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])

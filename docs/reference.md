@@ -152,17 +152,26 @@ given to an assistant. These are clear:
 **A value that only looks like one is hidden, and the note stays.** People also write "I changed the
 password for the photo site, it is now HERON2024". Such a value can as well be the name of a server, so
 the note is saved and found, and an assistant reads `(hidden, it looks like a password)` in the place of
-that one word. The file keeps what you wrote. The value is looked for in the sentence with the word for a
-password and in the lines just below it, in a table with such a column, in a list below "Passwords", also after an
-import took the list apart, and in a note that is called "Passwords". The words are known in about 15 languages.
-A door code or a PIN of four to eight numbers is hidden when the sentence names a code and what it opens. A new text is
+that one word. The file keeps the value. Only the title and the file name of a new note are made without it. A new text is
 refused when such a value can be nothing else, as "Kaffee2024! (tax site password)".
+
+The value is looked for in these places. Count on no other. The words for a password are known in about 15 languages.
+
+- in the sentence with the word for a password
+- in the line just below that sentence, when the line holds only the value. It can stand behind a bullet when the sentence ends with a colon
+- in a table, in the column that is called "Password"
+- in a list below a heading or a line that only says so ("# Passwords", "**Passwords**", "Here are my passwords:"), when each entry
+  has a bullet, a number or a colon
+- in an entry that an import took out of such a list, when the heading stands in the imported file
+- in a note with a name of at most three words that says so ("Passwords", "My passwords", "Family passwords 2026")
+- a door code or a PIN of four to eight numbers, in a sentence that names a code and what it opens
 
 A hidden value stands in no answer (one that repeats the question says what the question said), not in the search index and
 not in what the toolkit keeps about a chat. One other place keeps it: when your own profile holds one, so does the signed copy of the profile that you approved, which lies outside the vault.
 
 **No guess takes a note away.** Only a clear one, a [privacy mark](#private-notes) and a forgotten text do. What was
-saved with "ok" can be read back.
+saved with "ok" can be read back. A clear one is known by its form. So a long number that stands directly below the word "password"
+can rarely be taken for one. Then the save says so, and `doctor` names the note.
 
 **The name of a file is always said**, because every answer names its note. So give a file such as "Wifi password
 Otter2031.md" another name. A clear one in the name, as in "Wifi password Kaffee2024!.md", keeps the whole note back.
@@ -187,9 +196,15 @@ A number about such a thing (`token_count=4200`, `password_length=12`) and a nam
 (`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text. So is a word that stands
 for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
-Not recognised are a password of ordinary words ("my password is sunshine"), one with fewer than six
-signs, most passwords in a text without a word for one ("Netflix: hunter22", "login: hunter22"), the key of a program
-that you bought ("Key: 7H2K-99PL-QQ31"), a door code with a letter in it, a bank account number and the number of a passport.
+These are not recognised, and an assistant gets them:
+
+- a password of ordinary words ("my password is sunshine"), and one with fewer than six signs
+- most passwords in a text without a word for one ("Netflix: hunter22", "login: hunter22"), also below "Logins" or "PINs"
+- a list of another form: below a line that is no heading, entries without a bullet, a number or a colon ("Wifi - Otter2031")
+- a list in a note with a longer name ("Online accounts and passwords") or with a number that is no year ("Passwords v2")
+- a list in an imported file that says only in its file name what it holds. Write "# Passwords" above the list first
+- the key of a program that you bought ("Key: 7H2K-99PL-QQ31"), and a door code with a letter in it
+- a bank account number, and the number of a passport
 
 ## A note that is not in memory
 

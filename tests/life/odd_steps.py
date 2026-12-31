@@ -525,14 +525,15 @@ def save_words_of_somebody_else(w, rnd, data):
 
 @step(1)
 def forget_one_of_two_with_the_same_question(w, rnd, data):
-    """Several things answer one question. Forgetting one takes no other, before it or after it."""
+    """Several things answer one question. Forgetting one takes no other, before it or after it, also when a `#` stands in a question of the first."""
     question = f"Which of my {rnd.randrange(10**6)} things was it?"
     facts = [fresh(w, rnd, data, "facts") for _ in range(3)]
 
-    def keep(fact):
-        return saved(w, w.tool("memory_capture", content=fact["text"], questions=[question]), fact["text"], fact["ask"], "an answer to a question")
+    def keep(fact, *before):
+        return saved(w, w.tool("memory_capture", content=fact["text"], questions=[*before, question]), fact["text"], fact["ask"], "an answer to a question")
 
-    gone, *kept = map(keep, facts[:rnd.randint(1, 2)])
+    gone = keep(facts[0], *rnd.choice(((), ("Who?",), ("Is it # 4?",), ("What is issue #12 about?", "Who?"))))
+    kept = [keep(fact) for fact in facts[1:rnd.randint(1, 2)]]
     if not forget_path(w, gone).get("ok"):
         raise Broken(6, "forgetting is refused")
     del w.facts[gone]

@@ -432,9 +432,9 @@ def forget_path(w: World, path: str) -> dict:
 
 
 def is_gone(w: World, text: str, whole_file: bool = False) -> None:
-    """The same sentence in another note goes too. That is what forgetting means."""
+    """The same sentence in another note goes too, also when it stands in the name of its file. That is what forgetting means."""
     (w.gone_files if whole_file else w.gone).append(text)
-    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name))}
+    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name)) and not holds_a_gone_text(w, name[:-3])}
 
 
 @step(4)

@@ -797,6 +797,15 @@ were a rule that knew the cases somebody had thought of.
   failed, so nobody saw a fault. With that repaired, about 300 million blocks gave two faults, both where the reader and a full parser disagree
   about one sign: a wide space (U+3000) before `#` is no comment, and `...#` ends no block. Such a note was shared although it was marked. A comment and the
   end of a block are now defined once, by the two spaces that a full parser knows.
+- **The reference names forms, and no kinds of text.** The review before the release found the fault of the two reviews before it a third time: the reference
+  said "a list below Passwords" and "a note that is called Passwords", and the rule knew some forms of them. Each repair had widened the rule, and
+  the next reader wrote a form that nobody had thought of. A person writes a list in more forms than a rule can know, so the sentence was wrong and not the
+  rule. Now the reference has two lists, the places in which a value is looked for and what is not recognised, and
+  a check holds each entry of both beside examples, word for word. Rejected for now: to know longer names, rows without a sign and the name of an imported file. In the reviewer's copy that cost
+  no ordinary note, so it is the next step when a person meets it.
+- **A `#` inside quotes begins no comment.** The assistant adds questions to a note, and they are not the person's words, so forgetting the note does not
+  forget them. In "What is issue #12 about?" the rest of the line was read as a comment of the person, and a note with the same question went with the
+  forgotten one. The random lives found it. 0.6.2 has it too.
 
 ## Roadmap
 

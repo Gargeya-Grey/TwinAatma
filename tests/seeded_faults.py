@@ -490,6 +490,13 @@ FAULTS = [
         (K + "importer.py", "            if announces(above):", "            if False:"),)),
     Fault("the second place of a password in a note is given", "test_credentials", "- the texts of a life hold each password once", (
         (K + "credentials.py", "    if values:\n        places = sorted({*places,", "    if False:\n        places = sorted({*places,"),)),
+    Fault("the reference promises every list of passwords", "test_credentials", "- a sentence of a document is in no life", (
+        ("docs/reference.md", """- in a list below a heading or a line that only says so ("# Passwords", "**Passwords**", "Here are my passwords:"), when each entry
+  has a bullet, a number or a colon
+""", """- in a list below "Passwords"
+"""),)),
+    Fault("a number sign in a question takes the notes with the same question away", "test_todays_value", "forget_one_of_two_with_the_same_question", (
+        (K + "remembering.py", "found[0] for found in _QUOTED_OR_COMMENT.finditer(line) if not found[1]", "_YAML_COMMENT.findall(line)"),)),
     Fault("a list of passwords is known in one form only", "test_credentials", "import_a_list_of_passwords", (
         (K + "credentials.py", "    most = 9 if colon or titled and said.start() == first else 4 if titled else 3\n", "    most = 0 if colon else 4 if titled else 0\n"),)),
     Fault("a ticket, a road and a verb are taken for a password", "test_credentials", "save_what_looks_like_a_secret save_talk_about_a_thing", (

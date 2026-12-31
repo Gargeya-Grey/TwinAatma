@@ -1015,7 +1015,8 @@ def _metadata_texts(text):
         if line.strip() and not line[0].isspace() and not _DASH.match(line):
             group = bool(key) and marks.plain(key[0].strip().rstrip(":")) in _GROUPS
             entries.append([])
-        said = " ".join(_YAML_COMMENT.findall(line)) if group else line.strip()
+        # Of such a key only a comment is the person's own. ` #12` inside quotes is none.
+        said = " ".join(found[0] for found in _QUOTED_OR_COMMENT.finditer(line) if not found[1]) if group else line.strip()
         if said:
             entries = entries or [[]]
             entries[-1].append(said)
