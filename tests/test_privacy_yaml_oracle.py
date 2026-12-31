@@ -35,6 +35,7 @@ try:
 except ImportError:  # pragma: no cover - the toolkit itself has no dependencies
     yaml = None
 
+from knowledgeos import marks
 from knowledgeos.remembering import marked_excluded, metadata_reason
 
 # The rule, as the documents state it.
@@ -42,6 +43,10 @@ PRIVACY = {"privacy", "memory_privacy", "sensitivity", "memory_policy"}
 FLAGS = {"sensitive", "third_party_sensitive", "do_not_remember"}
 SHARE = {"", "ordinary", "public", "shared", "open", "normal", "none", "low", "false", "no", "off", "0", "null", "~"}
 UNSET = {"", "false", "no", "off", "0", "null", "none", "~"}
+# A random cut makes a word of another language (`non`, `publico`). The words have their own test, `tests/test_privacy_marks.py`:
+# here the library judges how a block is built.
+SHARE |= marks.OPEN | marks._NO
+UNSET |= marks._NO
 
 
 def name(key) -> str:
@@ -190,6 +195,13 @@ ORDINARY = [
 # Whole texts that a full parser reads as marked. The marker depends on the opening
 # line, the closing line or a line separator.
 MARKED_TEXTS = [
+    # `...` ends a block only when a space or nothing follows.
+    "---\n...# a comment {li: 1\ntitle: A note\n ---\n\nprivacy: private\n",
+    "---\n...#a: 1\nprivacy: private\n---\nThe body.\n",
+    "---\ntitle: x\n...#a: 1\nprivacy: private\n---\nThe body.\n",
+    # A wide space is an ordinary sign to a full parser, so `#` behind one starts no comment. Random blocks found it.
+    "---\n\n  \u3000#meta{: {\"privacy\": \"punoblic_\"}\n---\nThe body.\n",
+    "---\n\xa0# a: {privacy: private}\n---\nThe body.\n",
     "--- # note\x85privacy: private\n---\nThe body.\n",
     "---\x85privacy: private\x85---\x85The body.\n",
     "--- privacy: private --- The body.\n",
@@ -211,6 +223,8 @@ MARKED_TEXTS = [
 ]
 # Whole texts with no marker. A rule line and words are ordinary writing.
 ORDINARY_TEXTS = [
+    "---\n\u3000\n---\nThe body.\n",
+    "---\n\u3000\u3000Words\n---\nThe body.\n",
     "--- # a comment\ntitle: A note\n---\nThe body.\n",
     "---\r\ntitle: A note\r\ntags: [a, b]\r\n---\r\nThe body.\r\n",
     "﻿---\ntitle: A note\n---\nThe body.\n",
@@ -222,6 +236,8 @@ ORDINARY_TEXTS = [
 ]
 # A full parser calls these ordinary, and the reader is stricter.
 HELD_BACK_TEXTS = [
+    "--- \u3000#a: {privacy: private}\n---\nThe body.\n",
+    "---\n---\n\u2003# a: {privacy: private}\n---\nThe body.\n",
     # The first block is empty. A person who wrote the second one meant it as the mark of the note.
     "---\n---\nprivacy: private\n---\nThe body.\n",
     "---\n\n---\nprivacy: private\n---\nThe body.\n",

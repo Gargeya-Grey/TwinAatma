@@ -27,7 +27,7 @@ from typing import NamedTuple, Union
 
 from knowledgeos import marks
 from knowledgeos.answers import current_of
-from knowledgeos.credentials import hide, holds_credential, is_not_saved, names_a_password
+from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
@@ -43,6 +43,8 @@ WHY_REFUSED = {
                                      "want it back, save the fact in other words."),
     "credential_pattern": EXCLUDED + (" It holds what looks like a password, a key or a number that opens "
                                       "something. Save it without that part."),
+    "hidden": (f"This text holds the sign `{HIDDEN}`, which stands for a word of a note that is not shown. "
+               "Save the text without that part. The person has the word in their own file."),
 }
 LEFT_OUT = "[Excluded by remembering policy]"
 UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not read, so nothing was "
@@ -69,8 +71,9 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 # the test changes it too.
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
-_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")
-_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
+# `---#` and `...#` are words: only a space or the end of the line ends such a mark.
+_BARE_RULE = re.compile(r"(?:---|\.\.\.)(?:[ \t]+(?:#.*)?)?\Z")
+_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.(?:[ \t]+(?:#.*)?)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
 _YAML_COMMENT = re.compile(r"(?:\A|\s)#.*\Z", re.S)
 _DASH = re.compile(r"-(?:\s|\Z)")
@@ -98,7 +101,8 @@ def _indent(line: str) -> int:
 
 
 def _no_content(line: str) -> bool:
-    stripped = line.strip()
+    """Nothing or a comment. A wide space is content: `#` behind one starts no comment."""
+    stripped = line.strip(" \t")
     return not stripped or stripped.startswith("#")
 
 
@@ -119,7 +123,7 @@ def _metadata_lines(text: str):
     cut = re.search("\r\n|[" + _WIDE_BREAKS + "]", rest)
     first, rest = (rest[:cut.start()], rest[cut.end():]) if cut else (rest, "")
     lines, below = _to_the_closing(re.split(r"\r\n|\r|\n", rest))
-    return lines, not first.strip() or first.strip().startswith("#"), below
+    return lines, _no_content(first), below
 
 
 def _to_the_closing(lines: list[str]) -> tuple[list[str], list[str]]:
@@ -453,13 +457,13 @@ def _is_a_sentence(line: str) -> bool:
 
 def opens_as_prose(lines) -> bool:
     """True when what stands between two rule lines is writing: words, or a list of words."""
-    content = [line.strip() for line in lines if not _no_content(line)]
+    content = [line.strip(" \t") for line in lines if not _no_content(line)]
     if not content:
         return False
     if _KEY_END.search(content[0]) and all(map(_is_a_sentence, content)):
         return True
     if _DASH.match(content[0]):
-        return all(_DASH.match(line) and line[1:].strip() and _starts_as_prose(line[1:].strip()) for line in content)
+        return all(_DASH.match(line) and (words := line[1:].strip(" \t")) and _starts_as_prose(words) for line in content)
     return _starts_as_prose(content[0])
 
 
@@ -608,8 +612,8 @@ def _reason_below(below: list[str]):
         return "not_understood"
     opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
     inside, closing = _to_the_closing(rest[1:] if opened else rest)
-    first = rest[0][3:].strip() if opened else ""
-    reason = _reason_of_a_block(inside, not first or first.startswith("#"))
+    first = rest[0][3:].strip(" \t") if opened else ""
+    reason = _reason_of_a_block(inside, _no_content(first))
     together = not above or above[-1].strip()
     whole = closing and all(map(str.strip, inside))  # it has an end, and no empty line
     if reason is _WORDS or reason and together and (opened or whole):
@@ -746,8 +750,7 @@ def holds_marked_block(text: str = "") -> bool:
             block = block[:1]
         ends = bool(block) and bool(_BLOCK_CLOSING.match(block[-1]))
         within = block[:-1] if ends else _paragraphs(block, 2)
-        first = opening[3:].strip()
-        reason = _reason_of_a_block(within, not first or first.startswith("#")) if ends else "not_understood"
+        reason = _reason_of_a_block(within, _no_content(opening[3:])) if ends else "not_understood"
         work -= sum(map(len, block)) + len(block)
         if ends and reason is None:
             closed.add(start + len(block))
@@ -811,11 +814,12 @@ class _SourceSignature(NamedTuple):
 class _AdmittedSource:
     text: str  # as it is on the disk, for a program that writes the note again or compares it
     signature: _SourceSignature
+    name: str = ""
 
     @functools.cached_property
     def shown(self) -> str:
         """The text as an assistant and the index get it."""
-        return hide(self.text)
+        return hide(self.text, self.name)
 
 
 @dataclass(frozen=True)
@@ -1640,9 +1644,13 @@ class RememberingPolicy:
             return "credential_pattern"
         return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
 
-    def name_reason(self, relative):
-        """Why a note is withheld for its name. Every answer says the name, so nothing in it can be hidden."""
-        return self.content_reason(relative) or ("credential_pattern" if names_a_password(relative) else None)
+    def withheld_for(self, text, relative):
+        """Why a note with this text and this name is given to nobody, or None. A guess is no reason.
+
+        Only its own mark, a clear credential and a forgotten text take a note away. Three releases also
+        did it for what looked like a password, once in the text and once in the name, and ordinary notes were gone.
+        """
+        return metadata_reason(text) or self.content_reason(text) or self.content_reason(relative)
 
     def _holds_forgotten(self, text) -> bool:
         """Whether the text holds words of a forgotten one.
@@ -1678,7 +1686,7 @@ class RememberingPolicy:
         if not isinstance(found, _AdmittedSource):
             return found
         relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
-        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.name_reason(relative)
+        reason = self.withheld_for(found.text, relative)
         return _ExcludedSource(reason) if reason else found
 
     def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
@@ -1712,7 +1720,7 @@ class RememberingPolicy:
             return _ExcludedSource("forgotten")
         if not historical and self._correction_of(relative, signature.sha256, text):
             return _ExcludedSource("superseded")
-        return _AdmittedSource(text, signature)
+        return _AdmittedSource(text, signature, path.stem)
 
     @staticmethod
     def _look(path):
@@ -1978,6 +1986,8 @@ class RememberingPolicy:
         """For words that are to be stored: they can still be said without the password. See `is_not_saved`."""
         if any(isinstance(text, str) and is_not_saved(text) for text in texts):
             raise PolicyError(WHY_REFUSED["credential_pattern"])
+        if any(HIDDEN in str(text) for text in texts):
+            raise PolicyError(WHY_REFUSED["hidden"])
 
     def scrub(self, value):
         if isinstance(value, str):

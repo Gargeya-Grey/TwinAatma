@@ -1082,6 +1082,9 @@ def _delete_notes(cur: sqlite3.Cursor, notes: Collection[str]) -> None:
     text_rows = [(rowid,) for rowid, path in cur.execute("SELECT rowid, path FROM notes_fts")
                  if path is not None and path in notes]
     cur.executemany("DELETE FROM notes_fts WHERE rowid = ?", text_rows)
+    if text_rows:
+        # A deleted row leaves its words in the lists of the text table until they are merged.
+        cur.execute("INSERT INTO notes_fts(notes_fts) VALUES('optimize')")
 
 
 def _insert_links(cur: sqlite3.Cursor, rel: str, links: list[tuple[str, str]]) -> int:

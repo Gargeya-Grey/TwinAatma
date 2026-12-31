@@ -99,8 +99,11 @@ product does not defend against is in [the threat model](threat-model.md).
 | A fact is found again in the script it was written in: by search, before a prompt and at the start of a chat | `tests/test_every_script.py` (13 languages) |
 | Notes are saved and looked for in the language the person used | `test_a_fact_is_saved_in_the_language_it_was_told_in` |
 | An index that was updated equals an index that was built new | `tests/test_index_update.py` |
-| Nine of ten passwords in a sentence with a word for one are refused or hidden, for each of ten kinds of passwords and in 15 languages. Talk about passwords is saved as it is | `tests/test_credentials.py` |
-| A hidden value is given on no route and stands in no file but the note. The words around it are found, and the file keeps every byte | `tests/test_hidden_value.py` |
+| Nine of ten passwords in a sentence with a word for one are refused or hidden, for each of ten kinds of passwords and in 15 languages. Talk about passwords is saved, and one word in few of these texts is hidden | `tests/test_credentials.py` |
+| Below a heading or a line that announces passwords each value is hidden, in 13 forms of the heading and 15 forms of the rows, also after an import took the list apart | `AListOfPasswords`, `test_a_password_of_a_list_is_not_given_after_the_list_was_taken_apart` |
+| A hidden value is given on no route and stands in no file but the note (and the signed copy of the profile, when it is the profile that holds it). The words around it are found, and the file keeps every byte. The name of a file is always said, and `doctor` names a file whose name looks like it says a password | `tests/test_hidden_value.py` |
+| A save that says ok can be read back and is found, and no guess about a password withholds a note | `WhatIsSavedIsThere`, `NamesOfThings` |
+| What left the memory leaves no byte in the index: edited, deleted, marked, forgotten, or hidden since | `test_no_byte_of_what_left_the_memory_stays_in_the_file`, `test_the_index_keeps_no_byte_of_it` |
 | Every Markdown file of a vault is in memory, or `twinaatma doctor` names it | `test_every_markdown_file_is_in_memory_or_named` |
 | A summary of a chat is never given as today's value | `test_a_chat_summary_is_never_given_as_today_s_value` |
 | One note that cannot be read, or one line that is excluded, takes nothing else out of an answer | `tests/test_left_out.py` |

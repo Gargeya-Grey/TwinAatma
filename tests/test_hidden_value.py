@@ -8,15 +8,17 @@ import contextlib
 import hashlib
 import io
 import json
+import random
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import ROOT, TempVaultCase
 
 from knowledgeos import claude_hook, doctor
-from knowledgeos.credentials import HIDDEN
+from knowledgeos.credentials import HIDDEN, hide
 from knowledgeos.memory import MemoryAPI, dispatch
 from test_draft_is_not_memory import RETURNS_NOTES
 
@@ -89,6 +91,15 @@ class NoRouteGivesIt(HiddenCase):
                 self.assertTrue(done.stdout)
                 self.assert_given_nowhere(done.stdout + done.stderr, line)
 
+    def test_a_broken_link_is_told_without_it(self):
+        from knowledgeos.validator import validate_vault
+
+        self.write("Projects/links.md", f"---\ntype: project\ntitle: Links\ndescription: d\ntags: [t]\n---\n\n# Links\n\nThe password of the page is now {VALUES[6]}, see [[{VALUES[6]}]] and [[Nobody wrote this]].\n")
+        told = json.dumps(validate_vault(self.vault))
+        self.assertNotIn(VALUES[6], told)
+        self.assertIn(HIDDEN, told)
+        self.assertIn("Nobody wrote this", told)
+
     def test_no_file_of_the_toolkit_holds_it_and_the_notes_keep_every_byte(self):
         started = self.tool("memory_session_start", task_hint="quokka router")
         self.tool("memory_search", query="quokka")
@@ -128,14 +139,23 @@ class TheNoteStays(HiddenCase):
         self.write("Projects/SSH login to web-prod-01.md", "The bastion is in Lamp Street.\n")
         self.assertIn("Projects/SSH login to web-prod-01.md", [row["path"] for row in self.tool("memory_search", query="bastion")["ranked"]])
 
-    def test_a_name_that_says_one_takes_the_note_away_and_the_doctor_tells_it(self):
-        self.write("Projects/Wifi password Otter2031.md", "The bastion is in Lamp Street.\n")
-        self.assertEqual(self.tool("memory_search", query="bastion")["ranked"], [])
+    def test_a_name_takes_a_note_away_only_when_it_is_a_clear_one(self):
+        """Every answer says the name of its note. A guess is no reason to lose the note, so the doctor tells the person."""
+        names = {"Projects/Wifi password Otter2031.md": "The bastion is in Lamp Street.", "Projects/The password for server01 is with Jonas.md": "The heron is in Lamp Street.",
+                 "Projects/Wifi password Kaffee2024!.md": "The otter is in Lamp Street."}
+        for rel, text in names.items():
+            self.write(rel, text + "\n")
+        found = [row["path"] for row in self.tool("memory_search", query="Lamp Street", limit=50)["ranked"]]
+        self.assertEqual(sorted(found), sorted(names)[:1] + sorted(names)[2:])
+        self.assertIn("error", self.tool("memory_get_note", path_or_id=sorted(names)[1]))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             doctor.run_doctor(self.vault)
-        self.assertRegex(out.getvalue(), r"\[WARNING\] 1 note\(s\) whose name holds .* a password are not in memory")
-        self.assertNotIn("Otter2031", out.getvalue())
+        said = out.getvalue()
+        self.assertRegex(said, r"\[INFO\] 1 note\(s\) have a name that says what looks like a password")
+        self.assertRegex(said, r"\[WARNING\] 1 not in memory: the name of the file holds .* a password[^\[]*a file in Projects/ .*changed on \d{4}-")
+        for value in ("Otter2031", "Kaffee2024"):
+            self.assertNotIn(value, said)
 
     def test_a_passage_that_reads_like_a_credential_takes_no_note_away_in_silence(self):
         """A quote joins lines that the note keeps apart. The row stays, and it says that words are left out."""
@@ -201,6 +221,104 @@ class ANewText(HiddenCase):
     def test_a_question_and_the_goal_of_a_chat_are_not_kept_with_it(self):
         self.tool("memory_session_start", task_hint=f"my password for the photo site changed, it is now {VALUES[6]}")
         self.assertEqual(self.stored(VALUES[6]), [])
+
+
+    def test_the_sign_itself_is_not_saved(self):
+        """An assistant that rewrites a note from what it was given would put the sign in the place of the password."""
+        path = self.tool("memory_capture", content=f"{VALUES[6]} is the password of the photo site")["path"]
+        note = self.tool("memory_get_note", path_or_id=path)
+        said = next(line for line in note["body"].splitlines() if "photo site" in line)
+        self.assertIn(HIDDEN, said)
+        for name, arguments in (("memory_capture", {"content": said + " since May"}), ("memory_capture", {"content": "The forum is about boats.", "title": f"Forum {HIDDEN}"}),
+                                ("memory_propose_self_update", {"summary": "A password", "section": "values", "proposed_markdown": f"* My password is {HIDDEN}", "rationale": "They said so."})):
+            with self.subTest(tool=name, arguments=arguments):
+                before = sorted(self.vault.rglob("*.md"))
+                answer = self.tool(name, **arguments)
+                self.assertIn("The person has the word in their own file", str(answer.get("error")))
+                self.assertEqual(sorted(self.vault.rglob("*.md")), before)
+
+    def test_a_lesson_is_no_way_around_it(self):
+        self.write("Decisions/router.md", f"---\ntype: decision\ntitle: Router\n---\n\n# Router\n\n## Lesson\n\nThe password of the router changed in May, it is now {VALUES[6]}.\n")
+        answer = self.tool("memory_propose_from_lesson", path_or_id="Decisions/router.md")
+        self.assertIn("error", answer)
+        self.assertEqual(self.stored(VALUES[6]), ["router.md"])
+        self.assertFalse([path for path in (self.vault / "People").rglob("*.md") if HIDDEN in path.read_text(encoding="utf-8")])
+
+
+class WhatIsSavedIsThere(TempVaultCase):
+    """A save that says ok can be read back, whatever the text looks like.
+
+    The same question is asked at the save and at each reading. 0.6.3 first asked the reader for more, and facts were
+    saved with `ok` and given to nobody.
+    """
+
+    def test_a_fact_with_the_name_of_a_thing_beside_a_word_for_a_password(self):
+        from test_credentials import NamesOfThings
+
+        rng = random.Random(20261231)
+        facts = [said.format(name) for said in NamesOfThings.SAID for name in rng.sample(NamesOfThings.NAMES, 6)] + [
+            "Boarding pass: LH2054, gate B42, seat 23A.", "The ski pass is ZM4471 and costs 49 euro.", "Please pass the message to Ivo: room B204 at 14:30."] + list(
+                NamesOfThings.LONGER_WORDS)
+        api = MemoryAPI(self.vault)
+        for fact in facts:
+            with self.subTest(fact=fact):
+                answer = dispatch(api, "memory_capture", {"content": fact})
+                self.assertTrue(answer.get("ok"), answer)
+                body = dispatch(api, "memory_get_note", {"path_or_id": answer["path"]}).get("body", "")
+                self.assertIn(hide(fact), body)
+                found = dispatch(api, "memory_search", {"query": fact, "limit": 50})
+                self.assertIn(answer["path"], [row["path"] for row in found["ranked"] + found.get("possibly_related", [])])
+
+    def test_a_fact_is_not_refused_for_the_name_that_is_made_of_it(self):
+        """The toolkit makes the name, so it takes a plain one when the words of the title read like a password there."""
+        from knowledgeos.remembering import RememberingPolicy
+
+        real = RememberingPolicy.content_reason
+        with mock.patch.object(RememberingPolicy, "content_reason",
+                               lambda policy, text: "credential_pattern" if str(text).endswith("heron-sleeps.md") else real(policy, text)):
+            api = MemoryAPI(self.vault)
+            for _time in range(2):
+                answer = dispatch(api, "memory_capture", {"title": "The heron sleeps", "content": "It sleeps in the harbour."})
+                self.assertTrue(answer.get("ok"), answer)
+                self.assertIn("-capture", answer["path"])
+                self.assertIn("The heron sleeps", dispatch(api, "memory_get_note", {"path_or_id": answer["path"]})["body"])
+
+    def test_a_note_that_nobody_could_read_is_not_written(self):
+        """The text is harmless and what is written of it is not: then the save says no."""
+        from knowledgeos.remembering import RememberingPolicy
+
+        before = sorted(self.vault.rglob("*.md"))
+        with mock.patch.object(RememberingPolicy, "withheld_for", lambda _self, _text, _relative: "credential_pattern"):
+            answer = dispatch(MemoryAPI(self.vault), "memory_capture", {"content": "The heron sleeps in the harbour."})
+        self.assertIn("error", answer)
+        self.assertEqual(sorted(self.vault.rglob("*.md")), before)
+
+
+class AnEarlierVersion(HiddenCase):
+    """0.6.2 gave such a value and stored it. After the update it is gone from the files of the toolkit."""
+
+    def test_the_goal_of_a_chat_that_is_open(self):
+        started = self.tool("memory_session_start", task_hint="the photo site")
+        states = [path for path in self.vault.rglob("*.json") if "the photo site" in path.read_text(encoding="utf-8")]
+        self.assertTrue(states)
+        for path in states:
+            path.write_text(path.read_text(encoding="utf-8").replace("the photo site", f"my password of the photo site, it is now {VALUES[6]}"), encoding="utf-8")
+        self.assertTrue(self.stored(VALUES[6]))
+        answers = [self.tool("memory_ops_status"), self.tool("memory_session_start", task_hint="boats"),
+                   self.tool("memory_session_end", session_id=started["session_id"], summary="We looked at boats.")]
+        for answer in answers:
+            self.assertNotIn(VALUES[6], json.dumps(answer))
+        self.assertEqual(self.stored(VALUES[6]), [])
+
+    def test_the_index_keeps_no_byte_of_it(self):
+        """The row goes, and its bytes would stay in the free pages of the file."""
+        with mock.patch("knowledgeos.remembering.hide", lambda text, name="": text), mock.patch("knowledgeos.__version__", "0.6.2"):
+            self.tool("memory_search", query="quokka")
+            self.assertIn("knowledge_index.db", self.stored(VALUES[0]))
+        self.tool("memory_search", query="quokka")
+        for value in VALUES[:6]:
+            self.assertEqual([name for name in self.stored(value) if name.startswith("knowledge_index")], [], value)
+            self.assertNotIn(value.lower().encode(), (self.vault / "knowledge_index.db").read_bytes().lower())
 
 
 class TheProfile(HiddenCase):

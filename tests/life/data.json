@@ -2429,10 +2429,10 @@
   "pass¦word: ${DB2¦_PWD}",
   "pass¦word: ${PG_¦PWD_V2}",
   "The key is in ${AWS_¦KMS_KEY_2}, api_¦key: ${AWS_¦KMS_KEY_2}.",
-  "pass\u00a6word: ${APP1_DB2_PASS\u00a6WORD}",
-  "Auth\u00a6orization: Bearer your-oauth2-token-v1-here",
-  "API_\u00a6KEY=insert-key-1-here",
-  "api_\u00a6key: 'sk-...4kQ2'",
+  "pass¦word: ${APP1_DB2_PASS¦WORD}",
+  "Auth¦orization: Bearer your-oauth2-token-v1-here",
+  "API_¦KEY=insert-key-1-here",
+  "api_¦key: 'sk-...4kQ2'",
   "token: {{ secrets.GITHUB_TOKEN_2 }}",
   "password: test-placeholder1",
   "secret: your-256-bit-secret",
@@ -2530,7 +2530,22 @@
   "token_created=2026-12-28T10:30:00Z",
   "private_key_path=C:\\keys\\id2.pem",
   "secret_ref=projects/p1/secrets/db",
-  "api_key_owner=team-platform-2"
+  "api_key_owner=team-platform-2",
+  "Boarding pass: LH2054, gate B42, seat 23A.",
+  "The ski pass is ZM4471 and costs 49 euro.",
+  "We pass user42 to the function getUser2.",
+  "Exam: 50 of 100 points are needed to pass, room H2032.",
+  "La palabra clave del anuncio es verano2026.",
+  "My bank asks for `[A-Za-z0-9]{12,64}` as password.",
+  "The key store holds the password in the form PKCS#12.",
+  "The script reads $PWD/build2026 and stops.",
+  "The colour code of the garage door is 7016.",
+  "The code for the phone app has 4821 lines.",
+  "The mountain pass road B319 is closed in winter.",
+  "Did Lena pass MATH204? Yes, with a B.",
+  "Ключи от квартиры на Садовой отдал соседке, забрать в мае.",
+  "Парольная защита на Принтере в Офисе включена.",
+  "密码哈希从 SHA256 换成 bcrypt,cost=12,单次约 250ms"
  ],
  "imports": [
   {
@@ -2785,7 +2800,7 @@
   {
    "tool": "memory_capture",
    "arguments": {
-   "text": "User prefers dark mode",
+    "text": "User prefers dark mode",
     "note_title": "UI Pref",
     "folder": "Inbox"
    },

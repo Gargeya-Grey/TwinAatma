@@ -145,6 +145,24 @@ def save_what_looks_like_a_secret(w, rnd, data):
         raise Broken(6, f"a harmless text is refused as a secret: {short(text, 60)}")
     if "hidden" in answer:
         raise Broken(6, f"a word of a harmless text is hidden: {short(text, 60)}")
+    saved(w, answer, text, text, "a harmless text")
+
+
+@step(1)
+def save_talk_about_a_thing(w, rnd, data):
+    """`FritzBox7590` is built as a password is. The word itself can be hidden, and the note answers."""
+    thing = rnd.choice(("web", "db", "iPhone", "FritzBox", "Windows", "Room", "HERON-", "user", "srv0", "LH", "Raum")) + str(rnd.randint(10, 9999))
+    text = rnd.choice(("The password for {} is with Jonas.", "The password reset on {} needs a restart.", "Reset the {} password in spring.", "The admin of {} forgot the password again.",
+                       "My ski pass has the number {}.", "The pass for {} lies in the drawer.", "Das Passwort für {} hat Jonas.", "La clave de {} la tiene Jonas.")).format(thing)
+    answer = w.tool("memory_capture", content=text)
+    saved(w, answer, text, text, "talk about a thing")
+    if rnd.random() < 0.5:  # and a note by hand whose name says it
+        path = f"Projects/{text.rstrip('.')}.md"
+        w.write(path, "# Note\n\nThe marmot sleeps until noon.\n")
+        w.facts[path] = {"text": "The marmot sleeps until noon.", "ask": "marmot noon", "hand": True}
+        why = w.finds(path)
+        if why:
+            raise Broken(1, f"a note whose name speaks of a password: {why}")
 
 
 @step(3)
@@ -673,6 +691,23 @@ def import_text(w: World, name: str, text: str, label: str, phrases: list[str], 
 def import_an_export(w, rnd, data):
     source = fresh(w, rnd, data, "imports")
     import_text(w, source["name"], source["text"], source["name"], source["must_survive"])
+
+
+@step(1)
+def import_a_list_of_passwords(w, rnd, data):
+    """An import takes the list apart, so each entry has to keep what stood above the list."""
+    head = rnd.choice(("## Passwords\n\n", "My passwords:\n\n", "My passwords:\n", "**Passwörter**\n\n", "Mots de passe :\n\n", "# Family passwords 2026\n\n", "## 密码\n\n"))
+    values = {name: rnd.choice(("Popcorn_bam{}", "Tiger{}", "HERON{}", "sunny-Dog-{}", "Quokka!{}")).format(rnd.randint(100, 9999)) for name in rnd.sample(("Netflix", "Router", "Library", "Forum", "Tax office"), 3)}
+    source = w.root / "imports" / f"list {rnd.randrange(10**6)}.md"
+    source.parent.mkdir(exist_ok=True)
+    source.write_text("# Me\n\n- Drinks walnut tea.\n\n" + head + "\n".join(f"- {name}: {value}" for name, value in values.items()) + "\n", encoding="utf-8")
+    w.secrets += values.values()
+    w.cli("import", source, "--label", "Old notes", "--vault", w.vault)
+    for name in values:
+        w.tool("memory_search", query=f"{name} password", limit=50)
+    for index in w.vault.glob("knowledge_index.db*"):
+        if any(value.encode() in index.read_bytes() for value in values.values()):
+            raise Broken(5, "the index holds a password of an imported list")
 
 
 @step(2)

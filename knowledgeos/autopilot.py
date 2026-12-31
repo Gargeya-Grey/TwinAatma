@@ -77,9 +77,15 @@ def _in_shape(state: dict[str, Any]) -> dict[str, Any]:
             return isinstance(value, list) and all(isinstance(item, str) for item in value)
         return key != "sessions" or isinstance(value, dict)
 
+    from knowledgeos.credentials import hide
+
     kept = {key: value for key, value in state.items() if fits(key, value)}
+    # A goal that an earlier version kept as it was said is read without a password too.
+    kept.update({key: hide(kept[key]) for key in ("last_task_hint",) if key in kept})
     if "sessions" in kept:
-        kept["sessions"] = {key: row for key, row in kept["sessions"].items() if isinstance(row, dict)}
+        kept["sessions"] = {key: {name: hide(value) if name in ("task_hint", "capture_title") and isinstance(value, str) else value
+                                  for name, value in row.items()}
+                            for key, row in kept["sessions"].items() if isinstance(row, dict)}
     return kept
 
 

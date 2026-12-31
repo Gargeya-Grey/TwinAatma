@@ -138,7 +138,9 @@ class LeftOut(TempVaultCase):
         self.write("Projects/We sell the house in May.markdown", "# Pattern\n")
         said = self.said()
         self.assertNotIn("sell the house", said)
-        self.assertRegex(said, r"2 note\(s\) whose name holds")
+        self.assertIn("2 not in memory: the name of the file holds", said)
+        self.assertRegex(said, r"a file in Projects/ *\(?.*changed on \d{4}-\d\d-\d\d")
+        self.assertRegex(said, r"a file in Templates/ *\(?.*changed on \d{4}-\d\d-\d\d")
 
     @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs file permissions")
     def test_a_closed_folder_and_a_link_are_named(self):

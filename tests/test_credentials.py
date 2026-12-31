@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 
 from support import TempVaultCase
-from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved, names_a_password
+from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved
 from knowledgeos.memory import dispatch
 from test_every_script import FACTS
 
@@ -109,7 +109,7 @@ class WhatIsACredential(unittest.TestCase):
         """The name of a note is its first words with `-` between them, and it is judged too."""
         for text in ORDINARY:
             with self.subTest(name=as_file_name(text)):
-                self.assertFalse(holds_credential(as_file_name(text)) or names_a_password(as_file_name(text)))
+                self.assertFalse(holds_credential(as_file_name(text)))
 
 
 class SentencesOfPeople(unittest.TestCase):
@@ -182,34 +182,48 @@ class AValueThatIsHidden(unittest.TestCase):
             shown = shown.replace(value, HIDDEN)
         self.assertEqual(hide(text), shown)
 
+    PLACES = (  # one line for each branch of the rule
+        ("Changed the password for the photo site last week, it is now HERON2024.", "HERON2024"),
+        ("Kaffee2024! (tax site password)", "Kaffee2024!"),
+        ("hunter22 <- that is the password of the printer", "hunter22"),
+        ("Router admin password:\n\nBlueTiger77\n\nThe router stands in the hall.", "BlueTiger77"),
+        ("## Passwords\n\n- Netflix: Kaffee1987\n- Library: Heron-Lake-42\n\n## Rooms\n\n- Kitchen: Plan-B-42\n", "Kaffee1987", "Heron-Lake-42"),
+        ("## Passwords (for the family)\n\n1. Printer page: Mango2002!\n", "Mango2002!"),
+        ("Passwords:\n- Netflix: Kaffee1987\n- Library: Lake42\n", "Kaffee1987", "Lake42"),
+        ("| Site | User | Password |\n| --- | --- | --- |\n| Tax portal | maria87 | WinterMango58 |\n| Forum | maria87 | 48213377 |\n", "WinterMango58", "48213377"),
+        ("Router login changed. The old password is dead.\nNew: BiscuitOtter77", "BiscuitOtter77"),
+        ("I changed the password of the router after the update. The old one is dead. New: garten85", "garten85"),
+        ("J'ai changé le mot de passe ce matin.\nAncien : supprimé de mes notes.\nNouveau : heron-Garten-91\n", "heron-Garten-91"),
+        ("Cambio de la contraseña del agua\n- antes: la de siempre\n- ahora: london58\n", "london58"),
+        ("Tax portal: maria@post.example / Kaffee1987", "Kaffee1987"),
+        ("password=Kaffee1987;user=maria", "Kaffee1987;user=maria"),
+        ("別荘のWiFiのパスワードはMallorca7です。", "Mallorca7"),
+        ("办公室的WiFi密码是HERON2024，打印机在三楼。", "HERON2024"),
+        ("पोर्टल का पासवर्ड बदल दिया, अब HERON2024 है", "HERON2024"),
+        ("Код от сейфа в офисе: 7305", "7305"),
+        ("The code of the garage door is 4821, the light is on the left.", "4821"),
+        ("La clave del portal, desde enero, es Forest4!", "Forest4!"),
+        ("The password for the phone is **kuxgiv-Zabvix-4evxuv**.", "kuxgiv-Zabvix-4evxuv"),
+        ("The WiFi is Otter-Net and its password is “Lake42Heron”.", "Lake42Heron"),
+        ("Ich habe das WLAN-Passwort geändert. Bis Mai war es Mango2002, seit Juni gilt Lake42Heron.", "Mango2002", "Lake42Heron"),
+        ("clé wifi : 7K2M9QX4T1", "7K2M9QX4T1"),
+        ("The network key of the router is 58213377402918465531.", "58213377402918465531"),
+        ("The API key of the weather page is k3j9x2m4q8w7", "k3j9x2m4q8w7"),
+        ("router pass: Lake42Heron", "Lake42Heron"),
+        ("La clave del wifi es Lake42Heron", "Lake42Heron"),
+        ("The pin of the card was changed in May to 7305.", "7305"),
+    )
+
     def test_each_place_where_a_value_stands(self):
-        """One line for each branch of the rule."""
-        for text, *values in (
-            ("Changed the password for the photo site last week, it is now HERON2024.", "HERON2024"),
-            ("Kaffee2024! (tax site password)", "Kaffee2024!"),
-            ("hunter22 <- that is the password of the printer", "hunter22"),
-            ("Router admin password:\n\nBlueTiger77\n\nThe router stands in the hall.", "BlueTiger77"),
-            ("## Passwords\n\n- Netflix: Kaffee1987\n- Library: Heron-Lake-42\n\n## Rooms\n\n- Kitchen: Plan-B-42\n", "Kaffee1987", "Heron-Lake-42"),
-            ("## Passwords (for the family)\n\n1. Printer page: Mango2002!\n", "Mango2002!"),
-            ("Passwords:\n- Netflix: Kaffee1987\n- Library: Lake42\n", "Kaffee1987", "Lake42"),
-            ("| Site | User | Password |\n| --- | --- | --- |\n| Tax portal | maria87 | WinterMango58 |\n| Forum | maria87 | 48213377 |\n", "WinterMango58", "48213377"),
-            ("Router login changed. The old password is dead.\nNew: BiscuitOtter77", "BiscuitOtter77"),
-            ("I changed the password of the router after the update. The old one is dead. New: garten85", "garten85"),
-            ("J'ai changé le mot de passe ce matin.\nAncien : supprimé de mes notes.\nNouveau : heron-Garten-91\n", "heron-Garten-91"),
-            ("Cambio de la contraseña del agua\n- antes: la de siempre\n- ahora: london58\n", "london58"),
-            ("Tax portal: maria@post.example / Kaffee1987", "Kaffee1987"),
-            ("password=Kaffee1987;user=maria", "Kaffee1987;user=maria"),
-            ("別荘のWiFiのパスワードはMallorca7です。", "Mallorca7"),
-            ("办公室的WiFi密码是HERON2024，打印机在三楼。", "HERON2024"),
-            ("पोर्टल का पासवर्ड बदल दिया, अब HERON2024 है", "HERON2024"),
-            ("Код от сейфа в офисе: 7305", "7305"),
-            ("The code of the garage door is 4821, the light is on the left.", "4821"),
-            ("La clave del portal, desde enero, es Forest4!", "Forest4!"),
-            ("The password for the phone is **kuxgiv-Zabvix-4evxuv**.", "kuxgiv-Zabvix-4evxuv"),
-            ("The WiFi is Otter-Net and its password is “Lake42Heron”.", "Lake42Heron"),
-        ):
+        for text, *values in self.PLACES:
             with self.subTest(text=text):
                 self.hidden(text, *values)
+
+    def test_a_number_further_away_from_the_word_pin_takes_no_note_away(self):
+        for text in ("Pin this list, it is for all 4821 boats.", "The pin of the card was changed in May to 7305.", "Pin the note to the wall in room B: 4821 is the bus.",
+                     "The PIN of the blue bike lock: 4471", "The door code of the hut 4471 is new.", "Das PIN Pad im Raum: 4471"):
+            self.assertFalse(is_not_saved(text), text)
+        self.assertTrue(is_not_saved("PIN: 7305"))
 
     def test_a_thing_beside_such_a_word_stays(self):
         """Each was hidden or refused by a version of the rule. One line for each guard."""
@@ -239,16 +253,46 @@ class AValueThatIsHidden(unittest.TestCase):
             "The password manager is KeePass2 on Windows11.",
             "The password must have 12-16 signs.",
             "The meeting about passwords is on 2027-01-14 at 10:30.",
+            "Boarding pass: LH2054, gate B42, seat 23A.",
+            "The ski pass is ZM4471 and costs 49 euro.",
+            "We pass user42 to the function getUser2.",
+            "Exam: 50 of 100 points are needed to pass, room H2032.",
+            "La palabra clave del anuncio es verano2026.",
+            "pw 38 is the week of the fair.",
+            "My bank asks for `[A-Za-z0-9]{12,64}` as password.",
+            "The key store holds the password in the form PKCS#12.",
+            "The script reads $PWD/build2026 and stops.",
+            "The colour code of the garage door is 7016.",
+            "The code for the phone app has 4821 lines.",
+            "我用1Password家庭版，账单号是INV-20261231-07。",
         ):
             with self.subTest(text=text):
                 self.assertFalse(is_not_saved(text))
                 self.assertEqual(hide(text), text)
 
-    def test_the_name_of_a_note_that_says_one(self):
-        for name in ("Inbox/Wifi password HERON2024.md", "Passwort RegenTiger619.md", "办公室的WiFi密码HERON2024.md"):
-            self.assertTrue(names_a_password(name), name)
-        for name in ("Projects/SSH login to web-prod-01.md", "Reset password on web-prod-01.md", "Password policy 2026.md", "HERON2024.md"):
-            self.assertFalse(names_a_password(name), name)
+    def test_the_same_value_a_second_time(self):
+        """Where no word tells what it is. A short one and a number can be another thing there."""
+        self.assertEqual(hide("The router password is now Lake42Heron.\n\nMilo typed Lake42Heron twice, and `Lake42Heron` works."),
+                         f"The router password is now {HIDDEN}.\n\nMilo typed {HIDDEN} twice, and `{HIDDEN}` works.")
+        self.assertIn("4821 boats", hide("The code of the garage door is 4821.\n\nThe port has 4821 boats."))
+
+    def test_what_is_hidden_once_stays_as_it_is(self):
+        """The sign speaks of a password itself, so a text that holds it must not lose another word at the next reading."""
+        for text, *_values in self.PLACES:
+            self.assertEqual(hide(hide(text)), hide(text), text)
+
+    def test_a_note_called_passwords_is_a_list_of_them(self):
+        text = "Netflix: Lake42Heron\nBank: Mango2002!\n"
+        self.assertEqual(hide(text, "Passwords"), f"Netflix: {HIDDEN}\nBank: {HIDDEN}!\n".replace(f"{HIDDEN}!", HIDDEN))
+        for name in ("Mots de passe 2026", "Family passwords", "Zugangsdaten"):
+            self.assertNotIn("Lake42Heron", hide(text, name), name)
+        for name in ("Password policy", "Netflix", "Password reset flow"):
+            self.assertIn("Lake42Heron", hide(text, name), name)
+
+    def test_a_line_that_an_import_took_out_of_such_a_list(self):
+        note = '---\ntitle: x\nsource: "memories.md ({})"\n---\n\nNetflix: Lake42Heron\n'
+        self.assertNotIn("Lake42Heron", hide(note.format("Passwords")))
+        self.assertIn("Lake42Heron", hide(note.format("Films")))
 
     def test_a_long_line_hides_nothing_from_the_rule(self):
         for before in (0, 150, 390, 410, 5000):
@@ -273,7 +317,7 @@ class AValueThatIsHidden(unittest.TestCase):
         for _ in range(20000):
             text = "".join(rng.choices(parts, k=rng.randint(1, 14)))
             self.assertEqual(hide(text).count("\n"), text.count("\n"), ascii(text))
-            is_not_saved(text), names_a_password(text)
+            is_not_saved(text)
 
     def test_a_picture_in_a_note_is_no_password(self):
         rng, signs = random.Random(20261231), string.ascii_letters + string.digits + "+/"
@@ -283,6 +327,104 @@ class AValueThatIsHidden(unittest.TestCase):
                 for text in (f"![plan](data:image/png;base64,{picture}==)", f"Token list\n\n[image1]: <data:image/jpeg;base64,{picture}>\n"):
                     self.assertFalse(is_not_saved(text), (size, number))
                     self.assertTrue(is_not_saved(f"{text}\nThe password of the router is Kaffee2024!"))
+
+
+class AListOfPasswords(unittest.TestCase):
+    """The reference says that a list below such a heading is kept back. So each form that people write is in here."""
+    VALUES = {"Netflix": "Popcorn_ham7", "Router": "Quokka!2834", "Tax office": "Birch-Lane-79", "Photo site": "tulip1957rosa", "Forum": "HERON2025",
+              "Bank": "Mango2002!", "School": "Zebra$Pasy7", "Bike shop": "x7Kq9vTz4m", "Library": "BlauerFalke83"}
+    ROWS = {
+        "- a: v": "- {}: {}", "* a: v": "* {}: {}", "1. a: v": "1. {}: {}", "a: v": "{}: {}", "- a - v": "- {} - {}", "- a v": "- {} {}", "- **a**: v": "- **{}**: {}",
+        "- **a:** v": "- **{}:** {}", "- a: `v`": "- {}: `{}`", "- a: user / v": "- {}: milo / {}", "- a: user, v": "- {}: milo, {}", "- a: v (remark)": "- {}: {} (since May)",
+        "- [ ] a: v": "- [ ] {}: {}", "### a, v": "### {}\n\n{}\n", "> - a: v": "> - {}: {}",
+    }
+    HEADS = ("## Passwords\n\n", "# Family passwords\n\n", "## 3. Passwords 2026\n\n", "Passwords\n=========\n\n", "Passwords\n---------\n\n", "**Passwords**\n\n", "**Passwords:**\n",
+             "Passwords:\n", "Here are my passwords:\n\n", "# Logins and passwords\n\n", "- Passwords\n", "- **Passwords:**\n", "> [!info] Passwords\n")
+    WORDS = """Passwords|Passcodes|PWs|Passwörter|Kennwörter|Zugangsdaten|Mots de passe|Codes d'accès|Identifiants|Contraseñas|Claves|Senhas|Palavras-passe|Password|Credenziali
+        |Wachtwoorden|Inloggegevens|Hasła|Şifreler|Пароли|Доступы|パスワード|密码|密碼|口令|비밀번호|पासवर्ड|كلمات المرور|كلمات السر""".split("|")
+
+    def text(self, head, row, values=None):
+        rows = [row.format(*pair) for pair in (values or self.VALUES).items()]
+        inside = "  " if head.startswith("- ") else ""
+        if head.startswith(">") and not row.startswith(">"):
+            inside = "> "
+        return head + "\n".join(inside + line for text in rows for line in text.split("\n"))
+
+    def given(self, text):
+        shown = as_given(text)
+        return [value for value in self.VALUES.values() if value.rstrip("!") in shown]
+
+    def test_each_heading_with_each_kind_of_row(self):
+        for head in self.HEADS:
+            for name, row in self.ROWS.items():
+                if row.startswith("#") and not head.startswith("#") or "{}: {}" == row and head[:1] in "->":
+                    continue  # a heading below a line is no list of that line
+                with self.subTest(head=head, row=name):
+                    self.assertEqual(self.given(self.text(head, row)), [])
+
+    def test_each_word_for_it(self):
+        for word in map(str.strip, self.WORDS):
+            for head in (f"## {word}\n\n", f"{word}:\n"):
+                with self.subTest(head=head):
+                    self.assertEqual(self.given(self.text(head, "- {}: {}")), [])
+
+    def test_a_table_and_a_code_block(self):
+        rows = "\n".join(f"| {name} | milo | {value} |" for name, value in self.VALUES.items())
+        lines = "\n".join(f"{name}: {value}" for name, value in self.VALUES.items())
+        for text in (f"| Site | User | Password |\n|---|---|---|\n{rows}", f"| Seite | Name | Kennwort |\n|---|---|---|\n{rows}", f"## Passwords\n\n| Site | User | Value |\n|---|---|---|\n{rows}",
+                     f"## Passwords\n\n```\n{lines}\n```", f"Passwords:\n```\n{lines}\n```"):
+            with self.subTest(text=text[:60]):
+                self.assertEqual(self.given(text), [])
+
+    def test_the_list_ends(self):
+        """At the next heading, or at the first line that belongs to no list when only a line announced it."""
+        after = "Plan: LISBON2024 with Milo."
+        self.assertIn(after, hide(self.text("## Passwords\n\n", "- {}: {}") + f"\n\n## Travel\n\n{after}\n"))
+        self.assertIn(after, hide(self.text("Passwords:\n", "- {}: {}") + f"\n\nThe rest is dull.\n\n{after}\n"))
+
+
+class NamesOfThings(unittest.TestCase):
+    """`FritzBox7590` is built as a password is. Beside such a word one word can be hidden, and nothing else is lost.
+
+    0.6.3 was first built so that a note whose name read like a password was given to nobody, and 180 of 532 such facts
+    were saved with `ok` and never found. A new text is refused only for a clear one.
+    """
+    NAMES = """iPhone15 Galaxy24 PS5 Windows11 Office365 macOS15 Ubuntu24 PostgreSQL16 Python313 Auth0 OAuth2 SHA256 HTTP403 ISO27001 web01 db01 srv02 prod01 staging01 node03 nas02 pi4 ESP8266
+        FritzBox7590 Livebox6 DS920 TV55 Room101 Raum204 Klasse10a Sprint24 Terminal2 Haus12 YubiKey5 Nokia3310 Thinkpad480 MacBook14 Golf7 HERON-4711 JIRA-231 gitlab01 backup03 drucker01 shop24
+        user42 milo77 admin01 win2019 server2022 booking24 LH2054 CS50x MATH204""".split()
+    # A word that goes on behind the letters of one for a key or a password, and capital letters further on.
+    LONGER_WORDS = ("Ключи от квартиры на Садовой отдал соседке.", "Дача: ключи от сарая у Николая.", "Ключица у Марии срослась, снимок в Больнице на Лесной.",
+                    "Паролями на Складе занимается Иво.", "Парольная защита на Принтере в Офисе включена.", "Ключевая встреча с Анной Петровной в Музее.",
+                    "Schlüsselblumen aus Oberbayern stehen bei Tante Greta.", "كلمة السرية عند Anna Schmidt.", "密钥由Anna Schmidt保管。", "पासवर्डों की सूची Anna के पास है।")
+    SAID = ("The password reset on {} needs a restart.", "Password for {}: ask Milo.", "The password for {} is with Jonas.", "Reset the {} password in spring.", "The {} admin forgot the password again.",
+            "The door code of {} hangs in the hall.", "Das Passwort für {} hat Jonas.", "Le mot de passe de {} est chez Jonas.", "{}的密码在Jonas那里。")
+
+    def test_no_such_fact_is_refused_and_most_say_the_name(self):
+        hidden = []
+        for said in self.SAID:
+            for name in self.NAMES:
+                text = said.format(name)
+                with self.subTest(text=text):
+                    self.assertFalse(is_not_saved(text))
+                    self.assertFalse(holds_credential(as_file_name(text)))
+                    self.assertEqual(hide(text).replace(HIDDEN, name), text)
+                hidden += [text] * (hide(text) != text)
+        self.assertLess(len(hidden), len(self.SAID) * len(self.NAMES) // 8, hidden[:9])
+
+    def test_a_longer_word_is_no_label_of_what_follows_it(self):
+        for text in self.LONGER_WORDS:
+            with self.subTest(text=text):
+                self.assertFalse(is_not_saved(text))
+                self.assertFalse(holds_credential(as_file_name(text)))
+        for text in ("парольKaffee2024!", "пароль: Kaffee2024!", "ключ: hT5kPq9wXz2m", "密码Kaffee2024!"):
+            with self.subTest(text=text):
+                self.assertTrue(holds_credential(text))
+
+    def test_a_setting_is_no_password_of_the_word_before_it(self):
+        for text in ("密码哈希从 SHA256 换成 bcrypt,cost=12,单次约 250ms", "Password hashes moved from SHA256 to bcrypt,cost=12 in May.",
+                     "The password check runs with argon2id,memory=64,threads=4 since May.", "Our password rule is scrypt,n=16384,r=8."):
+            with self.subTest(text=text):
+                self.assertFalse(is_not_saved(text))
 
 
 class WhatIsSaved(TempVaultCase):

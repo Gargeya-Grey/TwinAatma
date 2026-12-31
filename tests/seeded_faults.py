@@ -164,7 +164,7 @@ FAULTS = [
     Fault("usual passwords and keys are saved", "test_credentials", "save_a_secret", (
         (K + "credentials.py", '''    if any(not _is_a_placeholder(found[0]) for found in _ISSUED.finditer(text)):''',
          '''    if any(found[0].startswith("sk-") for found in _ISSUED.finditer(text)):'''),
-        (K + "credentials.py", "    if _PIN_WORD.search(small) and _pins(text) or _NUMBERS.search(text) and _cards(text):\n", "    if False:\n"))),
+        (K + "credentials.py", "    if _PIN_WORD.search(small) and any(beside for _start, _end, beside in _pins(text)) or _NUMBERS.search(text) and _cards(text):\n", "    if False:\n"))),
     Fault("the name of a note that just became private is given once", "test_left_out", "- the start of a chat gives an assistant no such reason any more", (
         (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"),)),
     Fault("a private block behind two rule lines is given", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
@@ -174,7 +174,7 @@ FAULTS = [
     Fault("the title of a forgotten note stays readable elsewhere", "test_left_out", "forget_a_title_and_its_copies", (
         (K + "remembering.py", "            heads.update(_sentence_prints(words))\n", "            pass\n"),)),
     Fault("validate names a private note", "test_left_out", "check_and_give_ids", (
-        (K + "validator.py", '''        return rel if readable(rel) else "[Excluded source]"''', "        return rel"),)),
+        (K + "validator.py", '''        return rel if look(rel) else "[Excluded source]"''', "        return rel"),)),
     # ---------------------------------------------------------------- setup, import, arguments
     Fault("the import cuts a long item", "test_import_memory", "import_own_words", (
         (K + "importer.py", "            items.append(Item(body, heading, source, excluded))\n", "            items.append(Item(body[:2000], heading, source, excluded))\n"),)),
@@ -227,10 +227,10 @@ FAULTS = [
     Fault("an approval that is given again leaves another text on record", "test_profile_changes", "be_stopped decide_about_an_edited_profile", (
         (K + "gate.py", "        if not changed:\n            return text, True\n", ""),)),
     Fault("words between two rule lines are dropped by the import", "test_import_memory", "import_what_looks_like_metadata import_an_export", (
-        (K + "remembering.py", '''    content = [line.strip() for line in lines if not _no_content(line)]
+        (K + "remembering.py", '''    content = [line.strip(" \\t") for line in lines if not _no_content(line)]
     if not content:
         return False
-''', '''    content = [line.strip() for line in lines if not _no_content(line)]
+''', '''    content = [line.strip(" \\t") for line in lines if not _no_content(line)]
     if content or not content:
         return False
 '''),)),
@@ -429,7 +429,7 @@ FAULTS = [
     Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", """        if reason == "marked" or reason and _says_private(""", """        if reason == "marked" or False and _says_private("""),)),
     Fault("a password is looked for directly behind its word only", "test_credentials", "save_a_secret", (
-        (K + "credentials.py", "    for first, last, _sure in _hidden_places(text):\n", "    for first, last, _sure in ():\n"),)),
+        (K + "credentials.py", "    places = sorted({(first, last) for first, last, _sure in _hidden_places(text, name)})\n", "    places = []\n"),)),
     Fault("a number is taken for a code without a look at what it is", "test_credentials", "save_what_looks_like_a_secret", (
         (K + "credentials.py", """        elif _DIGITS.fullmatch(value) and not _UNIT.match(line, last) and not _NUMBER_NAME.search(before):""",
          """        elif _DIGITS.fullmatch(value):"""),
@@ -441,7 +441,7 @@ FAULTS = [
         (K + "credentials.py", "(password or near or listed) and not _NAME_OF.search(before)", "(password or near or listed)"),
         (K + "credentials.py", " or _NEXT_PART.search(small, last, password.start())", ""))),
     Fault("a number with a unit behind a door is refused as a PIN", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", "        if _UNIT.match(text, pin.end(2)) or _NUMBER_NAME.search(", "        if False and _NUMBER_NAME.search("),)),
+        (K + "credentials.py", "        if _UNIT.match(text, pin.end(3)) or _NUMBER_NAME.search(", "        if False and _NUMBER_NAME.search("),)),
     # ---------------------------------------------------------------- found by the review of 0.6.3
     Fault("a password that is only hidden stands in the index", "test_hidden_value", "save_a_secret", (
         (K + "indexer.py", "        text = composed(observed.shown)", "        text = composed(observed.text)"),)),
@@ -462,8 +462,49 @@ FAULTS = [
         (K + "outcomes.py", "        text = source.text\n", "        text = source.shown\n"),)),
     Fault("an id writes the shown text over the file", "test_hidden_value", "- the simulator gives no id to a note with a password", (
         (K + "ids.py", "        text = source.text\n", "        text = source.shown\n"),)),
-    Fault("a name that says a password is given", "test_hidden_value", "- no name of a life says a password", (
-        (K + "remembering.py", """ or ("credential_pattern" if names_a_password(relative) else None)""", ""),)),
+    Fault("a name that looks like it says a password takes its note away", "test_hidden_value", "save_talk_about_a_thing", (
+        (K + "remembering.py", "self.content_reason(text) or self.content_reason(relative)\n",
+         """self.content_reason(text) or self.content_reason(relative) or ("credential_pattern" if hide(Path(relative).stem) != Path(relative).stem else None)\n"""),)),
+    Fault("a save says ok for a note that nobody can read", "test_hidden_value", "- no text of a life is refused for its name", (
+        (K + "memory.py", "        reason = policy.withheld_for(text, self._rel(path))\n", "        reason = None\n"),)),
+    Fault("a fact is refused for the name that is made of it", "test_hidden_value", "- the simulator finds such a name only by chance", (
+        (K + "memory.py", """                safe = "capture"  # the name is made here""", """                pass  # the name is made here"""),)),
+    Fault("a longer word is taken for a password", "test_credentials", "- a save then takes a plain name", (
+        (K + "credentials.py", """ or beside[1][0] > "\\u0370" and beside[1][0].isalpha())""", ")"),)),
+    Fault("a setting behind a comma is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", r"|[a-z_][\w,-]*=.*|", r"|[a-z_][\w-]*=.*|"),)),
+    Fault("the words that stand for a password are saved in its place", "test_hidden_value", "- a life writes no note again from what it read", (
+        (K + "remembering.py", "        if any(HIDDEN in str(text) for text in texts):", "        if False:"),)),
+    Fault("the goal of an open chat of an earlier version is given with its password", "test_hidden_value", "- a life has no state of an earlier version", (
+        (K + "autopilot.py", """hide(value) if name in ("task_hint", "capture_title") and isinstance(value, str) else value""", "value"),
+        (K + "autopilot.py", """    kept.update({key: hide(kept[key]) for key in ("last_task_hint",) if key in kept})\n""", ""))),
+    Fault("a word that left the memory stays in the free pages of the index", "test_hidden_value test_index_update", "- the simulator changes no word of a note into a password", (
+        (K + "database.py", """            conn.execute("PRAGMA secure_delete=ON")""", """            pass"""),)),
+    Fault("a word that left the memory stays in the word lists of the index", "test_index_update", "- the simulator changes no word of a note into a password", (
+        (K + "indexer.py", "    if text_rows:\n", "    if False:\n"),)),
+    Fault("doctor does not tell that the name of a note says a password", "test_hidden_value", "- the simulator does not read this line of doctor", (
+        (K + "doctor.py", "            if shown != rel:\n", "            if False:\n"),)),
+    Fault("a password that an import takes out of its list is given", "test_import_memory test_credentials", "import_a_list_of_passwords", (
+        (K + "credentials.py", "origin and announces(origin[1]) else 0", "False else 0"),)),
+    Fault("a list below a line that announces it is imported without that line", "test_import_memory", "import_a_list_of_passwords", (
+        (K + "importer.py", "            if announces(above):", "            if False:"),)),
+    Fault("the second place of a password in a note is given", "test_credentials", "- the texts of a life hold each password once", (
+        (K + "credentials.py", "    if values:\n        places = sorted({*places,", "    if False:\n        places = sorted({*places,"),)),
+    Fault("a list of passwords is known in one form only", "test_credentials", "import_a_list_of_passwords", (
+        (K + "credentials.py", "    most = 9 if colon or titled and said.start() == first else 4 if titled else 3\n", "    most = 0 if colon else 4 if titled else 0\n"),)),
+    Fault("a ticket, a road and a verb are taken for a password", "test_credentials", "save_what_looks_like_a_secret save_talk_about_a_thing", (
+        (K + "credentials.py", '_PASS = ("(?=pass)" + "".join(f"(?<!{word}[ -])" for word in _TICKETS) + r"(?<![a-zà-ÿ])pass(?=[*_\\"`]{0,2}\\s?[:=|])"',
+         '_PASS = (r"(?<![a-zà-ÿ])pass(?![a-z])"'),)),
+    Fault("a rule for passwords and the name of a format are refused", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", " or _SIGNS_ALLOWED.search(value) or", " or"),)),
+    Fault("a number far from the word PIN is refused with its note", "test_credentials", "- the lists hold few such lines", (
+        (K + "credentials.py", "pin.start(3), pin.end(3), beside", "pin.start(3), pin.end(3), True"),)),
+    Fault("validate says the words of a link that a note does not show", "test_hidden_value", "- the texts of a life hold no such link", (
+        (K + "validator.py", "                if source and source.shown != source.text:\n", "                if False:\n"),)),
+    Fault("a wide space before a comment hides a mark", "test_privacy_yaml_oracle", "- the texts of a life hold no such sign", (
+        (K + "remembering.py", """    stripped = line.strip(" \\t")\n""", """    stripped = line.strip()\n"""),)),
+    Fault("three points and a word end the metadata", "test_privacy_yaml_oracle", "- the texts of a life hold no such line", (
+        (K + "remembering.py", r"""|\.\.\.(?:[ \t]+(?:#.*)?)?)\Z")""", r"""|\.\.\.[ \t]*(?:#.*)?)\Z")"""),)),
     Fault("a passage that reads like a credential takes its note away in silence", "test_hidden_value", "- the texts of a life hold no such passage", (
         (K + "remembering.py", """(row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")""", "self.scrub(row) != row"),)),
     Fault("nobody is told that a word is hidden", "test_hidden_value", "- the simulator does not run doctor on such a note", (

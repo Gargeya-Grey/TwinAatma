@@ -4,6 +4,7 @@ Lives in the package so the binary works on a data-only vault with no ``scripts/
 """
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import sys
@@ -242,14 +243,15 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     """What no assistant gets, by reason: ``{reason: [(path, detail)]}``. Read-only.
 
     The reasons are those of `remembering.WHY_WITHHELD`, those of the walk itself
-    (`indexer._markdown_inventory`), and five of this module: ``unknown_mark`` (a privacy key
+    (`indexer._markdown_inventory`), and six of this module: ``unknown_mark`` (a privacy key
     with a word that is not known), ``template`` (a file of the person in the root
     ``Templates/``), ``hidden_name`` (the name itself is withheld), ``replaced_by_nothing``
-    (a newer note replaced it, and that one is gone) and ``hidden_word`` (the note is in memory, without
-    a word that looks like a password).
+    (a newer note replaced it, and that one is gone), and two for notes that are in memory: ``hidden_word`` (without
+    a word that looks like a password) and ``telling_name`` (its name says such a word).
     """
     from knowledgeos import marks
     from knowledgeos.answers import current_of
+    from knowledgeos.credentials import hide
     from knowledgeos.data_ops import is_side_file
     from knowledgeos.indexer import _OTHER_MARKDOWN, _markdown_inventory, observe_sources
     from knowledgeos.parser import split_frontmatter
@@ -265,13 +267,16 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     # The contract that `init` puts into the main folder is nobody's note.
     passed = {rel: reason for rel, reason in passed.items() if reason != "instructions" or not _is_our_contract(vault / rel)}
     for rel, reason in {**names, **passed}.items():
-        found.setdefault("hidden_name" if policy.name_reason(rel) else reason, []).append((rel, ""))
+        found.setdefault("hidden_name" if policy.content_reason(rel) else reason, []).append((rel, ""))
     for path in paths:
         source, rel, detail = policy._observe_source(path), path.relative_to(vault).as_posix(), ""
         if isinstance(source, _AdmittedSource):
+            shown = path.relative_to(vault).with_name(hide(path.stem) + path.suffix).as_posix()
+            if shown != rel:
+                found.setdefault("telling_name", []).append((shown, ""))
             if source.shown != source.text:
                 lines = zip(source.text.split("\n"), source.shown.split("\n"))
-                found.setdefault("hidden_word", []).append((rel, f"line {next(n for n, (a, b) in enumerate(lines, 1) if a != b)}"))
+                found.setdefault("hidden_word", []).append((shown, f"line {next(n for n, (a, b) in enumerate(lines, 1) if a != b)}"))
             continue
         if isinstance(source, _UnavailableSource) and source.reason == "gone":
             continue
@@ -279,7 +284,7 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
         if reason == "marked":
             detail = marks.unknown_level(split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]) or ""
             reason = "unknown_mark" if detail else reason
-        if reason not in {"marked", "forgotten"} and policy.name_reason(rel):
+        if reason not in {"marked", "forgotten"} and policy.content_reason(rel):
             reason = "hidden_name"
         found.setdefault(reason, []).append((rel, detail))
     observe_sources(vault)  # where each replaced note lies now
@@ -293,7 +298,7 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
         rel = item.relative_to(vault).as_posix()
         if (item.name.lower().endswith((".md", *_OTHER_MARKDOWN)) and rel not in {f"Templates/{name}" for name in shipped}
                 and item.is_file() and not is_side_file(item)):
-            found.setdefault("hidden_name" if policy.name_reason(rel) else "template", []).append((rel, ""))
+            found.setdefault("hidden_name" if policy.content_reason(rel) else "template", []).append((rel, ""))
     return {reason: sorted(rows) for reason, rows in found.items()}
 
 
@@ -436,12 +441,17 @@ def _check_left_out(vault: Path) -> None:
         print("         that word. A real password belongs in a password manager. When it is none, take the word")
         print("         \"password\" out of that line.")
         _name(without_a_word)
+    telling = found.pop("telling_name", [])
+    if telling:
+        print(f"  [INFO] {len(telling)} note(s) have a name that says what looks like a password. Every answer says the")
+        print("         name of its note, so give the file another name when it is one.")
+        _name(telling)
     if not found:
         print("  [OK] No note is left out of memory.")
         return
     # Counted, not named: this output is often pasted into a chat.
     marked, forgotten = len(found.pop("marked", ())), len(found.pop("forgotten", ()))
-    hidden = len(found.pop("hidden_name", ()))
+    hidden = found.pop("hidden_name", ())
     if marked:
         print(f"  [OK] {marked} note(s) carry a privacy marker, so assistants are not offered them.")
         print("       A note with a privacy key stays private unless its value is one of: ordinary,")
@@ -450,7 +460,10 @@ def _check_left_out(vault: Path) -> None:
     if forgotten:
         print(f"  [OK] {forgotten} note(s) are forgotten.")
     if hidden:
-        print(f"  [WARNING] {hidden} note(s) whose name holds a forgotten text, a key or a password are not in memory.")
+        print(f"  [WARNING] {len(hidden)} not in memory: the name of the file holds a forgotten text, a key or a password.")
+        print("            Give the file another name. The name is not said here:")
+        _name([(f"a file in {Path(rel).parent.as_posix()}/" if len(Path(rel).parts) > 1 else "a file in the main folder",
+                f"changed on {datetime.date.fromtimestamp((vault / rel).lstat().st_mtime)}") for rel, _detail in hidden])
     own = {
         "unknown_mark": "a word after a privacy key is not known, so the note stays private. Use `private` or `public`",
         "template": "a file in Templates/ is a pattern for new notes. Move it to another folder when it is a note",

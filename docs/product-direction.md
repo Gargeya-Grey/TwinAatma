@@ -761,13 +761,29 @@ were a rule that knew the cases somebody had thought of.
   everywhere and still took the whole note away. A review of it found both faults at once: ordinary notes were
   gone, and passwords of another form were given. The premise was wrong, not the word lists: whether "srv-stage-02" or
   "HERON2024" is a password is often not to be told, so a yes or no for the whole text is wrong in one of the two ways.
-  Now a clear credential is refused as before. Any other value near such a word is replaced in what an assistant gets, in the index
-  and in the name of a new note. A wrong guess costs one word, and `doctor` names the line. The file is never changed.
+  Now a clear credential is refused as before. Any other value near such a word is replaced in what an assistant gets and in the index,
+  and a new note gets no name with it. A wrong guess costs one word, and `doctor` names the line. The file is never changed.
   A program that writes a note again asks for the text on the disk by name (`source(...).text`), and everything else gets the shown text.
-- The numbers in the reference come from texts that a model wrote without a look at the code. The builder worked with one half and measured
-  the other one: 903 of 936 values in sentences with a word for a password (13 kinds of values), 1,754 of 2,100 in 300 whole
-  notes, and in 500 ordinary notes none refused and one word hidden in 5. Without a word for a password most plain ones
-  are given, and the reference says so.
+- **No guess withholds a note, in no place.** The redesign had kept the old premise in one corner: a note whose *name* looked
+  like it said a password was withheld, because every answer says the name. The name of a new note is made of its first words, so "The password
+  for server01 is with Jonas" was saved with `ok` and given to nobody. That was the third fault with the same premise. Now one function answers
+  whether a note is withheld (`RememberingPolicy.withheld_for`: its own mark, a clear credential, a forgotten text), the save asks it
+  before it writes, and each reading asks it again. So what is saved can be read. A name is made by the toolkit, so no fact is refused for it: then the
+  note is called `capture`. A name that only looks like it says a password is
+  given, and `doctor` tells the person to give the file another one. Rejected: to give such a note without its name, because each tool takes the
+  path back as an argument, and a masked path can be used for nothing.
+- **What a list is, is tested as a table of forms.** The reference said "a list below Passwords", and the code knew three forms of it. The check
+  now multiplies 13 headings, 15 kinds of rows, 9 kinds of values and 29 words in 15 languages. An import takes a list
+  apart, so each entry keeps the heading, also when a line such as "My passwords:" stands in its place.
+- **The sign `(hidden, it looks like a password)` is refused in a new text.** An assistant that rewrites a note from what it read
+  would put the sign where the password was.
+- **What leaves the index leaves its bytes too.** SQLite keeps a deleted row in the free part of its page and a deleted word in the lists of the text
+  table. Both are cleaned (`secure_delete`, and the lists are merged after a delete: 14 ms at 1,000 notes). So a value that
+  0.6.2 had in the index is gone after the update, and so is a forgotten text.
+- The numbers in the reference come from texts that models wrote without a look at the code, and each is the lowest of several sets at the first
+  contact or after it. The last set at the first contact: 2,163 of 2,288 values in sentences with a word for a password (13 kinds of values), 1,943 of
+  2,100 in 300 whole notes, 113 of 200 door codes and PINs, and in 500 ordinary notes one refused and one word hidden in 8. An earlier set gave 37 of 100 codes, and the
+  whole notes of the reviewer 68 of 82. Without a word for a password most plain ones are given, and the reference says so.
   Rejected: to hide every mixed value, because names of products, orders and versions look the same; to mark the note
   instead of hiding the value, because an assistant would read the password; to change the file, because it is the person's.
 - **`doctor` accounts for the disk, not for a list of reasons.** The walk passed over `Tools/Claude.md`, `_assets/` and a template in a
@@ -777,6 +793,10 @@ were a rule that knew the cases somebody had thought of.
   says "older than any later change", and forgetting a note names the notes nearest to it. To correct summaries by themselves was rejected: nothing
   here can judge whether two texts tell the same.
 - A picture inside a note is not read for keys: in so many random signs every form of a key comes up by chance.
+- **A script that cannot fail proves nothing.** The one that runs the random check of metadata blocks with other seeds ended with success also when the check
+  failed, so nobody saw a fault. With that repaired, about 300 million blocks gave two faults, both where the reader and a full parser disagree
+  about one sign: a wide space (U+3000) before `#` is no comment, and `...#` ends no block. Such a note was shared although it was marked. A comment and the
+  end of a block are now defined once, by the two spaces that a full parser knows.
 
 ## Roadmap
 

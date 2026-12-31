@@ -39,6 +39,7 @@ def connect_database(database: Path | str, *, timeout: float = 5.0) -> sqlite3.C
     if not there or os.access(path, os.W_OK) and os.access(path.parent, os.W_OK):
         conn = sqlite3.connect(path, timeout=timeout)
         try:
+            conn.execute("PRAGMA secure_delete=ON")  # what is taken out of the index leaves no bytes in the file
             if there:
                 conn.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()
             return conn

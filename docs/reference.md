@@ -145,32 +145,40 @@ given to an assistant. These are clear:
 
 - the keys of about 40 services (OpenAI, GitHub, AWS, Slack, Stripe, Google and others), private
   key blocks, and an address with a password in it
-- a password, a key or a token that mixes letters and numbers and stands directly beside its word:
-  "password: Kaffee2024!", "the password is Kaffee2024!"
-- a PIN beside its word, a card number, recovery codes and the seed words of a wallet
+- a password, a key or a token of eight signs or more that mixes letters and numbers and stands directly
+  beside its word: "password: Kaffee2024!", "the password is Kaffee2024!"
+- a PIN directly beside its word, a card number, recovery codes and the seed words of a wallet
 
 **A value that only looks like one is hidden, and the note stays.** People also write "I changed the
 password for the photo site, it is now HERON2024". Such a value can as well be the name of a server, so
 the note is saved and found, and an assistant reads `(hidden, it looks like a password)` in the place of
 that one word. The file keeps what you wrote. The value is looked for in the sentence with the word for a
-password, in a table with such a column, in a list below "Passwords", and behind "New:" in the lines below.
-The words are known in about 15 languages. A door code or a PIN of four to eight numbers is hidden when the
-sentence names a code and what it opens. A new text is refused when such a value can be nothing
-else, as "Kaffee2024! (tax site password)".
+password and in the lines just below it, in a table with such a column, in a list below "Passwords", also after an
+import took the list apart, and in a note that is called "Passwords". The words are known in about 15 languages.
+A door code or a PIN of four to eight numbers is hidden when the sentence names a code and what it opens. A new text is
+refused when such a value can be nothing else, as "Kaffee2024! (tax site password)".
 
-`twinaatma doctor` names the notes with a hidden word, and the line. It can hide the wrong word: a name
-with a number, on a line that speaks of a password. Then take the word "password" out of that line. When the
-name of a note says a password, the whole note is withheld, because every answer says the name.
+A hidden value stands in no answer (one that repeats the question says what the question said), not in the search index and
+not in what the toolkit keeps about a chat. One other place keeps it: when your own profile holds one, so does the signed copy of the profile that you approved, which lies outside the vault.
 
-This is a help and no lock. A writer who had not seen the program wrote sentences and notes with 13 kinds
-of passwords, in 15 languages:
+**No guess takes a note away.** Only a clear one, a [privacy mark](#private-notes) and a forgotten text do. What was
+saved with "ok" can be read back.
+
+**The name of a file is always said**, because every answer names its note. So give a file such as "Wifi password
+Otter2031.md" another name. A clear one in the name, as in "Wifi password Kaffee2024!.md", keeps the whole note back.
+
+`twinaatma doctor` names the notes with a hidden word and the line, and the files whose name looks like it says a password. It can
+hide the wrong word: a name with a number, on a line that speaks of a password. Then take the word "password" out of that line.
+
+This is a help and no lock. Models that had not seen the program wrote sentences and notes with 13 kinds
+of passwords, in 15 languages. Each number is the lowest of several such sets, rounded down:
 
 | Text | Kept back |
 |---|---|
-| A sentence with a word for a password | 96 of 100 |
-| A whole note with a login, many without such a word | 84 of 100 |
+| A sentence with a word for a password | 9 of 10 |
+| A whole note with a login, one in five without such a word | 8 of 10 |
 | A sentence with a door code or a PIN | 4 of 10 |
-| 500 ordinary notes | none refused; one word hidden in 5 of them |
+| 1,000 ordinary notes | none withheld; one refused at the save; one word hidden in 13 of them |
 
 So a login that no assistant may see belongs in a password manager, or its note gets the mark
 `privacy: private`.
@@ -180,21 +188,23 @@ A number about such a thing (`token_count=4200`, `password_length=12`) and a nam
 for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
 Not recognised are a password of ordinary words ("my password is sunshine"), one with fewer than six
-signs, most passwords in a text without a word for one ("Netflix: hunter22"), a door code with a
-letter in it, a bank account number and the number of a passport.
+signs, most passwords in a text without a word for one ("Netflix: hunter22", "login: hunter22"), the key of a program
+that you bought ("Key: 7H2K-99PL-QQ31"), a door code with a letter in it, a bank account number and the number of a passport.
 
 ## A note that is not in memory
 
 A note is a file in the vault that ends in `.md`, in any folder but three kinds: `Templates/`, which holds
 patterns for new notes, folders of programs (`node_modules`, `venv`), and hidden folders of tools such as
 `.git`, `.obsidian` and `.trash`. `AGENTS.md` and `CLAUDE.md` are instructions for assistants and no notes,
-in any folder. A file with another spelling, such as `Tools/Claude.md`, is a note.
+in any folder. In the main folder that holds for every spelling of the two names. In another folder a file with another
+spelling, such as `Tools/Claude.md`, is a note.
 
 One file that cannot be read takes nothing else away. `twinaatma doctor` names the Markdown files that are
 not in memory although you did not ask for that, up to 20 for each reason and then the number of the others, with the reason and what brings it back: an old
 encoding, a missing right, a link, a file with two names, a file in one of the places above (without the hidden
 folders), a note whose newer one was deleted. An answer to an assistant says how many
-files could not be read. In a vault that cannot be written, or on a full disk, a chat starts with your profile
+files could not be read. When the name of a file is what keeps it back, `doctor` says its folder and the day it was
+changed. In a vault that cannot be written, or on a full disk, a chat starts with your profile
 and your notes, questions are answered, and the assistant hears that nothing is kept. The search
 index on the disk stays as it is until it can be written again. Until then each question is
 answered from the notes themselves, which takes longer.

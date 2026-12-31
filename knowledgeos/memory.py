@@ -838,6 +838,9 @@ class MemoryAPI:
         try:
             inbox = self._writable_dir(self.inbox)
             inbox.mkdir(parents=True, exist_ok=True)
+            policy = RememberingPolicy(self.vault)
+            if policy.content_reason(f"{inbox.name}/{today}-{safe}.md"):
+                safe = "capture"  # the name is made here, so no fact is refused for it
             # `Inbox` can be a junction to somewhere unwritable, or outside the vault.
             # Every other write path returns an error dict; this one raised straight out
             # of the tool surface, and the containment check happened after the write.
@@ -848,7 +851,6 @@ class MemoryAPI:
             if raw_path.is_symlink() or (raw_path.exists() and raw_path.stat().st_nlink > 1):
                 return {"error": "capture target is linked; refusing to write"}
             path = self._resolve(raw_path)
-            policy = RememberingPolicy(self.vault)
             taken = policy.taken()
         except (OSError, ValueError) as exc:
             return {"error": f"cannot use the Inbox folder: {exc}"}
@@ -893,6 +895,10 @@ project:
 - [Inbox Index](_Index.md)
 - [Self](../People/Self.md)
 """
+        # What is saved can be read again. The same question is asked at each reading.
+        reason = policy.withheld_for(text, self._rel(path))
+        if reason:
+            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))
         try:
             from knowledgeos.textio import atomic_write
             if path.exists() and request_id:
@@ -1432,7 +1438,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
                 # note write must remain retryable even after midnight.
                 sessions = state.setdefault("sessions", {})
                 record = sessions.setdefault(chosen, {"status": "open"})
-                title = capture_title.strip() or f"Session {datetime.date.today().isoformat()}"
+                title = hide(capture_title.strip()).replace(HIDDEN, "…") or f"Session {datetime.date.today().isoformat()}"
                 if record.get("pending_summary_digest", fingerprint) != fingerprint:
                     # The chat went on, and its second summary is a note of its own.
                     record.update(capture_title=title, capture_id=f"session:{chosen}:{fingerprint}")

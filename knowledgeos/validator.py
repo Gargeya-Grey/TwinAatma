@@ -184,14 +184,21 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
                     {"path": rel, "issue": "missing_source_provenance", "fields": missing_source}
                 )
 
+    from knowledgeos.credentials import HIDDEN
     from knowledgeos.remembering import RememberingPolicy
     policy = RememberingPolicy(vault)
 
     # One look at each note, not one for each of its links.
-    readable = functools.lru_cache(maxsize=None)(lambda rel: policy.read(vault / rel) is not None)
+    look = functools.lru_cache(maxsize=None)(lambda rel: policy.source(vault / rel))
 
     def shown(rel: str) -> str:
-        return rel if readable(rel) else "[Excluded source]"
+        return rel if look(rel) else "[Excluded source]"
+
+    def as_shown(value: Any, source: Any) -> Any:
+        """The words of a note are told only as an assistant may read them."""
+        if isinstance(value, list):
+            return [as_shown(item, source) for item in value]
+        return HIDDEN if isinstance(value, str) and value in source.text and value not in source.shown else value
 
     for diagnostics in (errors, warnings):
         for index, diagnostic in enumerate(diagnostics):
@@ -200,11 +207,14 @@ def validate_vault(vault: Path | str) -> dict[str, Any]:
                 diagnostic["other"] = shown(diagnostic["other"])
             if "candidates" in diagnostic:
                 diagnostic["candidates"] = [shown(rel) for rel in diagnostic["candidates"]]
-            if path and not readable(path):
+            source = look(path) if path else None
+            if path and not source:
                 diagnostics[index] = {key: value for key, value in diagnostic.items()
                                       if key in {"issue", "field", "fields"}}
                 diagnostics[index].update(path="[Excluded source]", redacted=True)
             else:
+                if source and source.shown != source.text:
+                    diagnostic = {key: as_shown(value, source) if key != "path" else value for key, value in diagnostic.items()}
                 diagnostics[index] = policy.scrub(diagnostic)
     return {
         "schema": SCHEMA_V02,

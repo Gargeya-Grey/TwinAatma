@@ -7,6 +7,7 @@ not change.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import random
 import shutil
@@ -112,6 +113,27 @@ class UpdatedIndex(TempVaultCase):
         for seed in range(4):
             with self.subTest(seed=seed):
                 self.change_and_compare(random.Random(seed), f"copy-{seed}")
+
+    def test_no_byte_of_what_left_the_memory_stays_in_the_file(self) -> None:
+        """SQLite keeps a deleted row in the free part of its page, and a deleted word in its lists, until something is written over it."""
+        ways = {
+            "edited": lambda path: path.write_text("# Note\n\nThe pier is closed.\n", encoding="utf-8"),
+            "a password beside it": lambda path: path.write_text("# Note\n\nThe password of the box, since May, is Zebrafink4711.\n", encoding="utf-8"),
+            "marked": lambda path: path.write_text("---\nprivacy: private\n---\n\n# Note\n\nThe box has Zebrafink4711.\n", encoding="utf-8"),
+            "deleted": Path.unlink,
+            "forgotten": lambda path: self.memory.forget(path.relative_to(self.vault).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()),
+        }
+        for number in range(30):
+            self.write(f"Concepts/other {number}.md", f"# Other {number}\n\nThe ledger number {number} runs in Frankfurt.\n")
+        for name, change in ways.items():
+            path = self.write(f"Projects/{name}.md", "# Note\n\nThe box has Zebrafink4711.\n")
+            self.ask()
+            index = self.vault / "knowledge_index.db"
+            self.assertIn(b"zebrafink4711", index.read_bytes().lower())
+            change(path)
+            self.ask()
+            with self.subTest(way=name):
+                self.assertFalse([file.name for file in self.vault.glob("knowledge_index.db*") if b"zebrafink4711" in file.read_bytes().lower()])
 
     def test_nothing_that_was_put_into_the_file_outlives_a_new_index(self) -> None:
         """The digest covered the rows, so a trigger stayed and changed the rows that came next."""
