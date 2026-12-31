@@ -277,7 +277,8 @@ it. A backup, or a move to another computer, takes the vault
 **and this folder**. Without it your notes and your profile are still complete, but drafts that
 wait have to be drafted again. What you asked to forget stays forgotten: the vault holds a copy
 of that list. The copy can only withhold more, never less. It is the only one after such a move, so
-whoever deletes or overwrites it then brings the forgotten notes back.
+whoever deletes or overwrites it then brings the forgotten notes back. An older backup of the vault that you put back then does
+that too: what you forgot after that backup has to be forgotten again.
 
 ## Commands
 

@@ -40,8 +40,8 @@ or a move must take that folder whole. Without it the toolkit trusts no earlier 
 it reports each draft it cannot check, and a rule the person rejected can be drafted
 again. The list of what was forgotten has a copy in the vault, which travels with it. The signed
 list decides, and the copy may only add to it. What the copy adds is never signed. After a move
-without the state folder the copy is the only list: an assistant that overwrites it then
-brings the forgotten notes back. When a list is there and neither can be read, no memory is
+without the state folder the copy is the only list: an assistant that overwrites it then, or an older
+backup of the vault that is put back, brings the forgotten notes back. When a list is there and neither can be read, no memory is
 released, and `doctor` names the cure. Nothing reaches the profile without a new decision in a
 terminal, and the profile of that moment counts as the approved one.
 

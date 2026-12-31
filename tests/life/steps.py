@@ -484,8 +484,11 @@ def is_today(w: World, before: dict, new: str) -> None:
         raise Broken(4, "a question in the words of an old value does not find the new one")
     if any(old in rows for old in w.replaced):
         raise Broken(4, "a value that was replaced is given as true")
-    said = flat(before["text"].split("\n\n")[0])[:60]  # of a text with several paragraphs, the one that answers is quoted
-    if said not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
+    said = before["text"].split("\n\n")[0]  # of a text with several paragraphs, the one that answers is quoted
+    # `FritzBox7590` beside the word "password" is hidden, and the rest is said.
+    ways = [said, *(said.replace(word, "(hidden, it looks like a password)") for word in re.findall(r"[\w-]*\d[\w-]*", said))]
+    past = flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"'))
+    if not any(flat(way)[:60] in past for way in ways):
         raise Broken(4, "the answer does not say what was true before")
 
 
@@ -749,7 +752,11 @@ def set_up_again(w, rnd, data):
 @step(1)
 def make_a_backup(w, rnd, data):
     w.copy_to(w.root / "backup", ("vault",))
-    w.backup = (dict(w.facts), dict(w.closed), w.signed, set(w.odd), w.profile.read_bytes(), w.mine)
+    w.backup = (dict(w.facts), dict(w.closed), w.signed, set(w.odd), w.profile.read_bytes(), w.mine, _decided(w))
+
+
+def _decided(w: World) -> tuple:
+    return list(w.gone), list(w.gone_files), w.replaced
 
 
 @step(3)
@@ -761,7 +768,11 @@ def restore_the_backup(w, rnd, data):
             forget_path(w, saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"]))
             is_gone(w, fact["text"])
     w.put_back(w.root / "backup", ("vault",))
-    facts, closed, signed, odd, now, w.mine = w.backup
+    facts, closed, signed, odd, now, w.mine, then = w.backup
+    if w.lone_copy:  # what was decided on the old computer after this backup stood in the copy only, and that one is older now
+        w.gone, w.gone_files, replaced = ([one for one in today if one not in there or one in before]
+                                          for today, there, before in zip(_decided(w), w.lone_copy, then))
+        w.replaced = frozenset(replaced)
     w.facts = {path: fact for path, fact in facts.items() if path not in w.replaced and not holds_a_gone_text(w, fact["text"])}
     w.closed, w.odd, w.signed = dict(closed), set(odd), (now if signed == now and w.signed == now else None)
     w.backup, w.mine = None, w.mine or w.signed is None
@@ -793,7 +804,7 @@ def go_to_another_computer(w, rnd, data):
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
     # The list of forgotten and replaced notes has a copy in the vault, and it goes on withholding them.
-    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files or w.replaced)
+    w.signed, w.mine, w.lone_copy = None, False, _decided(w) if w.gone or w.gone_files or w.replaced else None
 
 
 @step(1)
@@ -807,7 +818,7 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, False, frozenset(), {}
+    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, None, frozenset(), {}
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:

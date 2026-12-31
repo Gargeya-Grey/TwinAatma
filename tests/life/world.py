@@ -134,7 +134,7 @@ class World:
         self.replaced: frozenset[str] = frozenset()  # notes that a newer one replaced: the signed list outlives a restored backup
         self.foreign: dict[str, str] = {}       # path -> where the text came from, which is not the person
         self.about = ""                         # what the last action was about, as a question
-        self.lone_copy = False                 # the list of forgotten and replaced notes of an older computer is in the vault only
+        self.lone_copy: tuple | None = None    # what was forgotten and replaced on an older computer: the list of it is in the vault only
         self.server = None
         self.slowest: dict[str, float] = {}
 
