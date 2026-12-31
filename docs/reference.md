@@ -67,7 +67,8 @@ am allergic to peanuts". The toolkit has no language model of its own and needs 
   by its words, or by its name with half of its sentences. When all of that changes at once, it
   counts as a new note.
 - **Whose words they are.** What came from a web page, a mail or a document is marked with where
-  it came from, so it is not taken for something you said.
+  it came from, so it is not taken for something you said. A summary of a chat is marked as one: your
+  assistant wrote it, and what changed later is not in it.
 - **Few words.** An answer holds the notes that match best, and of a long note the passage that
   matches.
 
@@ -97,6 +98,9 @@ looks like a sentence (`Soy de Madrid`), so a list that holds it is withheld. A 
 (`Vegetarian`) stays forgotten wherever it is moved, and its word hides nothing else. A sum is one
 word: `Budget: CAD 34,000` hides no other note with that sum.
 
+The same fact in other words is another text: a summary of a chat, or a second note. When you forget a
+note, your assistant hears which notes are nearest to it, and can ask whether to forget those too.
+
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
 Pune" can come back as "My home is in Pune". `twinaatma doctor` counts what is forgotten, and
@@ -105,7 +109,8 @@ names each note that is hidden because it quotes it.
 ## Private notes
 
 The memory never gives an assistant a note with a line such as `privacy: private` in its
-metadata. These marks work too, and the usual words for them in other languages:
+metadata. These marks work too, and the usual words for them in German, French, Spanish, Portuguese,
+Italian, Russian, Arabic, Hindi, Thai, Chinese, Japanese and Korean:
 
 - `private: true`, `confidential: true`, `secret: yes`, `personal: true`
 - `visibility: private`, `sensitivity: high`, `access: private`, `status: private`
@@ -124,6 +129,10 @@ Two rule lines with nothing or only words between them are no metadata. When a m
 `privacy: private` stands beside those words or in the first lines below them, in any form, the note is
 private too. There only a word that the toolkit knows counts, so `Private: call mom` is ordinary writing.
 
+Only the metadata counts. A folder with the name `Private`, a `#private` in the text and a line
+`privacy:: private` below the metadata are no marks, and such a note is given. In another language
+than those above, use the English words.
+
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.
 
@@ -134,22 +143,35 @@ assistant. Recognised are:
 
 - the keys of about 40 services (OpenAI, GitHub, AWS, Slack, Stripe, Google and others), private
   key blocks, and an address with a password in it
-- a mixed value behind a word such as "password", "token" or "PIN", in about 15 languages
-- a card number, a door code, recovery codes and the words of a wallet
+- a password, a key or a token that mixes letters and numbers, on one line with a word that says what it
+  is: "password: Kaffee2024!", "the password for the guest network is Kaffee2024!", "Kaffee2024! (tax site
+  password)". The words are known in about 15 languages
+- a PIN or a door code of four to eight numbers beside such a word, a card number, recovery codes and the
+  seed words of a wallet
+
+This is a help and no lock. In a test with 520 sentences in 15 languages, by a writer who had not seen the
+program, it found 9 of 10 passwords and numbers that had such a word on their line. So a note with a
+login that no assistant may see belongs in a password manager, or gets the mark `privacy: private`.
 
 A number about such a thing (`token_count=4200`, `password_length=12`) and a name made of words
 (`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text. So is a word that stands
 for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
 Not recognised are a password of ordinary words ("my password is sunshine"), a short one
-("hunter2"), a password with no such word beside it, a bank account number and the number of a
-passport. Mark a note with such a text `privacy: private`, or keep it in a password manager.
+("hunter2"), a password on a line without such a word ("Netflix: Kaffee2024!"), a bank account number and
+the number of a passport.
 
 ## A note that is not in memory
 
-One file that cannot be read takes nothing else away. `twinaatma doctor` names each file that is
+A note is a file in the vault that ends in `.md`, in any folder but three kinds: `Templates/`, which holds
+patterns for new notes, folders of programs (`node_modules`, `venv`), and hidden folders of tools such as
+`.git`, `.obsidian` and `.trash`. In the main folder, `AGENTS.md` and `CLAUDE.md` are instructions for
+assistants and no notes.
+
+One file that cannot be read takes nothing else away. `twinaatma doctor` names each Markdown file that is
 not in memory although you did not ask for that, with the reason and what brings it back: an old
-encoding, a missing right, a link, a file with two names. An answer to an assistant says how many
+encoding, a missing right, a link, a file with two names, a file in one of the places above (without the hidden
+folders), a note whose newer one was deleted. An answer to an assistant says how many
 there are. In a vault that cannot be written, or on a full disk, a chat starts with your profile
 and your notes, questions are answered, and the assistant hears that nothing is kept. The search
 index on the disk stays as it is until it can be written again. Until then each question is

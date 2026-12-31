@@ -261,6 +261,32 @@ class WhoseWords(Answers):
         offered = self.tool("memory_session_start", task_hint="heron invoice")["context"]["relevant"]["ranked"]
         self.assertEqual(offered[0]["from"], "mail from a stranger")
 
+    def test_a_chat_summary_is_never_given_as_today_s_value(self):
+        """The assistant wrote it, and a correction of a fact does not reach it."""
+        old, new = (self.sha(self.save(text)) for text in ("The heron lives in Lamp Street.", "The heron lives in Mill Lane."))
+        self.tool("memory_session_start", task_hint="heron")
+        done = self.tool("memory_session_end", summary="We wrote a card to the heron, who lives in Lamp Street.")
+        self.assertNotIn("error", done)
+        self.replace(old, new)
+        from knowledgeos.claude_hook import prompt_context
+
+        day = f"a chat summary of {date.today()}, older than any later change"
+        found = {row["path"]: row.get("from") for row in self.rows("heron Lamp Street")}
+        self.assertEqual({path: mark for path, mark in found.items() if path not in (old["path"], new["path"])}, {done["captured"]["path"]: day})
+        self.assertIsNone(found[new["path"]])
+        self.assertIn(f"[not their words: {day}]", prompt_context(MemoryAPI(self.vault), "where does the heron live now"))
+
+    def test_forgetting_names_the_summary_that_tells_it_in_other_words(self):
+        fact = self.sha(self.save("I am in therapy with Doctor Heron since May."))
+        self.save("The bicycle is green.")
+        done = self.tool("memory_session_end", summary="We wrote a letter to Doctor Heron, the therapist since May.")
+        answer = self.tool("memory_forget", path_or_id=fact["path"], expected_sha256=fact["sha256"])
+        self.assertTrue(answer.get("ok"), answer)
+        self.assertEqual([row["path"] for row in answer["same_topic"]], [done["captured"]["path"]])
+        row = answer["same_topic"][0]
+        self.assertTrue(self.tool("memory_forget", path_or_id=row["path"], expected_sha256=row["sha256"]).get("ok"))
+        self.assertEqual(self.rows("Doctor Heron therapy"), [])
+
     def test_every_tool_that_names_a_note_marks_it(self):
         mark = "mail from a stranger"
         head = f"source: {mark}\nstatus: active\ncreated: {date.today()}\nupdated: {date.today()}\n---\n\n"
@@ -387,6 +413,12 @@ class FewWords(Answers):
                            if row["path"] == "Decisions/pool.md"], self.rows(hint)))
         self.assertEqual(given[1], given[0])
         self.assertTrue(given[0][0])
+
+    def test_the_footer_of_a_saved_note_is_shown_with_no_line_ends(self):
+        saved = self.vault / self.save("The badger pool opens on Fridays.")["path"]
+        for ends in (b"\n", b"\r\n"):
+            saved.write_bytes(saved.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", ends))
+            self.assertEqual(self.rows("badger pool")[0]["text"], "The badger pool opens on Fridays.")
 
     def test_the_start_of_a_chat_gives_the_whole_profile_and_no_empty_part(self):
         given = self.start_of_a_chat(self.vault, "plan")["context"]["self"]["sections"]

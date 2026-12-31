@@ -167,7 +167,10 @@ def end_the_chat(w, rnd, data):
     chat = w.tool("memory_session_start", task_hint=rnd.choice(data["requests"]))
     fact = fresh(w, rnd, data, "facts")
     answer = w.tool("memory_session_end", session_id=chat.get("session_id", ""), summary=fact["text"])
-    saved(w, answer.get("captured") or answer, fact["text"], fact["ask"], "the summary of a chat")
+    path = saved(w, answer.get("captured") or answer, fact["text"], fact["ask"], "the summary of a chat")
+    row = next((row for row in w.tool("memory_search", query=fact["ask"], limit=50)["ranked"] if row["path"] == path), None)
+    if row and "chat summary" not in row.get("from", ""):
+        raise Broken(4, "a search gives the summary of a chat like a fact of the person")
 
 
 # -------------------------------------------------------------------- the person writes files

@@ -154,6 +154,8 @@ judged all 160 answers in a random order, without the names of the memories.
 **What speaks against this comparison**
 
 - One invented life is not many real ones, and 317 notes are few.
+- The year holds no summaries of chats, though the product asks an assistant for them. A summary is not
+  corrected when a fact in it changes. Since 0.6.3 each one is marked as older than any later change.
 - The questions and other words come from an assistant that follows the tool descriptions. A weaker
   one passes worse ones.
 - The page search is a simulation. A real note tool also has descriptions of its own that cost

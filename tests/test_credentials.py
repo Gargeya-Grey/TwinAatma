@@ -86,11 +86,62 @@ class WhatIsACredential(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(holds_credential(text))
 
+    def test_no_ordinary_text_is_taken_for_one_in_the_note_that_holds_it(self):
+        """A note says its first words in its title, its description and its text, one line above the other."""
+        for text in ORDINARY:
+            with self.subTest(text=text):
+                self.assertFalse(holds_credential(f"---\ntitle: {text}\ndescription: Inbox capture — {text}\n---\n\n# {text}\n\n{text}\n"))
+
     def test_no_ordinary_text_is_taken_for_one_when_it_is_the_name_of_a_file(self):
         """The name of a note is its first words with `-` between them, and it is judged too."""
         for text in ORDINARY:
             with self.subTest(name=as_file_name(text)):
                 self.assertFalse(holds_credential(as_file_name(text)))
+
+
+class SentencesOfPeople(unittest.TestCase):
+    """The value stands where people write it: `the password for the guest network is ...`, `... (tax site password)`.
+
+    Until 0.6.2 the rule looked directly behind the word. It found 309 of 1,920 passwords here, and 22 of
+    200 numbers. Not every sentence has a word that names a password, so not every value can be found.
+    """
+    SENTENCES = json.loads((Path(__file__).parent / "life/sentences.json").read_text(encoding="utf-8"))
+    WORD = re.compile(r"pass|pwd|pw\b|token|key|login|contrase|clave|senha|kennwort|wachtwoord|has[łl]|şifre|парол|ключ|токен|密|令牌|パス|トークン|비밀|토큰|पास|टोकन|مرور|chiave|clé|schlüssel", re.I)
+
+    def rate(self, kind, values, word=None):
+        texts = [text.replace("{}", value) for half in ("seen", "held_back") for text in self.SENTENCES[half][kind]
+                 if word is None or word.search(text) for value in values]
+        missed = [text for text in texts if not holds_credential(text)]
+        return 1 - len(missed) / len(texts), missed
+
+    def test_a_password_is_found_wherever_it_stands_in_the_sentence(self):
+        values = ("Kaffee2024!", "BlueTiger77", "Xk29fjLq81", "sunny-Dog-42", "garten5153#", "u2i5nh180hsrpy7k")
+        found, missed = self.rate("secret", values, self.WORD)
+        self.assertGreater(found, 0.90, missed[::20])
+        self.assertGreater(self.rate("secret", values)[0], 0.75)
+
+    def test_most_numbers_beside_a_word_for_a_code_are_found(self):
+        found, missed = self.rate("code", ("4821", "280351"), re.compile(r"code|código|codice|\bpin|пин|код|暗証|密码|비밀번호|رمز", re.I))
+        self.assertGreater(found, 0.75, missed)
+
+    def test_talk_about_passwords_is_no_password(self):
+        texts = [text for half in ("seen", "held_back") for text in self.SENTENCES[half]["ordinary"]]
+        self.assertLessEqual(sum(map(holds_credential, texts)), len(texts) // 100, [text for text in texts if holds_credential(text)])
+
+    def test_a_long_line_hides_nothing(self):
+        for before in (0, 150, 390, 410, 5000):
+            for after in (0, 300, 5000):
+                text = "So we talked. " * (before // 14) + "The password for the guest network is Kaffee2024! " + "And so on. " * (after // 11)
+                self.assertTrue(holds_credential(text), (before, after))
+
+    def test_a_picture_in_a_note_is_no_password(self):
+        rng, signs = random.Random(20261231), string.ascii_letters + string.digits + "+/"
+        for size in (2_000, 40_000, 400_000):
+            for number in range(12):
+                picture = "".join(rng.choices(signs, k=size))
+                for text in (f"![plan](data:image/png;base64,{picture}==)", f"Token list\n\n[image1]: <data:image/jpeg;base64,{picture}>\n"):
+                    self.assertFalse(holds_credential(text), (size, number))
+                    self.assertTrue(holds_credential(f"{text}\nThe password of the router is Kaffee2024!"))
 
 
 class WhatIsSaved(TempVaultCase):

@@ -104,7 +104,8 @@ the check first, so that it fails on the fault, then the code.
 | A sentence of a forgotten text is withheld in every script | `tests/test_privacy_policy.py`: a sentence in eleven scripts, and every sign of Unicode behind one. The end of a sentence is defined once, in `knowledgeos/words.py` |
 | A vault that was named is never replaced by another | `tests/test_any_folder.py`: commands, server and hooks, by option and by environment, and the lines that `init` writes for Cursor |
 | A note with a usual privacy mark stays private, in any language of the lists, and a note without one is in memory | `tests/test_privacy_marks.py` |
-| A credential is recognised, and no ordinary text is taken for one, as a sentence or as the name of a file | `tests/test_credentials.py`: lists written by somebody who had not seen the code |
+| A credential is recognised wherever it stands in a sentence, and no ordinary text is taken for one, as a sentence or as the name of a file | `tests/test_credentials.py`: lists and 920 sentences written by somebody who had not seen the code. Measure a change on the half `seen` first |
+| Every Markdown file is in memory or named by `doctor` | `tests/test_left_out.py`: the disk is compared with what is found and what is named |
 | A person reads what setup did and the next command, and one line undoes it | `tests/test_first_setup.py`: stand-in hosts that answer like the real ones |
 | A document names only tools, commands, tests and files that everybody has, and one install line | `tests/test_docs.py`, `tests/test_install_and_release.py` |
 | A tool tells the host whether it changes something | `tests/test_what_a_host_sees.py`: a tool without a place fails, and a tool that says it changes nothing is called to see that it does not |

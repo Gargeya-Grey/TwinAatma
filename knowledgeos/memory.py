@@ -1519,14 +1519,20 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         path = self._resolve_note(path_or_id)
         if not path:
             raise PolicyError("The reviewed source is unavailable; no memory changed.")
-        RememberingPolicy(self.vault).forget(path, expected_sha256)
+        policy = RememberingPolicy(self.vault)
+        text = policy.read(path) or ""
+        policy.forget(path, expected_sha256)
         try:
             with state_lock(self.vault):
                 save_state(self.vault, load_state(self.vault))
         except (OSError, ValueError) as error:
             return {"ok": False, "error": "Forgetting is durable; session-state scrubbing needs a retry.",
                     "forgotten": True, "source_preserved": True, "retryable": True}
-        return {"ok": True, "forgotten": True, "source_preserved": True}
+        # A summary of a chat can tell the same in other words, and nothing but a reader sees that.
+        frontmatter, body = split_frontmatter(text)
+        near = self._same_topic(path, str(frontmatter.get("title") or ""), answers.said(body), [])
+        return {"ok": True, "forgotten": True, "source_preserved": True,
+                **{key: near[key] for key in ("same_topic",) if key in near}}
 
     @_memory_boundary
     def supersede(self, path_or_id: str, expected_sha256: str,
@@ -2117,7 +2123,7 @@ TOOL_SPECS.extend([
     },
     {
         "name": "memory_forget",
-        "description": "After an explicit forgetting request, exclude a reviewed note and literal copies from recall and future exports. Preserves all source files. Never changes identity.",
+        "description": "After an explicit forgetting request, exclude a reviewed note and literal copies from recall and future exports. Preserves all source files. Never changes identity. `same_topic` in the answer names notes nearby, such as a chat summary. When one tells the forgotten fact in other words, ask the person whether to forget it too.",
         "inputSchema": {"type": "object", "properties": {
             "path_or_id": {"type": "string"}, "expected_sha256": {"type": "string"}},
             "required": ["path_or_id", "expected_sha256"], "additionalProperties": False},

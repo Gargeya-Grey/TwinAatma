@@ -750,6 +750,26 @@ limit that was right for the notes the toolkit writes, and not for the ones a pe
 - A test of speed uses processor time, because another program on the machine made it fail. It found a
   square in the first repair of the three words.
 
+### Decisions of 31 December 2026: after the verdict on 0.6.2
+
+A third reviewer, of the builder's own vendor and at its highest setting, said "not finished", with two faults. Both
+were a rule that knew the cases somebody had thought of.
+
+- **A password is known by its form and by what stands beside it, anywhere on the line.** Three releases repaired a rule
+  that looked directly behind the word. Its premise was wrong: people write "the password for the guest network is ...",
+  "... (tax site password)" and "I changed it, it is now ...". A model that had not seen the code wrote 520 such sentences in 15
+  languages and 400 that only talk about passwords. The old rule found 309 of 1,920 passwords in them. The builder worked with one half
+  and measured the other one: there the new rule finds three of four, and nine of ten where the line has a word for a password at all. It takes
+  fewer ordinary texts for one than before (2 of 400, not 13). The reference now says these numbers, and that this is a help and no lock.
+  Rejected: to refuse every mixed value without such a word, because names of products, orders and versions look the same.
+- **`doctor` accounts for the disk, not for a list of reasons.** The walk passed over `Tools/Claude.md`, `_assets/` and a template in a
+  folder, and `doctor` said that nothing is left out. `AGENTS.md` and `CLAUDE.md` are instructions only in the main folder now. A rule
+  that leaves a file out writes its name down, and the check compares the files on the disk with what is found and what is named.
+- **A summary of a chat is marked as one.** The assistant wrote it, and neither a correction nor forgetting reaches it. So it
+  says "older than any later change", and forgetting a note names the notes nearest to it. To correct summaries by themselves was rejected: nothing
+  here can judge whether two texts tell the same.
+- A picture inside a note is not read for keys: in so many random signs every form of a key comes up by chance.
+
 ## Roadmap
 
 **0.5 One journey that works** (install, connect, remember, recall)

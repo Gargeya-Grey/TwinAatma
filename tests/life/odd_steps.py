@@ -479,6 +479,8 @@ def correct_and_forget_the_new_one(w, rnd, data):
         raise Broken(1, f"forgetting the new version hides the old one too: {short(read['error'], 80)}")
     if new in json.dumps(read, ensure_ascii=False):
         raise Broken(5, "the old version names the forgotten one")
+    if old not in w.cli("doctor", "--vault", w.vault)[1]:
+        raise Broken(4, "no answer gives a replaced note whose newer one is forgotten, and nobody says so")
 
 
 @step(3)

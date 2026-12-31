@@ -394,7 +394,7 @@ FAULTS = [
     Fault("questions that are not kept still name a neighbour", "test_todays_value", "- a wrong neighbour breaks no promise", (
         (K + "search.py", "if question.strip()][:MOST_QUESTIONS]", "if question.strip()]"),)),
     Fault("the links that a person wrote are left out of an answer", "test_todays_value", "- a life looks for words of the text only", (
-        (K + "answers.py", r"""\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z""", r"""(?:\n- \[[^\n]*)*\s*\Z"""),)),
+        (K + "answers.py", r"""\r?\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\r?\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z""", r"""(?:\n- \[[^\n]*)*\s*\Z"""),)),
     Fault("the start of a chat leaves out the name and an error", "test_todays_value", "- a life reads no name and has no such error", (
         (K + "answers.py", """**({"title": title} if title else {})""", "**{}"),
         (K + "answers.py", """    if not set(short.get("drift_tick") or {}) - {"proposed", "skipped"}:""", """    if not (short.get("drift_tick") or {}).get("proposed"):"""))),
@@ -428,6 +428,32 @@ FAULTS = [
         (K + "remembering.py", " or _holds_an_unread_mark(entries) and _says_private(lines) else None", " else None"),)),
     Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", """        if reason == "marked" or reason and _says_private(""", """        if reason == "marked" or False and _says_private("""),)),
+    Fault("a password is looked for directly behind its word only", "test_credentials", "save_a_secret", (
+        (K + "credentials.py", "    if _said(text, small):\n", "    if False:\n"),)),
+    Fault("a number is taken for a code without a look at what it is", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "            if _is_told(line, token.start(), end) or not _YEAR", "            if True or not _YEAR"),)),
+    Fault("the name of a thing is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "form == 1 and not other and _is_told(line, token.start(), end)", "form == 1"),)),
+    Fault("a postal code below a line with a door is taken for a PIN", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", 'max(text.rfind("\\n", 0, pin.start()) + 1, pin.start() - 40)', "max(0, pin.start() - 40)"),)),
+    Fault("a picture in a note is taken for a key", "test_credentials", "- the simulator writes no note of that size", (
+        (K + "credentials.py", '        text = _PICTURE.sub(" ", text)\n', "        pass\n"),)),
+    Fault("a note named like a file for assistants is left out in every folder", "test_left_out", "write_a_note", (
+        (K + "indexer.py", """            path = current / name
+            if current == vault and _skip_root_name(vault, name):
+""", """            path = current / name
+            if name.lower() in PRODUCT_FILES:
+                continue
+            if current == vault and _skip_root_name(vault, name):
+"""),)),
+    Fault("a template in a folder of its own is left out, and nobody is told", "test_left_out", "write_a_note", (
+        (K + "doctor.py", '(vault / "Templates").rglob("*")', '(vault / "Templates").glob("*")'),)),
+    Fault("a replaced note whose newer one is gone is given nowhere, and nobody is told", "test_left_out", "correct_and_forget_the_new_one", (
+        (K + "doctor.py", """            found.setdefault("replaced_by_nothing", []).append((rel, ""))""", "            pass"),)),
+    Fault("the summary of a chat is given like a fact of the person", "test_todays_value", "end_the_chat", (
+        (K + "answers.py", """{"session", "episodic"} <= set(""", """{"session", "nothing"} <= set("""),)),
+    Fault("forgetting a fact does not name the summary that tells it too", "test_todays_value", "- the simulator does not judge whether two notes tell the same", (
+        (K + "memory.py", """**{key: near[key] for key in ("same_topic",) if key in near}}""", "}"),)),
     Fault("a chance word in a key excuses it", "test_credentials", "save_a_secret", (
         (K + "credentials.py", """    return odd <= max(1, len(value) * 0.15)""", """    return True"""),)),
     Fault("a full disk takes the index away", "test_everyday_faults", "save ask_on_a_full_disk", (

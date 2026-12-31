@@ -859,6 +859,26 @@
  ],
  "notes": [
   {
+   "name": "Tools/Claude.md",
+   "text": "Our Claude contract renews on 14 March and Priya pays it.\n",
+   "ask": "Claude contract renews"
+  },
+  {
+   "name": "AI/Agents.md",
+   "text": "# Agents\n\nThe travel agents Kvist and Olsen book our ferries to Gotland.\n",
+   "ask": "travel agents Kvist ferries"
+  },
+  {
+   "name": "_assets/Lens hire.md",
+   "text": "The macro lens comes back from Brightwell Rental on Friday.\n",
+   "ask": "macro lens Brightwell Rental"
+  },
+  {
+   "name": "Templates/Meetings/Weekly.md",
+   "text": "# Weekly\n\nAsk each guild about its blockers.\n",
+   "ask": "guild blockers weekly"
+  },
+  {
    "name": "Projects/Q4 Launch/Kickoff Meeting (Final).md",
    "text": "---\ntitle: Q4 Launch Kickoff Meeting\ndate: 2026-10-06\nattendees:\n  - Clara Meyer\n  - Tariq Al-Mansoor\n  - Hannah Morales\ntags: [meeting, launch, q4]\n---\n\n# Q4 Launch Kickoff\n\n## Summary\nAligned on shipping the invoice batch export to pilot customers by **2026-11-18**.\nClara confirmed Meridian Logistics wants CSV and PDF bundle support on day one.\n\n## Decisions\n- Freeze public API schema on November 4.\n- Keep legacy webhook v1 running until March 2027.\n\n## Action Items\n- [ ] @tariq benchmark batch export with 50,000 rows on staging\n- [ ] @hannah verify German VAT rounding rules with tax advisor\n- [ ] @clara send beta invite emails to first six pilot accounts\n",
    "ask": "invoice batch export Meridian Logistics"
@@ -1914,6 +1934,54 @@
  ],
  "credentials": [
   {
+   "text": "The password for the guest network is Kaffee¦2024!",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Password for the online account of the savings bank: Xk29¦fjLq81",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "The code for the front door is 44¦71",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "My API key for the weather service is 9f3kd02m¦xa8dk2lq",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Kaffee¦2024! (tax site password)",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Ich habe das Passwort vom Schulportal geändert, es lautet jetzt Regen¦Tiger619",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Le code de la porte du local est 82¦64",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Cambié la clave del correo, ahora es Mango¦1987#",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "Router admin password:\n\nBlue¦Tiger77",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "家のWi-Fiのパスワードは今Sommer¦2031!です",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "У сейфа новый код: 73¦05",
+   "shape": "value_further_on"
+  },
+  {
+   "text": "My wallet's 12 words are timber velvet orchard copper magnet¦ lantern brisk pebble harbor cinder meadow quartz",
+   "shape": "value_further_on"
+  },
+  {
    "text": "password: $Go¦ld77¦9!Mine",
    "shape": "password_that_begins_like_a_variable"
   },
@@ -2259,6 +2327,14 @@
   }
  ],
  "not_credentials": [
+  "The password manager I use is 1Password, 35.88 a year.",
+  "The door code changes every 90 days, next on 2027-04-01.",
+  "Ticket INC-48213: locked out after 5 wrong PIN attempts.",
+  "Passwort für Windows2019 am 12.03.2026 geändert, siehe RE-2026-0915.",
+  "The secretary: Anna2024/5 is the name of her folder.",
+  "Delivery to PIN code 302017, ask for the door on the left.",
+  "密码记得每90天改一次，下次是2027年3月31日。",
+  "The token limit of gpt-4o-2024-08-06 is 128000 a day.",
   "pass¦word: ${DB2¦_PWD}",
   "pass¦word: ${PG_¦PWD_V2}",
   "The key is in ${AWS_¦KMS_KEY_2}, api_¦key: ${AWS_¦KMS_KEY_2}.",

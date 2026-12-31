@@ -99,7 +99,9 @@ product does not defend against is in [the threat model](threat-model.md).
 | A fact is found again in the script it was written in: by search, before a prompt and at the start of a chat | `tests/test_every_script.py` (13 languages) |
 | Notes are saved and looked for in the language the person used | `test_a_fact_is_saved_in_the_language_it_was_told_in` |
 | An index that was updated equals an index that was built new | `tests/test_index_update.py` |
-| A credential is recognised, and no ordinary text is taken for one | `tests/test_credentials.py` |
+| Nine of ten passwords are recognised that stand on a line with a word for one, in 15 languages and anywhere in the sentence, and talk about passwords and a picture in a note are not taken for one | `tests/test_credentials.py` |
+| Every Markdown file of a vault is in memory, or `twinaatma doctor` names it | `test_every_markdown_file_is_in_memory_or_named` |
+| A summary of a chat is never given as today's value | `test_a_chat_summary_is_never_given_as_today_s_value` |
 | One note that cannot be read, or one line that is excluded, takes nothing else out of an answer | `tests/test_left_out.py` |
 | A profile that was changed outside an approval is reported wherever it is given, and the person is asked | `test_every_place_that_gives_the_profile_says_so`, `test_the_question_is_asked_once` |
 | A stop at any moment of an approval loses no yes | `test_the_yes_can_be_given_again_after_every_stop` |
