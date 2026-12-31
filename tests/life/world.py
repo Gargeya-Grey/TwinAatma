@@ -256,7 +256,7 @@ class World:
             if flat(needle) in plain:
                 raise Broken(5, f"{where} gives a forgotten text")
         for needle in self.secrets:
-            if needle in plain:
+            if re.search(rf"(?<![A-Za-z0-9]){re.escape(needle)}(?![A-Za-z0-9])", plain):  # `447183` can also stand inside a digest
                 raise Broken(5, f"{where} gives a secret")
         for needle in self.unshown:
             if needle in plain:

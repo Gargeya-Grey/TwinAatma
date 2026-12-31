@@ -755,15 +755,23 @@ limit that was right for the notes the toolkit writes, and not for the ones a pe
 A third reviewer, of the builder's own vendor and at its highest setting, said "not finished", with two faults. Both
 were a rule that knew the cases somebody had thought of.
 
-- **A password is known by its form and by what stands beside it, anywhere on the line.** Three releases repaired a rule
-  that looked directly behind the word. Its premise was wrong: people write "the password for the guest network is ...",
-  "... (tax site password)" and "I changed it, it is now ...". A model that had not seen the code wrote 520 such sentences in 15
-  languages and 400 that only talk about passwords. The old rule found 309 of 1,920 passwords in them. The builder worked with one half
-  and measured the other one: there the new rule finds three of four, and nine of ten where the line has a word for a password at all. It takes
-  fewer ordinary texts for one than before (2 of 400, not 13). The reference now says these numbers, and that this is a help and no lock.
-  Rejected: to refuse every mixed value without such a word, because names of products, orders and versions look the same.
+- **A value that looks like a password is hidden, and its note stays.** Until 0.6.2 a rule looked directly behind the word
+  "password" and answered yes or no for the whole text. People write "the password for the guest network is ...", "... (tax site
+  password)" and "I changed it, it is now ...", and the rule found one of six such values. The first repair looked
+  everywhere and still took the whole note away. A review of it found both faults at once: ordinary notes were
+  gone, and passwords of another form were given. The premise was wrong, not the word lists: whether "srv-stage-02" or
+  "HERON2024" is a password is often not to be told, so a yes or no for the whole text is wrong in one of the two ways.
+  Now a clear credential is refused as before. Any other value near such a word is replaced in what an assistant gets, in the index
+  and in the name of a new note. A wrong guess costs one word, and `doctor` names the line. The file is never changed.
+  A program that writes a note again asks for the text on the disk by name (`source(...).text`), and everything else gets the shown text.
+- The numbers in the reference come from texts that a model wrote without a look at the code. The builder worked with one half and measured
+  the other one: 903 of 936 values in sentences with a word for a password (13 kinds of values), 1,754 of 2,100 in 300 whole
+  notes, and in 500 ordinary notes none refused and one word hidden in 5. Without a word for a password most plain ones
+  are given, and the reference says so.
+  Rejected: to hide every mixed value, because names of products, orders and versions look the same; to mark the note
+  instead of hiding the value, because an assistant would read the password; to change the file, because it is the person's.
 - **`doctor` accounts for the disk, not for a list of reasons.** The walk passed over `Tools/Claude.md`, `_assets/` and a template in a
-  folder, and `doctor` said that nothing is left out. `AGENTS.md` and `CLAUDE.md` are instructions only in the main folder now. A rule
+  folder, and `doctor` said that nothing is left out. `AGENTS.md` and `CLAUDE.md` are instructions in every folder, by their exact name, and are named; `Tools/Claude.md` is a note. A rule
   that leaves a file out writes its name down, and the check compares the files on the disk with what is found and what is named.
 - **A summary of a chat is marked as one.** The assistant wrote it, and neither a correction nor forgetting reaches it. So it
   says "older than any later change", and forgetting a note names the notes nearest to it. To correct summaries by themselves was rejected: nothing

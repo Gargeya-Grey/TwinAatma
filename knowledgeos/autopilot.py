@@ -350,10 +350,11 @@ def _state_to_read(vault: Path) -> dict[str, Any]:
 
 def _hint_to_keep(vault: Path, hint: str) -> str:
     """The goal of a chat as the session record keeps it. One that holds excluded text is not kept."""
+    from knowledgeos.credentials import hide
     from knowledgeos.remembering import PolicyError, RememberingPolicy
 
     try:
-        return RememberingPolicy(vault).admit(hint)
+        return hide(RememberingPolicy(vault).admit(hint))
     except PolicyError:
         return ""
 

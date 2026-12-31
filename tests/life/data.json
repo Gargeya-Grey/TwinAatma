@@ -1,6 +1,31 @@
 {
  "facts": [
   {
+   "text": "The staging server is srv-stage-02.\nLogin goes through the SSO of the office.",
+   "ask": "staging server",
+   "lang": "en"
+  },
+  {
+   "text": "Tokens are cheap this month.\nThe model we use is claude-haiku-4-5-20251001.",
+   "ask": "model we use",
+   "lang": "en"
+  },
+  {
+   "text": "We changed the password policy in March.\nThe audit is on 2027-04-12 in room B204.",
+   "ask": "audit in room",
+   "lang": "en"
+  },
+  {
+   "text": "My login for the tax portal is maria1987, the password is in 1Password.",
+   "ask": "login for the tax portal",
+   "lang": "en"
+  },
+  {
+   "text": "The door code of the office changes each quarter.\nThe plumber is Mr. Okonkwo-Reyes, 0171 5550142.",
+   "ask": "plumber Okonkwo",
+   "lang": "en"
+  },
+  {
    "text": "Dr. Nisha Subramanian at Cedarview Clinic handles my annual thyroid panel every October.",
    "ask": "Nisha Subramanian thyroid panel",
    "lang": "en"
@@ -1934,6 +1959,59 @@
  ],
  "credentials": [
   {
+   "text": "別荘のWiFiのパスワードはMallo¦rca7です。",
+   "shape": "value_further_on",
+   "value": "Mallo¦rca7"
+  },
+  {
+   "text": "办公室的WiFi密码是HERON¦2024，打印机在三楼。",
+   "shape": "value_further_on",
+   "value": "HERON¦2024"
+  },
+  {
+   "text": "I had to change the WiFi password again, it is now HERON¦2031.",
+   "shape": "value_further_on",
+   "value": "HERON¦2031"
+  },
+  {
+   "text": "The password of the tax portal, since the letter came, is Sun¦shine1!",
+   "shape": "value_further_on",
+   "value": "Sun¦shine1!"
+  },
+  {
+   "text": "La contraseña del correo de la asociación, desde enero: Forest¦4!",
+   "shape": "value_further_on",
+   "value": "Forest¦4!"
+  },
+  {
+   "text": "My password for the photo site: the phone made kuxgiv-¦Zabvix-4evxuv.",
+   "shape": "value_further_on",
+   "value": "kuxgiv-¦Zabvix-4evxuv"
+  },
+  {
+   "text": "## Passwords\n\nNetflix: Kaffee¦1987\nLibrary: Heron-¦Lake-42",
+   "shape": "value_further_on",
+   "value": "Kaffee¦1987"
+  },
+  {
+   "text": "| Site | User | Password |\n| --- | --- | --- |\n| Tax portal | maria | Winter¦Mango58 |",
+   "shape": "value_further_on",
+   "value": "Winter¦Mango58"
+  },
+  {
+   "text": "Router login changed. The old password is dead.\nNew: Biscuit¦Otter77",
+   "shape": "value_further_on",
+   "value": "Biscuit¦Otter77"
+  },
+  {
+   "text": "Password: k9)Zx[2m¦Q;7Lp",
+   "shape": "signs"
+  },
+  {
+   "text": "The password is P@ss¦,w0rd!",
+   "shape": "signs"
+  },
+  {
    "text": "The password for the guest network is Kaffee¦2024!",
    "shape": "value_further_on"
   },
@@ -1942,8 +2020,9 @@
    "shape": "value_further_on"
   },
   {
-   "text": "The code for the front door is 44¦71",
-   "shape": "value_further_on"
+   "text": "The code for the front door is 4471¦83",
+   "shape": "value_further_on",
+   "value": "4471¦83"
   },
   {
    "text": "My API key for the weather service is 9f3kd02m¦xa8dk2lq",
@@ -1955,11 +2034,13 @@
   },
   {
    "text": "Ich habe das Passwort vom Schulportal geändert, es lautet jetzt Regen¦Tiger619",
-   "shape": "value_further_on"
+   "shape": "value_further_on",
+   "value": "Regen¦Tiger619"
   },
   {
-   "text": "Le code de la porte du local est 82¦64",
-   "shape": "value_further_on"
+   "text": "Le code de la porte du local est 8264¦17",
+   "shape": "value_further_on",
+   "value": "8264¦17"
   },
   {
    "text": "Cambié la clave del correo, ahora es Mango¦1987#",
@@ -1974,8 +2055,9 @@
    "shape": "value_further_on"
   },
   {
-   "text": "У сейфа новый код: 73¦05",
-   "shape": "value_further_on"
+   "text": "У сейфа новый код: 7305¦92",
+   "shape": "value_further_on",
+   "value": "7305¦92"
   },
   {
    "text": "My wallet's 12 words are timber velvet orchard copper magnet¦ lantern brisk pebble harbor cinder meadow quartz",
@@ -2327,6 +2409,15 @@
   }
  ],
  "not_credentials": [
+  "The password reset happened on web-prod-01 yesterday evening.",
+  "The door code changes every 1200 days.",
+  "The alarm code changes when bus 4711 arrives.",
+  "Confirmation code 482913 for the museum, entrance at 11:30.",
+  "Finished the code review for PR 10482, two small remarks.",
+  "The user name is maria1987 and the password is in the safe.",
+  "The safe is from 1987, the code is with Ana.",
+  "The password reset takes 4500 ms on the old server.",
+  "Access tokens are encrypted with AES-256-GCM.",
   "The password manager I use is 1Password, 35.88 a year.",
   "The door code changes every 90 days, next on 2027-04-01.",
   "Ticket INC-48213: locked out after 5 wrong PIN attempts.",

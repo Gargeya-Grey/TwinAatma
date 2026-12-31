@@ -48,7 +48,7 @@ source.
   profile cannot take it so (a type such as `List<String>` looks like HTML), it stands there as
   code. A rule of one word, one of more than 600 signs and one with a block of code stay notes. The
   report counts the long ones.
-- [What looks like a password or a key](#passwords-and-keys) is left out. A file that marks itself
+- [A clear password or key](#passwords-and-keys) is left out. A file that marks itself
   private is left out whole. The report names each file that was skipped.
 - One run writes at most 500 notes and drafts at most 12 rules. The same command goes on from
   there. A folder with more than 200 text files needs `--many-files`.
@@ -138,41 +138,63 @@ note itself, like any other file of yours.
 
 ## Passwords and keys
 
-A text with a password or a key in it is not saved, and a note that holds one is not given to an
-assistant. Recognised are:
+The toolkit does two things with them.
+
+**A clear one is refused.** A text that holds one is not saved, and a note that holds one is not
+given to an assistant. These are clear:
 
 - the keys of about 40 services (OpenAI, GitHub, AWS, Slack, Stripe, Google and others), private
   key blocks, and an address with a password in it
-- a password, a key or a token that mixes letters and numbers, on one line with a word that says what it
-  is: "password: Kaffee2024!", "the password for the guest network is Kaffee2024!", "Kaffee2024! (tax site
-  password)". The words are known in about 15 languages
-- a PIN or a door code of four to eight numbers beside such a word, a card number, recovery codes and the
-  seed words of a wallet
+- a password, a key or a token that mixes letters and numbers and stands directly beside its word:
+  "password: Kaffee2024!", "the password is Kaffee2024!"
+- a PIN beside its word, a card number, recovery codes and the seed words of a wallet
 
-This is a help and no lock. In a test with 520 sentences in 15 languages, by a writer who had not seen the
-program, it found 9 of 10 passwords and numbers that had such a word on their line. So a note with a
-login that no assistant may see belongs in a password manager, or gets the mark `privacy: private`.
+**A value that only looks like one is hidden, and the note stays.** People also write "I changed the
+password for the photo site, it is now HERON2024". Such a value can as well be the name of a server, so
+the note is saved and found, and an assistant reads `(hidden, it looks like a password)` in the place of
+that one word. The file keeps what you wrote. The value is looked for in the sentence with the word for a
+password, in a table with such a column, in a list below "Passwords", and behind "New:" in the lines below.
+The words are known in about 15 languages. A door code or a PIN of four to eight numbers is hidden when the
+sentence names a code and what it opens. A new text is refused when such a value can be nothing
+else, as "Kaffee2024! (tax site password)".
+
+`twinaatma doctor` names the notes with a hidden word, and the line. It can hide the wrong word: a name
+with a number, on a line that speaks of a password. Then take the word "password" out of that line. When the
+name of a note says a password, the whole note is withheld, because every answer says the name.
+
+This is a help and no lock. A writer who had not seen the program wrote sentences and notes with 13 kinds
+of passwords, in 15 languages:
+
+| Text | Kept back |
+|---|---|
+| A sentence with a word for a password | 96 of 100 |
+| A whole note with a login, many without such a word | 84 of 100 |
+| A sentence with a door code or a PIN | 4 of 10 |
+| 500 ordinary notes | none refused; one word hidden in 5 of them |
+
+So a login that no assistant may see belongs in a password manager, or its note gets the mark
+`privacy: private`.
 
 A number about such a thing (`token_count=4200`, `password_length=12`) and a name made of words
 (`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text. So is a word that stands
 for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
-Not recognised are a password of ordinary words ("my password is sunshine"), a short one
-("hunter2"), a password on a line without such a word ("Netflix: Kaffee2024!"), a bank account number and
-the number of a passport.
+Not recognised are a password of ordinary words ("my password is sunshine"), one with fewer than six
+signs, most passwords in a text without a word for one ("Netflix: hunter22"), a door code with a
+letter in it, a bank account number and the number of a passport.
 
 ## A note that is not in memory
 
 A note is a file in the vault that ends in `.md`, in any folder but three kinds: `Templates/`, which holds
 patterns for new notes, folders of programs (`node_modules`, `venv`), and hidden folders of tools such as
-`.git`, `.obsidian` and `.trash`. In the main folder, `AGENTS.md` and `CLAUDE.md` are instructions for
-assistants and no notes.
+`.git`, `.obsidian` and `.trash`. `AGENTS.md` and `CLAUDE.md` are instructions for assistants and no notes,
+in any folder. A file with another spelling, such as `Tools/Claude.md`, is a note.
 
-One file that cannot be read takes nothing else away. `twinaatma doctor` names each Markdown file that is
-not in memory although you did not ask for that, with the reason and what brings it back: an old
+One file that cannot be read takes nothing else away. `twinaatma doctor` names the Markdown files that are
+not in memory although you did not ask for that, up to 20 for each reason and then the number of the others, with the reason and what brings it back: an old
 encoding, a missing right, a link, a file with two names, a file in one of the places above (without the hidden
 folders), a note whose newer one was deleted. An answer to an assistant says how many
-there are. In a vault that cannot be written, or on a full disk, a chat starts with your profile
+files could not be read. In a vault that cannot be written, or on a full disk, a chat starts with your profile
 and your notes, questions are answered, and the assistant hears that nothing is kept. The search
 index on the disk stays as it is until it can be written again. Until then each question is
 answered from the notes themselves, which takes longer.

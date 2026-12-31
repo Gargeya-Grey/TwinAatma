@@ -429,27 +429,65 @@ FAULTS = [
     Fault("a pasted block that is not read is saved", "test_privacy_metadata_comments", "hide_a_note_in_an_odd_block", (
         (K + "remembering.py", """        if reason == "marked" or reason and _says_private(""", """        if reason == "marked" or False and _says_private("""),)),
     Fault("a password is looked for directly behind its word only", "test_credentials", "save_a_secret", (
-        (K + "credentials.py", "    if _said(text, small):\n", "    if False:\n"),)),
+        (K + "credentials.py", "    for first, last, _sure in _hidden_places(text):\n", "    for first, last, _sure in ():\n"),)),
     Fault("a number is taken for a code without a look at what it is", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", "            if _is_told(line, token.start(), end) or not _YEAR", "            if True or not _YEAR"),)),
+        (K + "credentials.py", """        elif _DIGITS.fullmatch(value) and not _UNIT.match(line, last) and not _NUMBER_NAME.search(before):""",
+         """        elif _DIGITS.fullmatch(value):"""),
+        (K + "credentials.py", """    code = code and not _ANOTHER_CODE.search(small, start, end)\n""", ""),
+        (K + "credentials.py", "told or not _YEAR.match(value) and", "told or"))),
     Fault("the name of a thing is taken for a password", "test_credentials", "save_what_looks_like_a_secret", (
-        (K + "credentials.py", "form == 1 and not other and _is_told(line, token.start(), end)", "form == 1"),)),
+        (K + "credentials.py", "behind and not _is_like_a_name(value) or", "behind or"),)),
+    Fault("the name of a person beside the word for one is taken for a password", "test_credentials", "- the lists hold few such lines", (
+        (K + "credentials.py", "(password or near or listed) and not _NAME_OF.search(before)", "(password or near or listed)"),
+        (K + "credentials.py", " or _NEXT_PART.search(small, last, password.start())", ""))),
+    Fault("a number with a unit behind a door is refused as a PIN", "test_credentials", "save_what_looks_like_a_secret", (
+        (K + "credentials.py", "        if _UNIT.match(text, pin.end(2)) or _NUMBER_NAME.search(", "        if False and _NUMBER_NAME.search("),)),
+    # ---------------------------------------------------------------- found by the review of 0.6.3
+    Fault("a password that is only hidden stands in the index", "test_hidden_value", "save_a_secret", (
+        (K + "indexer.py", "        text = composed(observed.shown)", "        text = composed(observed.text)"),)),
+    Fault("a password that is only hidden is read with the note", "test_hidden_value", "save_a_secret", (
+        (K + "memory.py", "        text = source.shown\n", "        text = source.text\n"),)),
+    Fault("a password that is only hidden is quoted", "test_hidden_value", "save_a_secret", (
+        (K + "remembering.py", "        return found.shown if found else None", "        return found.text if found else None"),)),
+    Fault("a password that is only hidden names the file", "test_hidden_value", "save_a_secret", (
+        (K + "memory.py", """        title = hide(title).replace(HIDDEN, "…")\n""", ""),
+        (K + "memory.py", """hide(str(text or "")).replace(HIDDEN, "…").splitlines()""", """str(text or "").splitlines()"""))),
+    Fault("a password in the profile is given", "test_hidden_value", "- the profile of a life holds no password", (
+        (K + "remembering.py", "(None, 0) if text is None else (hide(text), ", "(None, 0) if text is None else (text, "),)),
+    Fault("a password in the goal of a chat is kept", "test_hidden_value", "- no goal of a life holds a password", (
+        (K + "autopilot.py", "        return hide(RememberingPolicy(vault).admit(hint))", "        return RememberingPolicy(vault).admit(hint)"),)),
+    Fault("a new text with a password that is sure is saved", "test_credentials test_hidden_value", "- the simulator does not know which password is sure", (
+        (K + "remembering.py", "        if any(isinstance(text, str) and is_not_saved(text) for text in texts):", "        if False:"),)),
+    Fault("the outcome of a decision writes the shown text over the file", "test_hidden_value", "- the decisions of a life hold no password", (
+        (K + "outcomes.py", "        text = source.text\n", "        text = source.shown\n"),)),
+    Fault("an id writes the shown text over the file", "test_hidden_value", "- the simulator gives no id to a note with a password", (
+        (K + "ids.py", "        text = source.text\n", "        text = source.shown\n"),)),
+    Fault("a name that says a password is given", "test_hidden_value", "- no name of a life says a password", (
+        (K + "remembering.py", """ or ("credential_pattern" if names_a_password(relative) else None)""", ""),)),
+    Fault("a passage that reads like a credential takes its note away in silence", "test_hidden_value", "- the texts of a life hold no such passage", (
+        (K + "remembering.py", """(row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")""", "self.scrub(row) != row"),)),
+    Fault("nobody is told that a word is hidden", "test_hidden_value", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", """            if source.shown != source.text:""", """            if False:"""),)),
+    Fault("a profile with a hidden word waits for approval for ever", "test_hidden_value", "- the profile of a life holds no password", (
+        (K + "approved_profile.py", """Counter(_lines(hide(self.approved or "")))""", """Counter(_lines(self.approved or ""))"""),)),
+    Fault("a summary that is sent again on another day is refused", "test_session_repairs", "- a life sends no summary twice", (
+        (K + "memory.py", "answers.origin(existing) != answers.origin(split_frontmatter(text)[0])", "answers.came_from(existing) != answers.came_from(split_frontmatter(text)[0])"),)),
+    Fault("instructions in the folder of a project are given as a note", "test_left_out test_recall_repairs", "- a life has no such file", (
+        (K + "indexer.py", "            if name in _INSTRUCTIONS or current == vault", "            if current == vault"),)),
     Fault("a postal code below a line with a door is taken for a PIN", "test_credentials", "save_what_looks_like_a_secret", (
         (K + "credentials.py", 'max(text.rfind("\\n", 0, pin.start()) + 1, pin.start() - 40)', "max(0, pin.start() - 40)"),)),
     Fault("a picture in a note is taken for a key", "test_credentials", "- the simulator writes no note of that size", (
         (K + "credentials.py", '        text = _PICTURE.sub(" ", text)\n', "        pass\n"),)),
     Fault("a note named like a file for assistants is left out in every folder", "test_left_out", "write_a_note", (
-        (K + "indexer.py", """            path = current / name
-            if current == vault and _skip_root_name(vault, name):
-""", """            path = current / name
-            if name.lower() in PRODUCT_FILES:
+        (K + "indexer.py", "            if name in _INSTRUCTIONS or current == vault", """            if name.lower() in PRODUCT_FILES and current != vault:
                 continue
-            if current == vault and _skip_root_name(vault, name):
-"""),)),
+            if name in _INSTRUCTIONS or current == vault"""),)),
     Fault("a template in a folder of its own is left out, and nobody is told", "test_left_out", "write_a_note", (
-        (K + "doctor.py", '(vault / "Templates").rglob("*")', '(vault / "Templates").glob("*")'),)),
+        (K + "doctor.py", 'for item in folder.rglob("*")', 'for item in folder.glob("*")'),)),
     Fault("a replaced note whose newer one is gone is given nowhere, and nobody is told", "test_left_out", "correct_and_forget_the_new_one", (
         (K + "doctor.py", """            found.setdefault("replaced_by_nothing", []).append((rel, ""))""", "            pass"),)),
+    Fault("each older value of a chain is told as one whose newer note is gone", "test_left_out", "- the simulator does not read what doctor says about a chain", (
+        (K + "doctor.py", "policy.source(vault / current_of(replaced, rel))", "policy.source(vault / replaced[rel]['replacement'])"),)),
     Fault("the summary of a chat is given like a fact of the person", "test_todays_value", "end_the_chat", (
         (K + "answers.py", """{"session", "episodic"} <= set(""", """{"session", "nothing"} <= set("""),)),
     Fault("forgetting a fact does not name the summary that tells it too", "test_todays_value", "- the simulator does not judge whether two notes tell the same", (

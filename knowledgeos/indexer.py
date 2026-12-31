@@ -61,10 +61,11 @@ SKIP_DIRS = {
 # This is the tool's first call of a chat; two seconds is the whole patience budget.
 LOCK_PROBE_SECONDS = 1.5
 
-# `AGENTS.md` in the main folder is the operating contract the host agent reads directly. It
-# is not a note, so it is not indexed. It is still readable by explicit path, which is how an
-# agent uses it. In any other folder a file of this name is the person's own: `Tools/Claude.md`.
+# `AGENTS.md` is the operating contract that an assistant reads directly, here and in the folder of
+# any project. It is not a note, so it is not indexed, and `doctor` names it. It is still readable by
+# explicit path. Outside the main folder only the exact name counts: `Tools/Claude.md` is a note.
 PRODUCT_FILES = {"agents.md", "claude.md"}
+_INSTRUCTIONS = {"AGENTS.md", "CLAUDE.md"}
 
 # Repository plumbing that only exists because this folder is the toolkit's own checkout.
 # Skipped **only** when the vault is that checkout: in a user's vault `Changelog.md` or
@@ -271,9 +272,9 @@ def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None,
         pending += [current / name for name in reversed(folders)]
         for name in files:
             path = current / name
-            if current == vault and _skip_root_name(vault, name):
+            if name in _INSTRUCTIONS or current == vault and _skip_root_name(vault, name):
                 if name.lower() in PRODUCT_FILES:
-                    passed[name] = "instructions"
+                    passed[path.relative_to(vault).as_posix()] = "instructions"
                 continue
             # `init` writes `<stem>.new<suffix>` when it refuses to overwrite a user's
             # file. Those are unmerged duplicates: indexing them makes `kos:person:self`
@@ -928,7 +929,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str], Any]):
             raise PolicyError(EXCLUDED)
         if not isinstance(observed, _AdmittedSource):
             raise OSError("source unavailable or changed while reading")
-        text = composed(observed.text)
+        text = composed(observed.shown)
         file_hash = observed.signature.sha256
 
         fm = parse_frontmatter(text)

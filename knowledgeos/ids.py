@@ -137,9 +137,10 @@ def assign_ids_for_vault(
     policy = RememberingPolicy(vault_root)
 
     for path in sorted(md_files):
-        text = policy.read(path)
-        if text is None:
+        source = policy.source(path)
+        if source is None:
             continue
+        text = source.text
         if write:
             from knowledgeos.data_ops import plain_vault_path
             plain_vault_path(vault_root, path)

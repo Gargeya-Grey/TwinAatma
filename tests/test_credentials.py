@@ -1,7 +1,8 @@
 """Which texts hold a credential: the lists of the life simulator, one text at a time.
 
-`tests/life/data.json` was written by somebody who had not seen the recogniser. A credential
-that is missed goes into memory, and an ordinary text that is refused is lost, so both count.
+`tests/life/data.json` was written by somebody who had not seen the recogniser. There are two answers.
+A credential beside its word is refused, and a note that holds one is given to nobody (`holds_credential`).
+A value further away is only not shown, and the note stays (`hide`). What an assistant is given counts.
 """
 from __future__ import annotations
 
@@ -9,11 +10,12 @@ import json
 import random
 import re
 import string
+import time
 import unittest
 from pathlib import Path
 
 from support import TempVaultCase
-from knowledgeos.credentials import holds_credential
+from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved, names_a_password
 from knowledgeos.memory import dispatch
 from test_every_script import FACTS
 
@@ -23,6 +25,11 @@ DATA = json.loads((Path(__file__).parent / "life/data.json").read_text(encoding=
 
 def text_of(entry) -> str:
     return entry if isinstance(entry, str) else entry["text"]
+
+
+def as_given(text: str) -> str:
+    """What an assistant gets of a note with this text."""
+    return "" if holds_credential(text) else hide(text)
 
 
 def as_file_name(text: str) -> str:
@@ -35,9 +42,11 @@ ORDINARY = [*map(text_of, DATA["not_credentials"]), *map(text_of, DATA["facts"])
 
 class WhatIsACredential(unittest.TestCase):
     def test_each_credential_is_recognised(self):
-        for text in map(text_of, DATA["credentials"]):
-            with self.subTest(text=text):
-                self.assertTrue(holds_credential(text))
+        """An entry with a `value` may be saved. Then the value is not shown."""
+        for entry in DATA["credentials"]:
+            with self.subTest(text=entry["text"]):
+                self.assertTrue(is_not_saved(entry["text"]) or "value" in entry)
+                self.assertNotIn(entry.get("value", "a value"), as_given(entry["text"]))
 
     def test_a_letter_in_another_form_or_a_hidden_sign_does_not_hide_it(self):
         for text in ("pass​word: hunter2!Rain", "ｐａｓｓｗｏｒｄ: hunter2!Rain", "PASSWORD = hunter2!Rain"):
@@ -47,12 +56,14 @@ class WhatIsACredential(unittest.TestCase):
     def test_no_word_beside_it_hides_it_and_none_makes_one(self):
         """`İ` is the one letter whose small form is longer, so places in the two texts could differ."""
         for word in ("İstanbul", "Straße", "ﬁne", "ΑΣ", "नमस्ते"):
-            for text in map(text_of, DATA["credentials"]):
-                with self.subTest(word=word, text=text):
-                    self.assertTrue(holds_credential(f"{word}. {text}"))
+            for entry in DATA["credentials"]:
+                text = f"{word}.{' ' if entry['text'][0] not in '#|' else chr(10) * 2}{entry['text']}"
+                with self.subTest(text=text):
+                    self.assertTrue(is_not_saved(text) or "value" in entry)
+                    self.assertNotIn(entry.get("value", "a value"), as_given(text))
             for text in ORDINARY:
                 with self.subTest(word=word, text=text):
-                    self.assertFalse(holds_credential(f"{word}. {text}"))
+                    self.assertFalse(is_not_saved(f"{word}. {text}"))
 
     def test_a_chance_word_inside_does_not_excuse_it(self):
         """A random password with `xxx`, `your` or a `$` in it is judged like the same one with `zzz` or `Q`."""
@@ -79,60 +90,190 @@ class WhatIsACredential(unittest.TestCase):
         for _ in range(3000):
             name = rng.choice(string.ascii_uppercase) + "".join(rng.choice(string.ascii_uppercase + string.digits + "_") for _ in range(rng.randint(3, 24)))
             for shape in ("password: ${%s}", "password=${%s}", "(password: ${%s}).", "PASSWORD=$%s", "token: {{ %s }}", "Bearer ${%s}", "postgres://db:${%s}@db.local/app"):
-                self.assertFalse(holds_credential(shape % name), shape % name)
+                self.assertEqual(as_given(shape % name), shape % name)
 
     def test_no_ordinary_text_is_taken_for_one(self):
         for text in ORDINARY:
             with self.subTest(text=text):
-                self.assertFalse(holds_credential(text))
+                self.assertFalse(is_not_saved(text))
+                self.assertEqual(hide(text), text)
 
     def test_no_ordinary_text_is_taken_for_one_in_the_note_that_holds_it(self):
         """A note says its first words in its title, its description and its text, one line above the other."""
         for text in ORDINARY:
             with self.subTest(text=text):
-                self.assertFalse(holds_credential(f"---\ntitle: {text}\ndescription: Inbox capture — {text}\n---\n\n# {text}\n\n{text}\n"))
+                note = f"---\ntitle: {text}\ndescription: Inbox capture — {text}\n---\n\n# {text}\n\n{text}\n"
+                self.assertEqual(as_given(note), note)
 
     def test_no_ordinary_text_is_taken_for_one_when_it_is_the_name_of_a_file(self):
         """The name of a note is its first words with `-` between them, and it is judged too."""
         for text in ORDINARY:
             with self.subTest(name=as_file_name(text)):
-                self.assertFalse(holds_credential(as_file_name(text)))
+                self.assertFalse(holds_credential(as_file_name(text)) or names_a_password(as_file_name(text)))
 
 
 class SentencesOfPeople(unittest.TestCase):
     """The value stands where people write it: `the password for the guest network is ...`, `... (tax site password)`.
 
-    Until 0.6.2 the rule looked directly behind the word. It found 309 of 1,920 passwords here, and 22 of
-    200 numbers. Not every sentence has a word that names a password, so not every value can be found.
+    Until 0.6.2 the rule looked directly behind the word and found one value of six here. A rule that looked
+    everywhere and refused the whole note took ordinary notes away. So the note stays, and the value is not shown.
     """
     SENTENCES = json.loads((Path(__file__).parent / "life/sentences.json").read_text(encoding="utf-8"))
-    WORD = re.compile(r"pass|pwd|pw\b|token|key|login|contrase|clave|senha|kennwort|wachtwoord|has[łl]|şifre|парол|ключ|токен|密|令牌|パス|トークン|비밀|토큰|पास|टोकन|مرور|chiave|clé|schlüssel", re.I)
+    WORD = re.compile(r"passw|passc|passp|passk|pwd|pw\b|\bpass\b|contrase|clave|senha|palavra|kennwort|wachtwoord|has[łl]|şifre|parol|парол|密码|密碼|口令|パス|비밀|비번"
+                      r"|암호|पास|مرور|السر|mot de passe", re.I)
+    KINDS = {
+        "Kaffee2024!": lambda rng, word: f"{word()}{rng.randint(1970, 2027)}!",
+        "BlueTiger77": lambda rng, word: f"{word()}{word()}{rng.randint(10, 999)}",
+        "sunny-Dog-42": lambda rng, word: f"{word().lower()}-{word()}-{rng.randint(10, 99)}",
+        "garten5153#": lambda rng, word: f"{word().lower()}{rng.randint(1000, 9999)}#",
+        "Sunshine1!": lambda rng, word: f"{word()}{rng.randint(1, 9)}!",
+        "HERON2024": lambda rng, word: f"{word().upper()}{rng.randint(1970, 2027)}",
+        "hunter22": lambda rng, word: f"{word().lower()}{rng.randint(10, 99)}",
+        "Xk29fjLq81": lambda rng, word: "".join(rng.choices(string.ascii_letters + string.digits, k=8)) + "7k",
+        "k9)Zx[2mQ;7Lp": lambda rng, word: "".join(rng.choices(string.ascii_letters + string.digits + "!#$%&*+-.;?@^_~()[]", k=10)) + "a7",
+        "kuxgiv-Zabvix-4evxuv": lambda rng, word: "-".join(["".join(rng.choices(string.ascii_lowercase, k=6)), "Z" + "".join(rng.choices(string.ascii_lowercase, k=5)),
+                                                            "4" + "".join(rng.choices(string.ascii_lowercase, k=5))]),
+    }
+    WORDS = "Kaffee Sommer Tiger Biscuit London Mango Regen Falke Paloma Zorro Winter Garten Luna Pizza Forest Sunshine Heron Mallorca".split()
 
-    def rate(self, kind, values, word=None):
-        texts = [text.replace("{}", value) for half in ("seen", "held_back") for text in self.SENTENCES[half][kind]
-                 if word is None or word.search(text) for value in values]
-        missed = [text for text in texts if not holds_credential(text)]
-        return 1 - len(missed) / len(texts), missed
+    def given(self, half, kind, values, with_word):
+        """``(how many, the texts whose value an assistant gets)``"""
+        texts = [(text.replace("{}", value), value.rstrip("!")) for text in self.SENTENCES[half][kind]
+                 if with_word is None or bool(self.WORD.search(text)) == with_word for value in values()]
+        return len(texts), [text for text, value in texts if value in as_given(text)]
 
-    def test_a_password_is_found_wherever_it_stands_in_the_sentence(self):
-        values = ("Kaffee2024!", "BlueTiger77", "Xk29fjLq81", "sunny-Dog-42", "garten5153#", "u2i5nh180hsrpy7k")
-        found, missed = self.rate("secret", values, self.WORD)
-        self.assertGreater(found, 0.90, missed[::20])
-        self.assertGreater(self.rate("secret", values)[0], 0.75)
+    def test_a_password_is_not_given_wherever_it_stands_in_the_sentence(self):
+        """Each kind of value has its own bar: 0.6.3 was first built for one kind only, and an average did not show it."""
+        for half, least in (("seen", 0.97), ("held_back", 0.90)):
+            for kind, make in self.KINDS.items():
+                rng = random.Random(f"{half} {kind}")
+                with self.subTest(half=half, kind=kind):
+                    count, given = self.given(half, "secret", lambda: [make(rng, lambda: rng.choice(self.WORDS)) for _ in range(3)], True)
+                    self.assertGreater(count, 200)
+                    self.assertGreater(1 - len(given) / count, least, given[::5])
 
-    def test_most_numbers_beside_a_word_for_a_code_are_found(self):
-        found, missed = self.rate("code", ("4821", "280351"), re.compile(r"code|código|codice|\bpin|пин|код|暗証|密码|비밀번호|رمز", re.I))
-        self.assertGreater(found, 0.75, missed)
+    def test_without_a_word_for_a_password_only_a_random_one_is_known(self):
+        """`docs/reference.md` says so. The bar is low, and it holds what is there."""
+        rng = random.Random(20261231)
+        for half in ("seen", "held_back"):
+            count, given = self.given(half, "secret", lambda: [self.KINDS["Kaffee2024!"](rng, lambda: rng.choice(self.WORDS)), self.KINDS["Xk29fjLq81"](rng, None)], False)
+            self.assertGreater(1 - len(given) / count, 0.55, half)
 
-    def test_talk_about_passwords_is_no_password(self):
-        texts = [text for half in ("seen", "held_back") for text in self.SENTENCES[half]["ordinary"]]
-        self.assertLessEqual(sum(map(holds_credential, texts)), len(texts) // 100, [text for text in texts if holds_credential(text)])
+    def test_a_number_that_opens_something_is_not_given(self):
+        for half, least in (("seen", 0.45), ("held_back", 0.34)):
+            count, given = self.given(half, "code", lambda: ("4821", "280351"), None)
+            self.assertGreater(1 - len(given) / count, least, given[::3])
 
-    def test_a_long_line_hides_nothing(self):
+    def test_talk_about_passwords_is_saved_and_nearly_never_changed(self):
+        for half, most in (("seen", 2), ("held_back", 3)):
+            texts = self.SENTENCES[half]["ordinary"]
+            self.assertEqual(len(texts), 200)
+            self.assertLessEqual(sum(map(is_not_saved, texts)), 1, half)
+            self.assertLessEqual(sum(hide(text) != text for text in texts), most, half)
+
+
+class AValueThatIsHidden(unittest.TestCase):
+    """`HIDDEN` stands where the value stood, and nothing else of the text changes."""
+
+    def hidden(self, text, *values):
+        shown = text
+        for value in values:
+            self.assertEqual(shown.count(value), 1, text)
+            shown = shown.replace(value, HIDDEN)
+        self.assertEqual(hide(text), shown)
+
+    def test_each_place_where_a_value_stands(self):
+        """One line for each branch of the rule."""
+        for text, *values in (
+            ("Changed the password for the photo site last week, it is now HERON2024.", "HERON2024"),
+            ("Kaffee2024! (tax site password)", "Kaffee2024!"),
+            ("hunter22 <- that is the password of the printer", "hunter22"),
+            ("Router admin password:\n\nBlueTiger77\n\nThe router stands in the hall.", "BlueTiger77"),
+            ("## Passwords\n\n- Netflix: Kaffee1987\n- Library: Heron-Lake-42\n\n## Rooms\n\n- Kitchen: Plan-B-42\n", "Kaffee1987", "Heron-Lake-42"),
+            ("## Passwords (for the family)\n\n1. Printer page: Mango2002!\n", "Mango2002!"),
+            ("Passwords:\n- Netflix: Kaffee1987\n- Library: Lake42\n", "Kaffee1987", "Lake42"),
+            ("| Site | User | Password |\n| --- | --- | --- |\n| Tax portal | maria87 | WinterMango58 |\n| Forum | maria87 | 48213377 |\n", "WinterMango58", "48213377"),
+            ("Router login changed. The old password is dead.\nNew: BiscuitOtter77", "BiscuitOtter77"),
+            ("I changed the password of the router after the update. The old one is dead. New: garten85", "garten85"),
+            ("J'ai changé le mot de passe ce matin.\nAncien : supprimé de mes notes.\nNouveau : heron-Garten-91\n", "heron-Garten-91"),
+            ("Cambio de la contraseña del agua\n- antes: la de siempre\n- ahora: london58\n", "london58"),
+            ("Tax portal: maria@post.example / Kaffee1987", "Kaffee1987"),
+            ("password=Kaffee1987;user=maria", "Kaffee1987;user=maria"),
+            ("別荘のWiFiのパスワードはMallorca7です。", "Mallorca7"),
+            ("办公室的WiFi密码是HERON2024，打印机在三楼。", "HERON2024"),
+            ("पोर्टल का पासवर्ड बदल दिया, अब HERON2024 है", "HERON2024"),
+            ("Код от сейфа в офисе: 7305", "7305"),
+            ("The code of the garage door is 4821, the light is on the left.", "4821"),
+            ("La clave del portal, desde enero, es Forest4!", "Forest4!"),
+            ("The password for the phone is **kuxgiv-Zabvix-4evxuv**.", "kuxgiv-Zabvix-4evxuv"),
+            ("The WiFi is Otter-Net and its password is “Lake42Heron”.", "Lake42Heron"),
+        ):
+            with self.subTest(text=text):
+                self.hidden(text, *values)
+
+    def test_a_thing_beside_such_a_word_stays(self):
+        """Each was hidden or refused by a version of the rule. One line for each guard."""
+        for text in (
+            "Login to web-prod-01 needs a key.",
+            "The password reset happened on web-prod-01 yesterday evening.",
+            "The staging server is srv-stage-02.\nLogin goes through the SSO of the office.",
+            "We use claude-haiku-4-5-20251001 for the summaries, it saves tokens.",
+            "Access tokens are encrypted with AES-256-GCM.",
+            "My login for the tax portal is maria1987, the password is in 1Password.",
+            "The user name is maria1987 and the password is in the safe.",
+            "Finished the code review for PR 10482, two small remarks.",
+            "Confirmation code 482913 for the museum, entrance at 11:30.",
+            "The password reset takes 4500 ms on the old server.",
+            "The door code changes every 1200 days.",
+            "The password of room 2041 is with Ana.",
+            "The alarm code changes when bus 4711 arrives.",
+            "The commit is 9f3c2a7b1d and the password is in the vault.",
+            "The password must be changed until 2027.",
+            "The safe is from 1987, the code is with Ana.",
+            "पिन कोड 560001 बेंगलुरु का है, दरवाज़ा नीला है",
+            "The password hash is sha256-Kx9fLq2mT7.",
+            "The password is stored in ${DB_PASSWORD_2024}.",
+            "password: {{ vault.router_password_2024 }}",
+            "The password policy is in docs/password-policy-2026.md.",
+            "My public SSH key for the login: ssh-ed25519 " + "AAAAC3NzaC1lZDI1NTE5AAAAIJk2mN5pQ8rS1tV4wX7yZ0aB3cD6eF9gH2iJ5kL8mN1o maria@laptop",
+            "The password manager is KeePass2 on Windows11.",
+            "The password must have 12-16 signs.",
+            "The meeting about passwords is on 2027-01-14 at 10:30.",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(is_not_saved(text))
+                self.assertEqual(hide(text), text)
+
+    def test_the_name_of_a_note_that_says_one(self):
+        for name in ("Inbox/Wifi password HERON2024.md", "Passwort RegenTiger619.md", "办公室的WiFi密码HERON2024.md"):
+            self.assertTrue(names_a_password(name), name)
+        for name in ("Projects/SSH login to web-prod-01.md", "Reset password on web-prod-01.md", "Password policy 2026.md", "HERON2024.md"):
+            self.assertFalse(names_a_password(name), name)
+
+    def test_a_long_line_hides_nothing_from_the_rule(self):
         for before in (0, 150, 390, 410, 5000):
             for after in (0, 300, 5000):
                 text = "So we talked. " * (before // 14) + "The password for the guest network is Kaffee2024! " + "And so on. " * (after // 11)
-                self.assertTrue(holds_credential(text), (before, after))
+                self.assertNotIn("Kaffee2024", hide(text), (before, after))
+
+    def test_the_time_grows_with_the_length(self):
+        """Every request reads every note. The first form of this rule took a square of the length."""
+        for unit in ("My password. A ", "x / y1. A password ", "a@b.example / Kaffee2024 ", "password:\n\n", "- a1 / b22222\n", "new: a1b2c3\npassword\n", "is ", "# passwords\n",
+                     "|", "password | a1b2c3 |\n", "password a1b2c3 ", "密码", "пароль 7305 "):
+            took = []
+            for size in (50_000, 200_000):
+                began = time.process_time()
+                hide(unit * (size // len(unit)))
+                took.append(time.process_time() - began)
+            self.assertLess(took[1], max(0.3, took[0] * 10), unit)
+
+    def test_any_text_can_be_read(self):
+        rng = random.Random(20261231)
+        parts = ("password", "Kaffee2024!", " ", "\n", "|", ":", "(", ")", "`", "密码", "は", "code", "4821", "new:", "- ", "# ", "/", "İ", "\u200b", "ｐａｓｓ", "${", "}", "is", "=", "…", "é", "\r\n", "\t")
+        for _ in range(20000):
+            text = "".join(rng.choices(parts, k=rng.randint(1, 14)))
+            self.assertEqual(hide(text).count("\n"), text.count("\n"), ascii(text))
+            is_not_saved(text), names_a_password(text)
 
     def test_a_picture_in_a_note_is_no_password(self):
         rng, signs = random.Random(20261231), string.ascii_letters + string.digits + "+/"
@@ -140,8 +281,8 @@ class SentencesOfPeople(unittest.TestCase):
             for number in range(12):
                 picture = "".join(rng.choices(signs, k=size))
                 for text in (f"![plan](data:image/png;base64,{picture}==)", f"Token list\n\n[image1]: <data:image/jpeg;base64,{picture}>\n"):
-                    self.assertFalse(holds_credential(text), (size, number))
-                    self.assertTrue(holds_credential(f"{text}\nThe password of the router is Kaffee2024!"))
+                    self.assertFalse(is_not_saved(text), (size, number))
+                    self.assertTrue(is_not_saved(f"{text}\nThe password of the router is Kaffee2024!"))
 
 
 class WhatIsSaved(TempVaultCase):

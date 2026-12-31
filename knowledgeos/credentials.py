@@ -1,11 +1,14 @@
 """Does a text hold a password, a key or another credential?
 
+There are two answers. `holds_credential` knows a clear one, and then the whole text is refused. `hide`
+takes out a value that only looks like one, near a word for a password, and the text stays: a yes or no for
+the whole text loses either ordinary notes or passwords.
+
 Three ways to know one: a token with the shape that its issuer gives it, an address with a
 password in it, and a word such as "password" or "PIN" beside a value that looks like one.
 A placeholder, a type name, a reference to a variable and talk about passwords are ordinary
 text. This is a finite list and no judge of meaning: a password that is a plain word ("the
-password is sunflower") and a key of an unknown issuer without a word beside it are not
-recognised. `docs/reference.md` says so to the person.
+password is sunflower") and most values without such a word near them are not recognised. `docs/reference.md` says so to the person.
 """
 from __future__ import annotations
 
@@ -181,146 +184,276 @@ def _labelled(text: str, small: str) -> bool:
                 return True
         else:
             beside = _BESIDE.match(text, end)
-            if beside and _TOKEN.match(beside[1]):
+            if beside:
                 between = text[end:beside.start(1)]
                 # A script without a word for "is" writes the value straight after the label.
                 joined = between == "_" or not between and beside[1][0] == "-"  # a file name: `wifi-password-reset-on-Monday.md`
                 sure = bool(between.strip(" \"'`*_")) or max(label[0]) >= "\u0370"
                 other = _OTHER_NAME.match(beside[1])  # `token usage=12000/day`
-                if not joined and (_is_secret_of(other[1], beside[1][other.end():]) if other else _is_secret(_TOKEN.match(beside[1])[0] if beside[1][0] not in '${<%[(' else beside[1], sure)):
+                value = _WIDE_SIGN.split(beside[1], maxsplit=1)[0] if max(label[0]) >= "\u0900" else beside[1]  # 密码记得每90天改一次
+                if not joined and (_is_secret_of(other[1], beside[1][other.end():]) if other else _is_secret(value, sure)):
                     return True
     return False
 
 
-# --- A value anywhere on the line -------------------------------------------------------------
-# People write "the password for the guest network is ...", "... (tax site password)" and "I changed
-# the PIN of the card, it is now ...". So the word and the value are looked for on one line, in either
-# order. What is taken for a password then depends on its form and on what stands beside it.
+# --- A value that is hidden, in a note that stays ----------------------------------------------
+# People write "the password for the guest network is ...", "... (tax site password)" and "I changed it,
+# it is now ...". Whether such a value is a password or the name of a server is often not to be told.
+# Two releases answered with yes or no for the whole text: a careful answer gave passwords away, and
+# a wide one took ordinary notes out of memory. So here the note stays, and only the value is not shown.
+# A wrong guess costs one word of a line that speaks about a password, and the line says so itself.
 
-_SAID = re.compile(rf"(?:{_PASSWORD}|{_KEY}|heslo|salasana|l[öo]senord|adgangskode|passord|jelsz[óo]|parol[aă]|parole|пин|mật khẩu|kata sandi|κωδικ|סיסמ"
-                   r"|(?<![a-zà-ÿ])(?:pass|pw|login|logins|passkey|inloggen|pincode|pin|sandi)(?![a-zà-ÿ])|zugangs|kunci|klucz|anahtar|chiave|llave|chave|sleutel|कुंजी|टोकन"
-                   r"|токен|パス|トークン|令牌|토큰|패스워드|비번|(?:액세스|api) ?키|مفتاح|توكن|باسورد|الرقم السري|رمز (?:الوصول|الدخول|المرور))(?![a-z]{3})")  # not in `secretary`
-_SAID_BEFORE = re.compile(rf"(?:{_SAID.pattern})\W{{0,3}}\Z")
-_CODE_SAID = re.compile(r"code|c[óo]digo|codice|(?<!\w)(?:kod|pin|combi)|код|пин|コード|कोड|पिन|码|碼|코드|핀|رمز|كود"
+HIDDEN = "(hidden, it looks like a password)"  # no `:` and no bracket of YAML: it can stand in a metadata block
+
+_ABOUT_ONE = r"(?![ _-]?(?:manager|polic|hash|hint|length|generator|rules?(?!\w)|strength|less|protect|vault|field|format|foránea|primaria|externa))"
+_SAYS_PASSWORD = re.compile(
+    rf"(?:{_PASSWORD}|(?:pass|kenn|geheim)w[oö]rt|palavra[ -]passe|(?<!\w)mdp(?!\w)|secret word|heslo|salasana|l[öo]senord|adgangskode|passord|jelsz[óo]|parol[aăe]|mật khẩu|kata sandi|κωδικ|סיסמ"
+    r"|(?<![a-zà-ÿ])(?:pass|pw|pwd|inloggen|sandi|zugangscode|zugangswort)(?![a-zà-ÿ])|パス(?!ポ|タ|テ)|पासकोड|패스워드|비번|باسورد|الرقم السري)" + _ABOUT_ONE)
+_SAYS_KEY = re.compile(rf"(?:{_KEY}|(?<![a-zà-ÿ])(?:login|logins|passkey|wi-?fi|wlan|vpn|ssh)(?![a-zà-ÿ])|zugang|anmeld|acc[eè]so?|acesso|connexion|ログイン|로그인|登录|登錄|लॉगिन|учётка|kunci|klucz|anahtar|chiave|llave|chave|sleutel|कुंजी|टोकन|токен|логин"
+                       r"|トークン|令牌|토큰|(?:액세스|api) ?키|مفتاح|توكن|رمز (?:الوصول|الدخول|المرور))(?![a-z]{3})")
+_SAYS_CODE = re.compile(r"code|c[óo]digo|codice|(?<!\w)(?:kod|pin|combi)|код|пин|コード|कोड|पिन|码|碼|코드|핀|رمز|كود"
                         r"|番号|번호|رقم|unlock|disarm|entsperr|d[ée]bloqu|desbloque|desactiva|sblocc|ontgrendel|odblok|разблок")
-_PIN_SAID = re.compile(r"(?<!\w)(?:pin|pincode|passcode)(?!\w)|пин|暗証|पिन|पासकोड|핀번호|핀(?!\w)")
-_CODE_NEAR = re.compile(r"code|c[óo]digo|codice|(?<!\w)(?:kod|pin|combi)|код|пин")
-_PLACE = re.compile(
-    r"door|gate|alarm|(?<!\w)safe(?!\w)|garage|lock|voice ?mail|(?<!\w)(?:sim|atm|hek|cajero|pas|tor|slot|kasa|bina)(?!\w)|card|phone|building|entrance|entry|shed|keypad|laptop|tablet"
-    r"|tür|tresor|schließfach|schliessfach|spind|schloss|handy|karte|mailbox|eingang|einfahrt|porte|portail|coffre|casier|carte|immeuble|digicode|cadenas|interphone"
+_SAYS_PIN = re.compile(r"(?<!\w)(?:pin|pincode|passcode)(?!\w)|пин|暗証|पिन|पासकोड|핀번호|핀(?!\w)")
+_OPENS = re.compile(
+    r"door|gate|alarm|(?<!\w)safe(?!\w)|garage|lock|voice ?mail|(?<!\w)(?:sim|atm|hek|cajero|pas|tor|slot|kasa|bina)(?!\w)|card|phone|building|shed|keypad|laptop|tablet"
+    r"|tür|tresor|schließfach|schliessfach|spind|schloss|handy|karte|mailbox|einfahrt|porte|portail|coffre|casier|carte|immeuble|digicode|cadenas|interphone"
     r"|puerta|portal|caja fuerte|taquilla|tarjeta|móvil|buzón|edificio|candado|garaje|portão|cofre|cacifo|armário|cartão|telemóvel|celular|prédio|cadeado|garagem"
     r"|(?<!\w)(?:house|haus|casa|maison|huis)(?!\w)|porta|cancello|cassaforte|armadietto|carta|telefono|cellulare|allarme|segreteria|portone|lucchetto|bancomat|citofono|deur|poort|kluis|telefoon|schuur"
     r"|drzwi|bram[ay]|sejf|szafk|kart|telefon|poczt|domofon|garaż|kapı|dolap|garaj|двер|калитк|сейф|шкаф|карт|телефон|сигнализ|домофон|подъезд|ворот|гараж|зам[ко]"
     r"|दरवा|तिजोरी|लॉक|कार्ड|फ़ोन|फोन|गेट|अलार्म|ताल|ドア|玄関|ロック|金庫|ロッカー|カード|スマホ|携帯|警報|アラーム|留守電|鍵|门|門|保险|保險|柜|櫃|卡|手机|手機|报警|警报|车库|锁|鎖"
     r"|현관|도어|금고|사물함|카드|휴대폰|유심|알람|자물쇠|대문|باب|بواب|خزن|خزان|بطاق|هاتف|إنذار|مصعد|عمار|قفل")
-# These make another thing of the word before or behind them: a price of a token, a manager of passwords.
-_NOT_THE_VALUE = re.compile(
-    r"(?<!\w)(?:error|zip|postal|post|country|area|promo|discount|status|http|exit|qr|source|dress|product|tracking|order|invoice|ticket|commit|version|release|fehler|erreur|errore|foutcode)(?:[ -]?code)?(?!\w)"
-    r"|code postal|codice postale|c[óo]digo postal|postleitzahl|kod pocztowy|posta kodu|почтов|индекс|邮编|郵便番号|우편번호|البريدي|(?:pin|पिन)[ -]?(?:code|कोड)(?=\W{0,3}\d{6}(?!\d))"
-    r"|(?:pass(?:word|wort)|token|key|secret|wachtwoord|kennwort)[ -]?(?:manager|provider|generator|limit|count|price|cost|budget|hash|policy|vault|usage|rotation|length|reset)")
-# The signs of a script that needs no space before a value end one too.
-_WIDE = "\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uff0f\uff1a-\uff20"
-_TOKEN = re.compile(rf"[^\s\"'`“”„«»‹›()\[\]{{}}<>|,;{_WIDE}]+")
-_LINKS = frozenset("""is was now are to use used using enter type typed put set with by as be ist lautet jetzt nun auf mit ab nimm gilt heißt
-    est maintenant devient avec mettre mets mis es era ahora con a por puse pon usa poner é agora com para usar coloquei pus è ora metti messo sarebbe
+# A number beside one of these is wanted, and opens nothing.
+_ANOTHER_CODE = re.compile(
+    r"(?<!\w)(?:confirmation|booking|reservation|reference|tracking|order|invoice|ticket|error|zip|postal|post|country|area|promo|discount|voucher|status|http|exit|qr|source|dress|product|commit"
+    r"|version|release|review|fehler|buchungs?\w*|bestell\w*|bestätigungs\w*|erreur|errore|foutcode|réservation|reserva|prenotazione|boeking\w*|rezerwac\w*|брон\w*)(?:[ -]?code)?(?!\w)"
+    r"|code postal|codice postale|c[óo]digo postal|postleitzahl|kod pocztowy|posta kodu|почтов|индекс|邮编|郵便番号|우편번호|البريدي|予約|预订|예약|(?:pin|पिन)[ -]?(?:code|कोड)(?=\W{0,3}\d{6}(?!\d))")
+
+# A script that needs no space before a value ends one too.
+_WIDE = "\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af"
+_FULL_WIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+_WIDE_SIGN = re.compile(f"[{_WIDE}]")
+_WRAP = "\"'`“”„«»‹›|<>"
+_RUN = re.compile(rf"(?:[^\s{_WIDE}{_WRAP}]|[{_WRAP}](?=[^\s{_WIDE}{_WRAP}/]))+")
+_BEFORE_IT = re.compile(rf"(?:</?[a-z]+>|[{_WRAP}(\[{{*:=,;]|_(?=[^\W_]*_\Z)|->|[-–—](?=[-–—\W]))*")
+_BEHIND_IT = re.compile(rf"[{_WRAP})\]}}*,.;:]*\Z")
+_SENTENCE = re.compile(r"(?:(?<=[.?])|(?<=[^\W\d_]!))\s+(?=[^\W_a-zà-ÿ]|[\"“«¿¡])|(?<=[。！？])")  # `Kaffee2024! (tax site)` goes on
+_LINKS = frozenset("""is was now are to use used using enter type typed put set with by as be ist einfach lautet jetzt nun auf mit ab nimm gilt heißt
+    est maintenant devient avec mettre mets mis à es era ahora con a por puse pon usa poner é agora com para usar coloquei pus è ora metti messo sarebbe
     nu naar met jest teraz to na z brzmi şu şimdi artık oldu yaptım это теперь на стоит है अब رکھا को هو الآن هي إلى صار أصبح""".split())
-_WIDE_LINK = re.compile(r"(?:は|が|を|に|で|って|今|是|为|為|成|了|用|设|叫|는|은|이|가|를|을|값|है|हो|अब|रख|डाल|هو|هي|الآن|إلى|:|：|=|→|->|[-–—])\s*\Z")
-_UNIT = re.compile(r"\s{0,2}(?:€|\$|£|₹|¥|円|元|원|%|°|eur|usd|chf|gbp|inr|tl|zł|kr|руб|km|kg|kb|mb|gb|tb|ms|mb/s|px|pcs|tokens?|requests?|times|days?|tage|users?|words?|zeichen|characters?)(?![a-z])", re.I)
-_NUMBER_NAME = re.compile(r"(?:#|(?<!\w)(?:no|nr|n|room|ticket|zimmer|bus|line|route|flight|port|apt|unit|extension|ext|case|invoice|order|error|year|in|since|seit|until|bis|от|до|от)\.?|n°|№|n\.?º|号|第)\s{0,2}\Z", re.I)
+_WIDE_LINK = re.compile(r"(?:は|が|を|に|で|って|今|是|为|為|成|了|用|设|叫|는|은|이|가|를|을|값|है|हो|अब|रख|डाल|هو|هي|الآن|إلى|:|=|→|->|[-–—])\s*\Z")
+_UNITS = (r"(?:st|nd|rd|th|er|[ap]m|h|hrs?|min|sec|days?|weeks?|months?|years?|tage|times|€|\$|£|₹|¥|円|元|원|%|°|eur|usd|chf|gbp|inr|tl|zł|kr|руб|km|kg|kb|mb|gb|tb|ms|px|pcs"
+          r"|bits?|bytes?|tokens?|requests?|users?|words?|zeichen|char(?:acter)?s?|signs?|x)")
+_UNIT = re.compile(rf"\s{{0,2}}(?:{_UNITS}(?![a-z])|[年月日時时分秒回字文天번년월일회자])", re.I)
+_NUMBER_NAME = re.compile(r"(?:#|(?<!\w)(?:no|nr|n|pr|room|ticket|zimmer|bus|line|route|flight|port|apt|unit|extension|ext|case|invoice|order|error|year|in|since|seit|until|bis|от|до)\.?|n°|№|n\.?º|号|第)\s{0,2}\Z", re.I)
+_NUMBER_OF = re.compile(r"(?<!\w)(?:hash|sha\d*|commit|id|uuid|serial|build)\W{0,3}\Z")
+_NAME_OF = re.compile(r"(?<!\w)(?:hash|sha\d*|commit|id|uuid|serial|build|ticket|version|user(?:[ -]?name)?|login|account|benutzer(?:name)?|usuario|utente|utilisateur|utilizador)\W{0,3}\Z")
+_DIGITS = re.compile(r"[A-Z*]?\d{4,12}[A-Z#*]?")
+_NEXT_PART = re.compile(r"[,;](?!\s*(?:that|this|it|das|c'est|es|esa|è|è|это|to|dat)(?!\w))|\s(?:and|und|et|y|e|en|i|ve|и)\s")
+_PAIR = re.compile(r"(?<![^\s|])(?:[^\s|@]+@[^\s|]+|admin\w*|root|user\w*|(?=[^\s|/]*[\d_.])[^\s|/]+)\s{1,3}/\s{1,3}[`*]{0,3}\Z", re.I)  # `max@post.example / X`
+_NEW_ONE = re.compile(r"[\s>*+•-]*(?:the )?(?:new|neu(?:es)?|nouveau|nouvelle|nuev[oa]|nuov[oa]|nov[oa]|nieuwe?|now[ey]?|yeni|новый|стало|新|새|jetzt|maintenant|ahora|agora|ora|adesso|nu|teraz|şimdi|теперь|сейчас|今|现在)(?: one)?[*_]{0,2}\s?[:=]", re.I)
+_STANDS_FOR_ONE = re.compile(r"\$?\{\{?[^{}\s]*\}|\$\(|%\(")
+_JOINT = re.compile(r"[\"'`*]{0,3}(?::=|[:=(\[])[\"'`*]{0,3}|(?<=[^\x00-\u036f])")
 _YEAR = re.compile(r"(?:19[5-9]|20[0-4])\d\Z")
+_NO_PASSWORD = re.compile(
+    # an address, a path, a file, a tag, code
+    r".*(?:://|\w@\w[\w-]*\.\w|\.[A-Za-z][A-Za-z0-9]{0,4}\Z|\A[/~\\]|\A0x|\.\.|…|(?<![a-z])a-z(?![a-z])|\(\)).*|[@#][\w-]+|[a-z_][\w-]*=.*|(?:[\w.-]+/)+[\w.-]*"
+    # a public key, a day, a time, an amount, a version
+    r"|AAAA[A-Za-z0-9+/=]{40,}|\d{1,4}[-./]\d{1,2}[-./]\d{1,4}(?:T\S*)?|\d{1,2}[:.h]\d\d\S{0,3}|[\d.,:]+[-–]?" + _UNITS + r"|v?\d+(?:[-–:.,]\d+)+\S{0,6}|[^\W\d_]{1,12}[-–]?v?\d+(?:[.,]\d+)+\S{0,4}|\+?[\d()-]{7,}"
+    # a reference, a standard, a program
+    r"|(?-i:[A-Z]{2,10}(?:-[A-Z]{1,5})?-\d+[A-Z]{0,3}(?:-\w{1,6})*)|(?:aes|sha|rsa|rfc|iso|kb|wpa|md|pbkdf|hs|rs|es|utf|cve|ipv|oauth|base|argon|ed|bcrypt|scrypt|e|q)-?\d{1,7}(?:-\w{1,5}|id)*"
+    r"|1password\S{0,2}|keepass\w{0,3}|(?:windows|win|office|microsoft|macos|ios|ipados|android|ubuntu|debian|python|node|java|php)-?\d{1,4}\w?", re.I)
 
 
-def _form(value: str) -> int:
-    """2: nobody writes such a sign for anything else. 1: it can also be the name of a thing. 0: no password."""
+def _kind(value: str) -> int:
+    """2: such a mix of signs names nothing else. 1: it can also be the name of a thing. 0: no password."""
     bare = value.rstrip(".:!?…")
-    digits = sum(map(str.isdigit, value))
-    letters = sum(map(str.isalpha, value))
-    if len(bare) < 7 or len(value) < 8 or not digits or letters < 2 or _is_a_placeholder(value) or _RATE.fullmatch(bare):
+    digits, letters = sum(map(str.isdigit, value)), sum(map(str.isalpha, value))
+    inside = re.search(r"[#$%*@^~+&=]|[!?](?=.)", bare) or bare[-1:] in tuple("#$%*")
+    if len(value) < 6 or not letters or not (digits or inside) or _is_a_placeholder(value) or _RATE.fullmatch(bare) or (
+            _NO_PASSWORD.fullmatch(bare) and not re.search(r".[#$%*^]|.[!?](?=.)", bare.replace("://", "@"))):
         return 0
+    if not digits:
+        return int(bool(re.search(r"[#$%*@^~]|!(?=.)", bare)) and not re.search(r"[/=]|\A\W", bare))
     odd = sum(len(piece) for piece in _PIECE.findall(bare) if not _is_a_word(piece)) * 3 >= letters
-    if (all(_classes(bare)) and (odd or re.search(r"[!#$%&*@^?+~]", bare)) and not re.search(r"://|=|\A[#@$]|[Aa]-[Zz]", bare)
-            and not _is_a_name(bare) and _is_secret(bare, sure=False)):
-        return 2  # small and large letters, a number and a sign, without the look of a name
-    if re.search(r"://|[/\\=]|\A[@#$]|\w@\w[\w-]*\.\w|\.[A-Za-z]{1,5}\Z|:.*:|\A0x|…|\.\.|[Aa]-[Zz]", bare) or "_" in bare and not re.search(r"[!#$%&*@^?+~]", bare):
-        return 0  # an address, a path, code, a file, a name in code
-    if re.fullmatch(r"\d[\d.,:]*[-–]?[^\W\d_]{1,12}|[^\W\d_]{1,12}[-–]?\d+(?:[.,:]\d+)+[a-z]?|\d{1,2}[A-Za-z][a-z]+|[A-Z]{1,10}[-–]?\d+(?:[-–]\d+)*[A-Z]?|\d+(?:[-–:.]\d+)+\S{0,6}|\+?[\d-]+", bare):
-        return 0  # `128000tokens`, `iOS18.1`, `1Password`, `INC-48213`, `2026-12-30T10`
-    if re.search(r"[#$%&*@^+~]|[!?](?=.)", bare) or bare[-1:] in "#$%&*":
+    if digits and letters > 1 and len(bare) > 6 and "/" not in bare and (
+            inside and not re.search(r"=|\A[@#]", bare) or digits > 1 and value[len(bare):len(bare) + 1] == "!" and bare.lower() != bare
+            or odd and _turns(bare) >= 4 and not re.search(r"[-._]", bare) and not re.fullmatch(r"[0-9a-f]+|[0-9A-F]+", bare)
+            or odd and _turns(bare) >= 5 and digits > 1 and not _is_a_name(bare) and all(_classes(bare)[:3])
+            or re.fullmatch(r"(?=.*\d)(?=.*[A-Z])[A-Za-z0-9]{6}(?:-[A-Za-z0-9]{6}){2}", bare)):  # as an iPhone makes them
         return 2
-    if odd and _turns(bare) >= 4 and not re.search(r"[-.]", bare) and not re.fullmatch(r"[0-9a-f]+|[0-9A-F]+", bare):
-        return 2
-    return int(digits > 1)
+    return 1
 
 
-def _is_told(line: str, start: int, end: int) -> bool:
+def _is_like_a_name(value: str) -> bool:
+    """`web-prod-01`, `Windows11`: words with a short number."""
+    return all(map(_WORD_PART.fullmatch, re.split(r"[-_./]", value.rstrip(".:!?"))))
+
+
+_NEAR = 160  # signs
+
+
+def _is_told(line: str, small: str, start: int, end: int) -> bool:
     """Whether the words around a value give it: `... is X`, `password X`, `X (the password)`, `[X]`, `to X`."""
-    before, after = line[:start].rstrip("\"'`“”„«»*_ \t"), line[end:].lstrip("\"'`“”„«»*_ \t")
-    opens = not before.strip("-*•># \t")
-    if opens and not after or re.match(r"[-–—:=(→]|(?:is|ist|est|es|è|é|to|это|şu)\s" + r"|,|[^\x00-\u024f]" * opens, after) and (
-            opens or _SAID.search(after[:60].lower())):
+    from_here = max(0, start - _NEAR)
+    raw, after = line[from_here:start], line[end:end + _NEAR].lstrip("\"'`“”„«»‹›*_ \t\r.!")
+    before = raw.rstrip("\"'`“”„«»‹›*_ \t\r")
+    opens = not before.rpartition("\n")[2].strip("-*•>#0123456789.) \t")
+    if opens and (after[:1] in ("", "\n") or _SAYS_PASSWORD.search(small, end, end + _NEAR)):
         return True
-    if before[-1:] in ":=→(（[「【:)）]" or re.search(r"\s(?:->?|[-–—])\Z", line[:start].rstrip()) or _WIDE_LINK.search(before):
+    before = before.rstrip()
+    if before[-1:].isalpha() and before[-1] > "\u024f":
+        return True  # letters of another script end here
+    if raw[-1:] in tuple("`*") or before[-1:] == "," and line[end:end + 1] in ("", *",.;!\n"):
+        return True
+    if (opens or _SAYS_PASSWORD.search(small, end, end + 60) or _SAYS_CODE.search(small, end, end + 60)) and (
+            re.match(r"[-–—:=(→\[]|<-|←|(?:is|ist|est|es|è|é|to|это|şu|as|als|como|come|comme)\s", after) or opens and re.match(r",|[^\x00-\u024f]", after)):
+        return True
+    if before[-1:] and before[-1] in ":=→([「【{)]|" or re.search(r"\s(?:->?|[-–—])\Z", raw.rstrip()) or _WIDE_LINK.search(before):
         return True
     last = re.search(r"[^\W\d_]+\Z", before)
     if not last:
         return False
-    word = last[0].lower()
-    return word in _LINKS or before[-2:-1] in "'’" and word == "s" or bool(_SAID_BEFORE.search(before.lower(), max(0, len(before) - 24)))
+    beside = max((found.end() - from_here for found in _SAYS_PASSWORD.finditer(small, max(0, from_here + len(before) - 24), from_here + len(before))), default=0)
+    return last[0].lower() in _LINKS or before[-2:-1] in tuple("'’") and last[0] == "s" or beside > 0 and not re.search(r"\W\w", before[beside:])
 
 
-def _said_on_the_line(line: str, small: str) -> bool:
-    """Whether a line names a password, a key or a code, and holds a value that looks like one."""
-    word = _SAID.search(small)
-    code = _CODE_SAID.search(small)
-    pin = _PIN_SAID.search(small)
-    place = pin or (word or code) and _PLACE.search(small)
-    if not word and not (code and place):
-        return False
-    other = _NOT_THE_VALUE.search(small)
-    for token in _TOKEN.finditer(line):
-        value = token[0].strip(".:-–")
-        if not _DIGIT.search(value) or re.search(r"(?:\$\{|\{\{|<|%\()\s*\Z", line[:token.start()]):
-            continue  # `${NAME}` stands for a value
-        if re.search(r"[-_/]", value) and (_SAID.search(value.lower()) or _CODE_SAID.search(value.lower())):
-            continue  # the word is a part of it: `Inbox/2026-12-28-new-wifi-password.md`
-        end = token.start() + len(token[0].rstrip(".:"))
-        form = _form(value)
-        if form and re.search(r"(?:hash|sha\d*|commit|ticket|version|build|id|uuid|serial|user(?:name)?|benutzer|usuario|utente)\W{0,3}\Z", small[:token.start()]):
+def _runs(line: str, start: int, end: int):
+    for run in _RUN.finditer(line, start, end):
+        first = _BEFORE_IT.match(run[0]).end()
+        last = _BEHIND_IT.search(run[0], first).start()
+        if last > first:
+            yield run.start() + first, run.start() + last
+
+
+def _hidden_in(line: str, small: str, start: int, end: int, near: bool, listed: bool):
+    """``(start, end, sure)`` of what one sentence does not show. ``near``: the sentence before named a password."""
+    password = _SAYS_PASSWORD.search(small, start, end)
+    key = password or near or listed or _SAYS_KEY.search(small, start, end)
+    code = _SAYS_PIN.search(small, start, end) or _SAYS_CODE.search(small, start, end) and _OPENS.search(small, start, end)
+    code = code and not _ANOTHER_CODE.search(small, start, end)
+    if not (key or code or line.find(" / ", start, end) >= 0):
+        return
+    for first, last in _runs(line, start, end):
+        if _is_a_placeholder(line[first:last]) or _STANDS_FOR_ONE.match(line, first) or re.search(r"[${]\{\s?\Z", line[max(0, first - 3):first]):
             continue
-        if form == 2 or form == 1 and not other and _is_told(line, token.start(), end):
-            return True
-        if place and not other and re.fullmatch(r"\d{4,8}", value) and not _UNIT.match(line, end) and not _NUMBER_NAME.search(line[:token.start()]):
-            near = small[max(0, token.start() - 28):end + 28]
-            if _is_told(line, token.start(), end) or not _YEAR.match(value) and (
-                    _CODE_NEAR.search(near) or _PIN_SAID.search(small, max(0, token.start() - 9), end + 9)):
-                return True
-    return False
+        named = _SAYS_PASSWORD.search(small, first, last) or _SAYS_KEY.search(small, first, last)
+        if named:  # `password=Kaffee2024` holds one, and `docs/password-policy-2026.md` does not
+            joint = _JOINT.match(line, named.end(), last)
+            if not joint or joint.end() >= last or line.startswith("//", joint.end()):
+                continue
+            first = joint.end()
+            if _STANDS_FOR_ONE.match(line, first):
+                continue
+        value = line[first:last]
+        kind = _kind(value + "!" * line.startswith("!", last))
+        before = small[max(start, first - 24):first]
+        if kind == 2 and (key or code) and not _NUMBER_OF.search(before):
+            yield first, last, bool(password or near or listed) or _is_told(line, small, first, last)
+        elif kind and _PAIR.search(line, max(start, first - 80), first) and not re.match(r"[^\S\n]*[^\s|.,;)]", line[last:last + 9]):
+            yield first, last, False
+        elif kind and (password or near or listed) and not _NAME_OF.search(before):
+            behind = password and first > password.start()
+            # `My login is maria1987, the password is in the safe`: another part of the sentence.
+            if password and not behind and (password.start() - last > _NEAR or _NEXT_PART.search(small, last, password.start())):
+                continue
+            if named or _is_told(line, small, first, last) or behind and not _is_like_a_name(value) or listed and not line[last:].strip(" .!\r"):
+                yield first, last, False
+        elif _DIGITS.fullmatch(value) and not _UNIT.match(line, last) and not _NUMBER_NAME.search(before):
+            told = _is_told(line, small, first, last)
+            if told and (near or password and first > password.start() or listed and len(value) > 5) or code and len(value) < 9 and (
+                    told or not _YEAR.match(value) and _SAYS_CODE.search(small, max(start, first - 28), min(end, last + 28))):
+                yield first, last, False
 
 
-_LINE = 400  # signs that are looked at together
+# Lines that belong together: a sentence can go on in the next line, and a list, a table and `key: value` do not.
+_BLOCK = re.compile(r"[^\n]+(?:\n(?![ \t\r]*(?:\n|[-*+•]\s|#|\d+[.)]\s|[^\s:]{1,30}(?: [^\s:]{1,30}){0,4}\s?:)|[^\n|]*\|)[^\n]+)*")
+_HEADING = re.compile(r"\s{0,3}(#+)\s")
+_LISTED = re.compile(r"\s*(?:[-*+•>]|\d+[.)]|[^\s:]{1,30}(?: [^\s:]{1,30}){0,4}\s?:)")
+_ANNOUNCES = re.compile(r"[\s#>*_-]*[^\s|]+(?:[ \t]+[^\s|(]+){0,3}(?:[ \t]\([^()\n]*\))?[\s*_:]*")
+_NO_LIST_OF = re.compile(r"reset|chang|recover|flow|screen|page|form|prompt|\d")
+_A_LIST = 9  # below a line such as `Passwords:`. Below a heading, `listed` is its level: 1 to 6
 
 
-def _said(text: str, small: str) -> bool:
-    lines = text.split("\n")
-    at = 0
-    for number, line in enumerate(lines):
-        low = small[at:at + len(line)]
-        at += len(line) + 1
-        if number + 1 < len(lines) and len(line) < _LINE:
-            # The value can stand alone on the next line: "Token for the server:".
-            below = next((row.strip() for row in lines[number + 1:number + 3] if row.strip()), "")
-            if below and " " not in below and len(below) < 80 and _DIGIT.search(below):
-                line, low = f"{line} : {below}", f"{low} : {below.lower()}"
-        if not _DIGIT.search(line):
+def _hidden_places(text: str):
+    """``(start, end, sure)`` of the values that `hide` does not show, in order."""
+    if not text.isascii():
+        text = text.translate(_FULL_WIDTH)
+    all_small = text.replace("İ", "i").lower()
+    near, listed, column, spoken = False, 0, None, 0
+    for block in _BLOCK.finditer(text):
+        line, small, at = block[0], all_small[block.start():block.end()], block.start()
+        says = _SAYS_PASSWORD.search(small)
+        heading = _HEADING.match(line)
+        if "|" in line:
+            cells = [cell.span() for cell in re.finditer(r"[^|]+", line)]
+            if cells and not line[:cells[0][1]].strip(" \t|"):
+                del cells[0]
+            if says:
+                column = next((number for number, (start, end) in enumerate(cells) if start <= says.start() < end), None)
+            elif column is not None and column < len(cells):
+                for start, end in _runs(line, *cells[column]):
+                    if _kind(line[start:end]) or re.fullmatch(r"\d{4,}", line[start:end]):
+                        yield at + start, at + end, False
+                continue
+        else:
+            column = None
+        if heading and len(heading[1]) <= listed or listed == _A_LIST and not _LISTED.match(line) and len(line.split()) > 1:
+            listed = 0
+        near = near and (near == ":" or len(line.split()) == 1)
+        if not (says or near or spoken or listed or " / " in line or _SAYS_KEY.search(small) or _SAYS_CODE.search(small) or _SAYS_PIN.search(small)):
             continue
-        for start in range(0, max(1, len(line) - _LINE // 2), _LINE // 2):
-            if _said_on_the_line(line[start:start + _LINE], low[start:start + _LINE]):
-                return True
-    return False
+        begin = 0
+        for cut in [*(found.start() for found in _SENTENCE.finditer(line)), len(line)]:
+            near = near or bool((spoken or says and says.start() < begin) and _NEW_ONE.match(line, begin))
+            for start, end, sure in _hidden_in(line, small, begin, cut, bool(near), bool(listed)):
+                yield at + start, at + end, sure
+            near = (_SAYS_PASSWORD.search(small, begin, cut) or near and _ends_open(line[max(begin, cut - 40):cut])) and (
+                line.rstrip(" *_\r")[-1:] if cut == len(line) else " ")
+            begin = cut
+        spoken = 4 if says else max(0, spoken - 1)  # so long `new: ...` still means the password
+        if listed == _A_LIST and len(line.split()) == 1:
+            listed = 0  # the one value that was announced
+        if says and _ANNOUNCES.fullmatch(line) and (heading or line.rstrip(" *_\r").endswith(":")) and not _NO_LIST_OF.search(small):
+            listed = len(heading[1]) if heading else _A_LIST  # what is told below is one, until the next heading
+
+
+def _ends_open(text: str) -> bool:
+    """Whether a sentence stops where a value has to follow: `the good one is`."""
+    last = re.search(r"([^\W\d_]+)\W*\Z", text)
+    return text.rstrip(" *_\r")[-1:] == ":" or bool(last) and last[1].lower() in _LINKS
+
+
+def hide(text: str) -> str:
+    """The text as an assistant gets it: what looks like a password beside a word for one is not shown."""
+    shown, at = [], 0
+    for first, last, _sure in _hidden_places(text):
+        if first >= at:
+            shown += [text[at:first], HIDDEN]
+            at = last
+    return "".join([*shown, text[at:]]) if shown else text
+
+
+def is_not_saved(text: str) -> bool:
+    """Whether a new text is refused: it holds a credential, or a value that is surely a password.
+
+    A note that is there already is only shown without that value. A new one can still be said without it.
+    """
+    return holds_credential(text) or any(sure for _first, _last, sure in _hidden_places(text))
+
+
+def names_a_password(name: str) -> bool:
+    """Whether the name of a note says one: `Wifi password HERON2024.md`, and not `Reset password on web-prod-01.md`."""
+    small = name.replace("İ", "i").lower()
+    said = _SAYS_PASSWORD.search(small)
+    return bool(said) and any(
+        len(word) > 5 and sum(map(str.isdigit, word)) > 1 and sum(map(str.isalpha, word)) > 2 and _kind(word)
+        for word in re.split(rf"[\s/()\[\],;_{_WIDE}-]+|\.(?=\w+\Z)", name[said.end():]))
 
 
 def _pins(text: str) -> bool:
     for pin in _PIN.finditer(text):
+        if _UNIT.match(text, pin.end(2)) or _NUMBER_NAME.search(text, max(0, pin.start(2) - 24), pin.start(2)):
+            continue  # `the door code changes every 90 days`, `... when bus 4711 comes`
         # Six digits after "PIN" are also an Indian postal code, and one to three a pin of a chip.
         if not pin[0].lower().startswith(("pin", "पिन")) or len(pin[2]) > 3 and (len(pin[2]) != 6 or re.search(
                 r"(?i)atm|card|bank|upi|sim|phone|door|locker|debit", text[max(text.rfind("\n", 0, pin.start()) + 1, pin.start() - 40):pin.end()])):
@@ -361,8 +494,6 @@ def holds_credential(text: str) -> bool:
                                  for found in _BEARER.finditer(text)):
         return True
     if any(stem in small for stem in _STEMS) and _labelled(text, small):
-        return True
-    if _said(text, small):
         return True
     if _PIN_WORD.search(small) and _pins(text) or _NUMBERS.search(text) and _cards(text):
         return True

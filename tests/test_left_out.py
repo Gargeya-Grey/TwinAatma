@@ -95,6 +95,51 @@ class LeftOut(TempVaultCase):
         self.assertEqual(dispatch(api, "memory_search", {"query": "dentist"})["ranked"], [])
         self.assertIn(f"            {old['path']}\n", self.said())
 
+    def test_of_a_chain_of_values_only_a_missing_last_one_is_told(self):
+        """`doctor` looked at the next value, which is an old one too, and named each older note of a chain."""
+        api, rows = self.api(), []
+        for name in ("Heron", "Swan", "Otter"):
+            path = dispatch(api, "memory_capture", {"content": f"The dentist is Dr. {name}, since the autumn."})["path"]
+            rows.append({"path": path, "sha256": hashlib.sha256((self.vault / path).read_bytes()).hexdigest()})
+            if len(rows) > 1:
+                done = dispatch(api, "memory_supersede", {"path_or_id": rows[-2]["path"], "expected_sha256": rows[-2]["sha256"],
+                                                          "replacement_path_or_id": path, "replacement_sha256": rows[-1]["sha256"]})
+                self.assertTrue(done.get("ok"), done)
+        (self.vault / rows[1]["path"]).unlink()
+        self.assertNotIn("a newer note replaced it", self.said(), "the value of today is there")
+        (self.vault / "Projects").mkdir(exist_ok=True)
+        (self.vault / rows[2]["path"]).rename(self.vault / "Projects/teeth.md")
+        self.assertNotIn("a newer note replaced it", self.said(), "it was only moved")
+        (self.vault / "Projects/teeth.md").unlink()
+        self.assertIn(f"            {rows[0]['path']}\n", self.said())
+
+    def test_only_the_exact_name_is_a_file_of_instructions_or_a_folder_of_templates(self):
+        for rel in ("Tools/Claude.md", "Projects/app/CLAUDE.md", "Projects/app/AGENTS.md", "templates/letter.md"):
+            self.write(rel, "# Note\n\nThe quartzite stands in the hall.\n")
+        exact = "Templates" if (self.vault / "templates").samefile(self.vault / "Templates") else "templates"  # one folder on a Mac
+        found = {row["path"] for row in dispatch(self.api(), "memory_search", {"query": "quartzite"})["ranked"]}
+        said = self.said()
+        self.assertIn("Tools/Claude.md", found)
+        for rel in ("Projects/app/CLAUDE.md", "Projects/app/AGENTS.md"):
+            self.assertNotIn(rel, found)
+            self.assertIn(f"            {rel}\n", said)
+        self.assertNotEqual(f"{exact}/letter.md" in found, f"            {exact}/letter.md\n" in said)
+        self.assertRegex(said, r"\[INFO\] 2 not in memory: assistants read a file of this name")
+
+    def test_the_contract_of_the_toolkit_is_not_named_and_one_of_the_person_is(self):
+        self.assertNotIn("AGENTS.md\n", self.said())
+        (self.vault / "AGENTS.md").write_text("# My rules\n\nAlways answer in Hindi.\n", encoding="utf-8")
+        self.assertIn("            AGENTS.md\n", self.said())
+
+    def test_a_file_that_is_passed_over_is_not_named_when_its_name_is_withheld(self):
+        self.write("Concepts/gone.md", "# Gone\n\nWe sell the house in May.\n")
+        self.forget("Concepts/gone.md")
+        self.write("Templates/We sell the house in May.md", "# Pattern\n")
+        self.write("Projects/We sell the house in May.markdown", "# Pattern\n")
+        said = self.said()
+        self.assertNotIn("sell the house", said)
+        self.assertRegex(said, r"2 note\(s\) whose name holds")
+
     @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs file permissions")
     def test_a_closed_folder_and_a_link_are_named(self):
         self.write("Closed/note.md", "# N\n\nquartzite\n")

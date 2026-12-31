@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from knowledgeos import gate
+from knowledgeos.credentials import hide
 from knowledgeos.textio import atomic_create_bytes, atomic_write_bytes, read_keeping_bytes
 
 NOTICE = "Your profile (People/Self.md) was changed outside approval."
@@ -48,10 +49,10 @@ class Change(NamedTuple):
         A line that is gone from the profile is counted only: the person can have
         forgotten its text since.
         """
-        approved = Counter(_lines(self.approved or ""))
+        approved = Counter(_lines(hide(self.approved or "")))
         added = [line for _place, line in (Counter(_lines(readable)) - approved).elements()]
         told = {"notice": ASK, "not_approved": [_cut(line) for line in added[:NAMED_LINES]],
-                "removed_lines": sum((approved - Counter(_lines(self.current))).values())}
+                "removed_lines": sum((approved - Counter(_lines(hide(self.current)))).values())}
         if len(added) > NAMED_LINES:
             told["more_not_approved"] = len(added) - NAMED_LINES
         return told

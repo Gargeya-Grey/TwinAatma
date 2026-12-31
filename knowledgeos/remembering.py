@@ -27,7 +27,7 @@ from typing import NamedTuple, Union
 
 from knowledgeos import marks
 from knowledgeos.answers import current_of
-from knowledgeos.credentials import holds_credential
+from knowledgeos.credentials import hide, holds_credential, is_not_saved, names_a_password
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
@@ -809,8 +809,13 @@ class _SourceSignature(NamedTuple):
 
 @dataclass(frozen=True)
 class _AdmittedSource:
-    text: str
+    text: str  # as it is on the disk, for a program that writes the note again or compares it
     signature: _SourceSignature
+
+    @functools.cached_property
+    def shown(self) -> str:
+        """The text as an assistant and the index get it."""
+        return hide(self.text)
 
 
 @dataclass(frozen=True)
@@ -1635,6 +1640,10 @@ class RememberingPolicy:
             return "credential_pattern"
         return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
 
+    def name_reason(self, relative):
+        """Why a note is withheld for its name. Every answer says the name, so nothing in it can be hidden."""
+        return self.content_reason(relative) or ("credential_pattern" if names_a_password(relative) else None)
+
     def _holds_forgotten(self, text) -> bool:
         """Whether the text holds words of a forgotten one.
 
@@ -1669,7 +1678,7 @@ class RememberingPolicy:
         if not isinstance(found, _AdmittedSource):
             return found
         relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
-        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.content_reason(relative)
+        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.name_reason(relative)
         return _ExcludedSource(reason) if reason else found
 
     def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
@@ -1737,9 +1746,15 @@ class RememberingPolicy:
             return "changing"
         return raw, after
 
-    def read(self, path, *, historical=True):
+    def source(self, path, *, historical=True) -> _AdmittedSource | None:
+        """A note that may be given: its text on the disk, the text that is shown, and its digest."""
         observed = self._observe_source(path, historical=historical)
-        return observed.text if isinstance(observed, _AdmittedSource) else None
+        return observed if isinstance(observed, _AdmittedSource) else None
+
+    def read(self, path, *, historical=True):
+        """The text of a note as an assistant gets it. Who writes the note again takes `source(...).text`."""
+        found = self.source(path, historical=historical)
+        return found.shown if found else None
 
     def read_by_line(self, path):
         """``(text, lines left out)`` of the profile, or ``(None, 0)`` when nothing of it may be given.
@@ -1751,7 +1766,7 @@ class RememberingPolicy:
         if not isinstance(found, _AdmittedSource) or metadata_reason(found.text):
             return None, 0
         text = self._without_lines(found.text)
-        return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
+        return (None, 0) if text is None else (hide(text), found.text.count("\n") - text.count("\n"))
 
     def _correction_of(self, relative, sha256, text):
         """The correction of this note, wherever it lies now, or None. See `_Listed`."""
@@ -1959,6 +1974,11 @@ class RememberingPolicy:
                 self.admit(item)
         return value
 
+    def refuse_a_password(self, *texts):
+        """For words that are to be stored: they can still be said without the password. See `is_not_saved`."""
+        if any(isinstance(text, str) and is_not_saved(text) for text in texts):
+            raise PolicyError(WHY_REFUSED["credential_pattern"])
+
     def scrub(self, value):
         if isinstance(value, str):
             # A string on its way out is a piece of a note: a body, a snippet, a title.
@@ -2012,11 +2032,15 @@ class RememberingPolicy:
         return value
 
     def _row_is_excluded(self, row):
-        """A row stands for one thing. It goes when a text of its own is excluded."""
+        """A row stands for one thing. It goes when a text of its own is private or forgotten.
+
+        What looks like a credential takes the text away and not the row: a note that was read
+        without one is never dropped in silence because its passage reads otherwise.
+        """
         if isinstance(row, dict):
             return metadata_excludes(row) or any(
                 not isinstance(item, (list, tuple)) and self._row_is_excluded(item) for item in row.values())
-        return isinstance(row, str) and self.scrub(row) != row
+        return isinstance(row, str) and (row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")
 
     def _without_lines(self, text):
         """The text without its excluded lines, or ``None`` when that does not make it clean."""
@@ -2157,6 +2181,7 @@ def policy_boundary(method):
             if method.__name__ in SAVES:
                 supplied = signature.bind(self, *args, **kwargs).arguments
                 policy.require([value for key, value in supplied.items() if key != "self"])
+                policy.refuse_a_password(*(value for key, value in supplied.items() if key != "self"))
             result = method(self, *args, **kwargs)
             policy = RememberingPolicy(self.vault)
             return policy.require(result) if method.__name__ == "get_note" else policy.release(result)

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import math
 import sqlite3
 import unicodedata
@@ -409,8 +408,8 @@ def same_topic(api: Any, saved: str, words: str, questions: list[str]) -> list[d
     # A save that is sent twice can come after its note was corrected, and is not its own neighbour.
     others = [row for row in api._refresh_rows(near, words, other_words=questions, context=True) if row["path"] != saved]
     for row in api._quote(others[:_MOST_SAME], words, other_words=questions, context=True):
-        text = policy.read(api.vault / row["path"], historical=False)
-        if text is not None:
-            found.append({"path": row["path"], "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        source = policy.source(api.vault / row["path"], historical=False)
+        if source:
+            found.append({"path": row["path"], "sha256": source.signature.sha256,
                           **{key: row[key] for key in ("on", "from", "text") if row.get(key)}})
     return found

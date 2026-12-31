@@ -375,7 +375,8 @@ class _Imported:
             self.known = {}
             policy = RememberingPolicy(self.api.vault)
             for path in iter_notes(self.api.vault):
-                text = policy.read(path) or ""
+                source = policy.source(path)
+                text = source.text if source else ""
                 frontmatter, body = split_frontmatter(text) if "imported" in text[:4000] else ({}, "")
                 tags = frontmatter.get("tags")
                 if isinstance(tags, list) and "imported" in tags:

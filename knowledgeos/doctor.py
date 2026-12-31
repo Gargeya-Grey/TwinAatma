@@ -239,15 +239,17 @@ _NAMED = 20  # notes named for one reason
 
 
 def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
-    """What is not in memory, by reason: ``{reason: [(path, detail)]}``. Read-only.
+    """What no assistant gets, by reason: ``{reason: [(path, detail)]}``. Read-only.
 
     The reasons are those of `remembering.WHY_WITHHELD`, those of the walk itself
-    (`indexer._markdown_inventory`), and four of this module: ``unknown_mark`` (a privacy key
+    (`indexer._markdown_inventory`), and five of this module: ``unknown_mark`` (a privacy key
     with a word that is not known), ``template`` (a file of the person in the root
-    ``Templates/``), ``hidden_name`` (the name itself is withheld) and ``replaced_by_nothing``
-    (a newer note replaced it, and that one is gone).
+    ``Templates/``), ``hidden_name`` (the name itself is withheld), ``replaced_by_nothing``
+    (a newer note replaced it, and that one is gone) and ``hidden_word`` (the note is in memory, without
+    a word that looks like a password).
     """
     from knowledgeos import marks
+    from knowledgeos.answers import current_of
     from knowledgeos.data_ops import is_side_file
     from knowledgeos.indexer import _OTHER_MARKDOWN, _markdown_inventory, observe_sources
     from knowledgeos.parser import split_frontmatter
@@ -263,28 +265,35 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     # The contract that `init` puts into the main folder is nobody's note.
     passed = {rel: reason for rel, reason in passed.items() if reason != "instructions" or not _is_our_contract(vault / rel)}
     for rel, reason in {**names, **passed}.items():
-        found.setdefault("hidden_name" if policy.content_reason(rel) else reason, []).append((rel, ""))
+        found.setdefault("hidden_name" if policy.name_reason(rel) else reason, []).append((rel, ""))
     for path in paths:
-        source = policy._observe_source(path)
-        if isinstance(source, _AdmittedSource) or isinstance(source, _UnavailableSource) and source.reason == "gone":
+        source, rel, detail = policy._observe_source(path), path.relative_to(vault).as_posix(), ""
+        if isinstance(source, _AdmittedSource):
+            if source.shown != source.text:
+                lines = zip(source.text.split("\n"), source.shown.split("\n"))
+                found.setdefault("hidden_word", []).append((rel, f"line {next(n for n, (a, b) in enumerate(lines, 1) if a != b)}"))
             continue
-        rel, reason, detail = path.relative_to(vault).as_posix(), source.reason, ""
+        if isinstance(source, _UnavailableSource) and source.reason == "gone":
+            continue
+        reason = source.reason
         if reason == "marked":
             detail = marks.unknown_level(split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))[0]) or ""
             reason = "unknown_mark" if detail else reason
-        if reason not in {"marked", "forgotten"} and policy.content_reason(rel):
+        if reason not in {"marked", "forgotten"} and policy.name_reason(rel):
             reason = "hidden_name"
         found.setdefault(reason, []).append((rel, detail))
     observe_sources(vault)  # where each replaced note lies now
-    for rel, record in RememberingPolicy(vault).superseded.items():
-        if policy.read(vault / rel) is not None and policy.read(vault / record["replacement"]) is None:
+    replaced = RememberingPolicy(vault).superseded
+    for rel in replaced:
+        if policy.source(vault / rel) and not policy.source(vault / current_of(replaced, rel)):
             found.setdefault("replaced_by_nothing", []).append((rel, ""))
     shipped = {item.name for item in (toolkit_root() / "Templates").glob("*.md")}
-    for item in (vault / "Templates").rglob("*"):
+    patterns = [folder for folder in vault.iterdir() if folder.name == "Templates"]  # `templates` is another folder, also on a Mac
+    for item in (item for folder in patterns for item in folder.rglob("*")):
         rel = item.relative_to(vault).as_posix()
         if (item.name.lower().endswith((".md", *_OTHER_MARKDOWN)) and rel not in {f"Templates/{name}" for name in shipped}
                 and item.is_file() and not is_side_file(item)):
-            found.setdefault("hidden_name" if policy.content_reason(rel) else "template", []).append((rel, ""))
+            found.setdefault("hidden_name" if policy.name_reason(rel) else "template", []).append((rel, ""))
     return {reason: sorted(rows) for reason, rows in found.items()}
 
 
@@ -421,6 +430,12 @@ def _check_left_out(vault: Path) -> None:
     if left_out:
         print(f"  [WARNING] {left_out} line(s) of your profile are withheld: they hold what looks like a key, or")
         print("            a text that you forgot. Take them out of People/Self.md.")
+    without_a_word = found.pop("hidden_word", [])
+    if without_a_word:
+        print(f"  [INFO] {len(without_a_word)} note(s) hold a word that looks like a password. An assistant gets the note without")
+        print("         that word. A real password belongs in a password manager. When it is none, take the word")
+        print("         \"password\" out of that line.")
+        _name(without_a_word)
     if not found:
         print("  [OK] No note is left out of memory.")
         return
@@ -435,18 +450,18 @@ def _check_left_out(vault: Path) -> None:
     if forgotten:
         print(f"  [OK] {forgotten} note(s) are forgotten.")
     if hidden:
-        print(f"  [WARNING] {hidden} note(s) whose name holds a forgotten text or a key are not in memory.")
+        print(f"  [WARNING] {hidden} note(s) whose name holds a forgotten text, a key or a password are not in memory.")
     own = {
         "unknown_mark": "a word after a privacy key is not known, so the note stays private. Use `private` or `public`",
         "template": "a file in Templates/ is a pattern for new notes. Move it to another folder when it is a note",
-        "instructions": "assistants read a file of this name in the main folder as instructions. Give a note another name",
+        "instructions": "assistants read a file of this name as instructions. Give a note another name",
         "copy_of_init": "`x.new.md` beside `x.md` is a copy that setup makes. Give a note another name",
         "program_folder": "it lies in a folder of a program. Move a note to another folder",
         "other_ending": "a note is a file that ends in `.md`. Rename it",
-        "replaced_by_nothing": "a newer note replaced it, and that one is gone or private. Tell an assistant what is true today",
+        "replaced_by_nothing": "a newer note replaced it, and that one is gone or private. Say to an assistant what is true today, and let it forget this one",
     }
     for reason, rows in found.items():
-        level = "INFO" if reason in {"template", "link", "copy_of_init", "program_folder"} else "WARNING"
+        level = "INFO" if reason in {"template", "link", "copy_of_init", "program_folder", "instructions"} else "WARNING"
         print(f"  [{level}] {len(rows)} not in memory: {own.get(reason) or WHY_WITHHELD[reason]}.")
         _name(rows)
 

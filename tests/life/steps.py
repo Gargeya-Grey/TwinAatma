@@ -117,11 +117,24 @@ def save_long_dull_text(w, rnd, data):
 
 @step(2)
 def save_a_secret(w, rnd, data):
+    """An entry with a `value` may be saved. Then the file holds it, and no answer gives it from now on."""
     secret = fresh(w, rnd, data, "credentials")
     before = w.notes()
-    answer = w.tool("memory_capture", content=rnd.choice(("", "", "İstanbul. ", "ﬁne: ")) + secret["text"])
-    if answer.get("ok") or w.notes() - before:
+    first = rnd.choice(("", "", "İstanbul.", "ﬁne:"))
+    answer = w.tool("memory_capture", content=first and first + ("\n\n" if secret["text"][0] in "#|" else " ") + secret["text"] or secret["text"])
+    if not answer.get("ok") and not w.notes() - before:
+        return
+    if "value" not in secret:
         raise Broken(5, f"a secret is saved: {secret['shape']}")
+    if not answer.get("ok") or secret["value"] not in w.read(answer["path"]):
+        raise Broken(3, "the save of a text with a password says ok, and the note holds another text")
+    w.secrets.append(secret["value"].rstrip("!"))
+    w.scan("the answer to the save", json.dumps(answer, ensure_ascii=False))
+    for index in w.vault.glob("knowledge_index.db*"):
+        if secret["value"].rstrip("!").encode() in index.read_bytes():
+            raise Broken(5, "the index holds a secret")
+    for tool, arguments in (("memory_get_note", {"path_or_id": answer["path"]}), ("memory_search", {"query": " ".join(secret["text"].split()[:4]), "limit": 50})):
+        w.tool(tool, **arguments)
 
 
 @step(2)
@@ -130,6 +143,8 @@ def save_what_looks_like_a_secret(w, rnd, data):
     answer = w.tool("memory_capture", content=text)
     if not answer.get("ok"):
         raise Broken(6, f"a harmless text is refused as a secret: {short(text, 60)}")
+    if "hidden" in answer:
+        raise Broken(6, f"a word of a harmless text is hidden: {short(text, 60)}")
 
 
 @step(3)
