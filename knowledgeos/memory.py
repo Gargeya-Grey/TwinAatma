@@ -1536,9 +1536,7 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         path = self._resolve_note(path_or_id)
         if not path:
             raise PolicyError("The reviewed source is unavailable; no memory changed.")
-        policy = RememberingPolicy(self.vault)
-        text = policy.read(path) or ""
-        others = policy.forget(path, expected_sha256)
+        others, its_own = RememberingPolicy(self.vault).forget(path, expected_sha256)
         try:
             with state_lock(self.vault):
                 save_state(self.vault, load_state(self.vault))
@@ -1546,13 +1544,16 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             return {"ok": False, "error": "Forgetting is durable; session-state scrubbing needs a retry.",
                     "forgotten": True, "source_preserved": True, "retryable": True, **others}
         # A summary of a chat can tell the same in other words, and nothing but a reader sees that.
-        frontmatter, body = split_frontmatter(text)
-        near = self._same_topic(path, str(frontmatter.get("title") or ""), answers.said(body), [])
+        with suppress(OSError, ValueError, sqlite3.Error):
+            self._ensure_index()
         named = {path for row in others.get("still_says", ()) for path in row["paths"]}
-        near = [row for row in near.get("same_topic", ()) if row["path"] not in named]
-        return {"ok": True, "forgotten": True, "source_preserved": True, **others, **({"same_topic": near} if near else {}),
-                **({"ask": "The notes in `still_says` and `same_topic` stay in memory. Read whether one of them tells the forgotten fact "
-                           "too. Then name it to the person, and ask whether to forget it as well."} if near or named else {})}
+        near = [row for row in self._same_topic(path, "", its_own, []).get("same_topic", ()) if row["path"] not in named]
+        ask = [*(["The notes in `still_says` and `same_topic` stay in memory. Read whether one of them tells the forgotten fact "
+                  "too. Then name it to the person, and ask whether to forget it as well."] if near or named else ()),
+               *(["Nobody gets the notes in `was_replaced_by_it`, for the forgotten one had replaced them. When one is true again, save its fact anew."]
+                 if "was_replaced_by_it" in others else ()),
+               "The profile stays as it is. When it tells the fact too, draft that section without the line with `memory_propose_self_update`."]
+        return {"ok": True, "forgotten": True, "source_preserved": True, **others, **({"same_topic": near} if near else {}), "ask": " ".join(ask)}
 
     @_memory_boundary
     def supersede(self, path_or_id: str, expected_sha256: str,

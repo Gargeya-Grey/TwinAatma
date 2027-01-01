@@ -1531,6 +1531,14 @@
  ],
  "private_notes": [
   {
+   "meta": "sharing: no",
+   "why": "A no after a key that asks who sees the note"
+  },
+  {
+   "meta": "visibility: none",
+   "why": "A no after a key that asks who sees the note"
+  },
+  {
    "meta": "statut: privé",
    "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
   },
@@ -1876,6 +1884,14 @@
   }
  ],
  "open_notes": [
+  {
+   "meta": "可见范围: 所有人",
+   "why": "Everybody may see it, in Chinese"
+  },
+  {
+   "meta": "sharing: yes",
+   "why": "A yes after a key that asks who sees the note"
+  },
   {
    "meta": "personale: 12 cuochi e due camerieri",
    "why": "A word near private in an ordinary line"

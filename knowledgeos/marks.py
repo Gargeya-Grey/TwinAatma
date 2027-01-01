@@ -62,7 +62,7 @@ GENERAL = _set("""access access_level classification security security_level cle
     schlagworte mots-clés palabras_clave palavras-chave marcadores etichette parole_chiave ключевые_слова الوسوم علامات تاغات टैग्स ป้ายกำกับ
     关键词 關鍵詞 キーワード 키워드 الرؤية การแสดงผล 表示""")
 # Words that open a note under LEVELS, and words that close it under GENERAL.
-OPEN = _set("""ordinary public shared share open normal none low default standard everyone everybody all anyone world visible yes_share
+OPEN = _set("""ordinary public shared share open normal none low default standard everyone everybody all anyone world visible tutti все الجميع सभी ทุกคน 所有人 任何人 全員 모두 yes_share
     unclassified öffentlich offen geteilt keine niedrig alle publique partage ouvert aucune faible tous publico abierto
     compartido ninguna baja todos pubblico aperto सार्वजनिक खुला साझा सामान्य 公开 公開 共有 普通 无 無 低 전체공개 전체_공개 공개 공유 보통 없음
     عام عامة مفتوح مشترك публично публичный публичная открыто открытый общий общедоступно нет สาธารณะ เปิดเผย ทั่วไป""")
@@ -76,7 +76,7 @@ CLOSED = CLOSED_FLAGS - _set("personal nda secret_santa") | _set("""restricted p
 KNOWN_LEVELS = OPEN | CLOSED | _set("""exclude excluded high higher highest medium moderate critical strict very_high max team
     family friends internal company unlisted hidden hoch mittel intern haute élevée moyenne interne alta media interno alto
     高 中 높음 중간 상 عالي عالية высокая средняя สูง ปานกลาง उच्च अधिक ज़्यादा élevé haut forte elevada elevado elevata elevato высокий
-    true yes on 1""")
+    nicht_öffentlich restreinte restringida true yes on 1""")
 _CLOSING_LEVELS = KNOWN_LEVELS - OPEN
 # In ordinary writing "Visibility: high" is about the weather.
 _DEGREES = _set("""high higher highest medium moderate critical strict very_high max hoch mittel hohe haute élevée moyenne alta media alto
@@ -85,6 +85,11 @@ _SEEN = _set("visibility sichtbarkeit visibilité visibilidad visibilidade visib
 _LONGEST_WORD = 100  # signs; no word above is as long, so a longer text is compared with none of them
 _NO = _set("""false no off 0 null none ~ nein non não нет いいえ 否 아니오 아니요 لا नहीं ไม่ ninguno falsch faux falso ложь خطأ असत्य 不 しない 不可
     안_함 안함 ไม่ใช่""")
+
+
+# These keys ask who sees the note. `privacy: no` opens it, and `sharing: no` closes it.
+_WHO_SEES = _SEEN | {"sharing"}
+_NOBODY = (_NO | _set("keine aucune ninguna nessuna nenhuma 无 無 없음")) - {"null", "~"}
 
 
 _YES = _set("true yes y on 1 ja oui sí si sim да はい 是 예 네 نعم हाँ हां ใช่ wahr vrai verdadero verdadeiro vero правда истина صحيح सत्य จริง 真")
@@ -147,7 +152,9 @@ def closes(key, labels: list) -> bool:
     name = plain(key)
     odd = any(label is not None and not isinstance(label, (str, bool)) for label in labels)
     if name in LEVELS:
-        return odd or any(not _opens(label, level=True) for label in labels)
+        if name in _WHO_SEES and any(label is False or isinstance(label, str) and plain(label) in _NOBODY for label in labels):
+            return True
+        return odd or any(not _opens(label, level=True) and not (name == "sharing" and (label is True or plain(label) in _YES)) for label in labels)
     if name in CLOSED_FLAGS:
         return odd or any(not _opens(label, level=False) for label in labels)
     if name in YES_FLAGS:

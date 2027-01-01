@@ -5,7 +5,9 @@ Lives in the package so the binary works on a data-only vault with no ``scripts/
 from __future__ import annotations
 
 import collections
+import contextlib
 import datetime
+import hashlib
 import os
 import re
 import sys
@@ -244,12 +246,12 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     """What no assistant gets, by reason: ``{reason: [(path, detail)]}``. Read-only.
 
     The reasons are those of `remembering.WHY_WITHHELD`, those of the walk itself
-    (`indexer._markdown_inventory`), and eight of this module: ``unknown_mark`` (a privacy key
+    (`indexer._markdown_inventory`), and ten of this module: ``unknown_mark`` (a privacy key
     with a word that is not known), ``template`` (a file of the person in the root
     ``Templates/``), ``hidden_name`` (the name itself is withheld), ``forgotten_too`` (a copy of a forgotten note, or the
-    note itself in another place), ``replaced_by_nothing`` (a newer note replaced it, and that one is gone), and three
+    note itself in another place), ``forgotten_changed`` (something was written into it later), ``replaced_by_nothing`` (a newer note replaced it, and that one is gone), and four
     for notes that are in memory: ``hidden_word`` (without a word that looks like a password), ``telling_name`` (its
-    name says such a word) and ``still_says`` (it says a sentence of a forgotten note that few others say).
+    name says such a word) and two for a sentence of a forgotten note: ``still_says`` (few others say it) and ``shares_a_line``.
     """
     from knowledgeos import marks
     from knowledgeos.answers import current_of
@@ -292,11 +294,15 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
             reason = "hidden_name"
         if reason == "forgotten" and rel not in policy.state["forgotten"]:
             reason = "forgotten_too"
+        elif reason == "forgotten":
+            with contextlib.suppress(OSError):  # a file that cannot be read is forgotten, and no more is known of it
+                if hashlib.sha256(path.read_bytes()).hexdigest() != policy.state["forgotten"][rel]["sha256"]:
+                    reason = "forgotten_changed"
         found.setdefault(reason, []).append((rel, detail))
     many = collections.Counter(sentence for said in shared.values() for sentence in said)
     for rel, said in shared.items():
-        if any(many[sentence] <= 3 for sentence in said):  # the people of a weekly meeting stand in more
-            found.setdefault("still_says", []).append((rel, ""))
+        if said:  # the people of a weekly meeting stand in more than three
+            found.setdefault("still_says" if any(many[sentence] <= 3 for sentence in said) else "shares_a_line", []).append((rel, ""))
     observe_sources(vault)  # where each replaced note lies now
     replaced = RememberingPolicy(vault).superseded
     for rel in replaced:
@@ -451,11 +457,14 @@ def _check_left_out(vault: Path) -> None:
         print("         that word. A real password belongs in a password manager. When it is none, take the word")
         print("         \"password\" out of that line.")
         _name(without_a_word)
-    still = found.pop("still_says", [])
+    still, line = found.pop("still_says", []), found.pop("shares_a_line", [])
     if still:
         print(f"  [INFO] {len(still)} note(s) say a sentence of a note that you forgot. They stay in memory, because they say")
         print("         more. When one tells what you wanted to forget, ask an assistant to forget it too.")
         _name(still)
+    if line:
+        print(f"  [INFO] {len(line)} other note(s) share a line with a note that you forgot, which more than three notes have, such as")
+        print("         who was present. They are not named here. To look for a fact in them, search for it.")
     telling = found.pop("telling_name", [])
     if telling:
         print(f"  [INFO] {len(telling)} note(s) have a name that says what looks like a password. Every answer says the")
@@ -470,17 +479,21 @@ def _check_left_out(vault: Path) -> None:
 
     # Counted, not named: this output is often pasted into a chat.
     marked, forgotten = len(found.pop("marked", ())), len(found.pop("forgotten", ()))
-    too, hidden = found.pop("forgotten_too", ()), found.pop("hidden_name", ())
+    too, changed, hidden = found.pop("forgotten_too", ()), found.pop("forgotten_changed", ()), found.pop("hidden_name", ())
     if marked:
         print(f"  [OK] {marked} note(s) carry a privacy marker, so assistants are not offered them.")
         print("       A note with a privacy key stays private unless its value is one of: ordinary,")
         print("       public, shared, open, normal, none, low, or a plain no (false, no, off, 0,")
         print("       null, ~, empty). Change the value to share a note.")
-    if forgotten or too:
-        print(f"  [OK] {forgotten + len(too)} note(s) are forgotten.")
+    if forgotten or too or changed:
+        print(f"  [OK] {forgotten + len(too) + len(changed)} note(s) are forgotten.")
     if too:
         print(f"       {len(too)} of them have the text of a forgotten note, or are that note in another place:")
         _name(_without_its_name(too))
+    if changed:
+        print(f"       {len(changed)} of them were changed after that, and stay forgotten. When such a file is about something else")
+        print("       now, give it another name:")
+        _name(_without_its_name(changed))
     if hidden:
         print(f"  [WARNING] {len(hidden)} not in memory: the name of the file holds a key or a password.")
         print("            Give the file another name. The name is not said here:")

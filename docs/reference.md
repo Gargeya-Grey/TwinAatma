@@ -89,17 +89,24 @@ more, not by its name and not by a question. This is what happens to your other 
 
 - **A copy goes too.** A note with the same text is forgotten with it, whatever its file name and its
   tags are, and whenever it was saved. Your assistant hears which ones these are. Another title, or a
-  line of your own in the metadata (`date: 2026-12-30`, `place: Pune`), makes another note. Without
-  these, two daily notes that say only "Ran 5 km." are copies.
+  line of your own in the metadata (`date: 2026-12-30`, `place: Pune`), makes another note. Lines that
+  TwinAatma writes too (`project`, `status`, `created`, `description`), the target of a link and a `#tag` do not. So
+  two daily notes that say only "Ran 5 km." are copies.
 - **The note stays forgotten when you tidy**: in another folder, under another name, with another
   tag. Two cases are a new note: you wrote the file yourself, and both renamed it and changed its
-  text; or you gave a copy another title or wrote something new into it.
+  text; or you gave a copy another title or wrote something new into it, and the forgotten file is still there.
+  When that file is gone, a file with its name that holds half of its sentences counts as the forgotten note.
 - **Every other note stays whole**, also when it holds a sentence of the forgotten one: the minutes
   of two meetings name the same people. Your assistant hears which notes say such a sentence,
-  the rarest sentence first, and asks you whether to forget them too. `twinaatma doctor` names them later.
+  the rarest sentence first, and asks you whether to forget them too. `twinaatma doctor` names them later,
+  when at most three notes say the sentence.
+- **Your profile stays as it is.** When it tells the fact too, your assistant drafts the change, and
+  [you decide](#how-a-change-to-your-profile-is-decided).
+- **What the forgotten note had replaced is not true again.** When "the rent is 950" had replaced "the rent is 900",
+  nobody gets either of them. Your assistant hears it. Tell it what is true now.
 - **An assistant does not save a forgotten sentence again**, as long as no other note says it. It
-  hears which sentence of the new text that is, and can save the rest. What you write into a file
-  yourself is in memory again.
+  hears which sentence of the new text that is, and can save the rest. What you write into another file
+  yourself is in memory again. The forgotten file stays forgotten, whatever you write into it, and `doctor` says so.
 
 In a text that an assistant wants to save, a sentence of the forgotten note is known again:
 
@@ -112,6 +119,7 @@ It is not known again:
 
 - in other words ("My home is in Pune" for "I live in Pune")
 - inside a longer sentence, when it has fewer than five words ("We had dinner") or stood beside other words on its line ("Mira: Maya lives upstairs")
+- three words behind a name ("Mira: Lena is pregnant" for "Lena is pregnant")
 - two words ("Next steps"), a title or a heading of fewer than five words and a table cell of fewer than four, when the note holds something longer
 - a line of a template, and a sentence that another of your notes says
 - the name of a client or a person on a page of their own or in a list ("Client: IBM India Ltd")
@@ -120,6 +128,9 @@ A summary of a chat can tell the same fact in other words. So your assistant als
 are nearest to the forgotten one.
 
 Forgetting has no undo. To bring a fact back, say it in other words.
+
+Until version 0.6.3 a note was also kept back when it only held one sentence of a forgotten one. After the update it is whole
+again, and that sentence with it. Run `twinaatma doctor` once: it names such notes.
 
 ## Private notes
 
@@ -137,6 +148,7 @@ word of these languages, and use the English mark when yours is missing there.
 
 After a key about privacy, only these words open a note: `ordinary`, `public`, `shared`, `open`,
 `normal`, `none`, `low` and the like, or a plain no (`false`, `no`, `off`, `0`, `null`, `~`, empty).
+`visibility` and `sharing` ask who sees the note, so there a no or `none` keeps it private.
 A word that the toolkit does not know keeps the note private, and `twinaatma doctor` names it.
 
 A note also stays private when its metadata has a form that the toolkit does not read (a

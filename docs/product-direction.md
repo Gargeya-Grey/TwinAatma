@@ -835,6 +835,14 @@ checks shared the idea of the code.
   "We had dinner" does not refuse "We had dinner with Jonas".
 - **The simulator had the fault too.** Its record struck every note that repeated a forgotten sentence, so no life could report one. It now keeps them, and the
   step `forget_one_of_a_series` writes minutes, mails and diaries in four languages. It found a fault of the repair on its first day.
+- **A few words are looked for in two ways.** "We had dinner" in a new text is not refused inside a longer sentence. But a note in memory with "Mira says that
+  Lena is pregnant" does tell "Lena is pregnant", so the assistant hears of that note, and may save the sentence again while the note is there. One function answers both, with a
+  word for which one is asked (`said_in(..., anywhere=True)`). The random lives found it: the title that is cut from a long sentence stood alone in no other note, and the save was refused.
+- **The answer to forgetting speaks of the places that forgetting does not reach.** The profile stays, and the assistant is told each time to draft the section without the line. That is no
+  guess by words: it has the profile before it and can judge. A value that the forgotten note had replaced is named too, because nobody gets it and nobody was told.
+- **The nearest notes are looked for with what only the forgotten note says.** With its whole text, twelve minutes with the same people and nearly the same title stood before the diary that told the secret.
+- **`sharing` and `visibility` ask who sees the note**, so there a no or `none` keeps it back. Until 0.6.3 a no opened every such key, so `sharing: no` gave the note and `sharing: yes` withheld it.
+- **A number in a document that moves with every sentence of a tool is rounded.** "2,145 words at the start" was wrong one commit later.
 - **The marks in twelve languages are a written table** ([private-marks.md](private-marks.md)), and the table is the test. The reference had promised "the usual words" in
   these languages, and 35 of 132 pairs of a kind of mark and a language did nothing. Each test list had been written from the code. This one
   was written by a model that had not seen it: 265 of its 528 wordings failed at the first contact, 17 do now, on purpose (`status: closed`, `publish: no`).

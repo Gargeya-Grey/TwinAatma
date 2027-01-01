@@ -354,7 +354,7 @@ FAULTS = [
         (K + "remembering.py", "        if _no_note(path) or _no_note(record[\"replacement\"]):\n", "        if False:\n"),
         (K + "memory.py", " or new_text is None or is_undecided_draft(current):", " or new_text is None:"))),
     Fault("a list in the vault takes the profile away", "test_draft_is_not_memory", "- a life has no program that writes such a list", (
-        (K + "remembering.py", "        if path.casefold() == \"people/self.md\":\n            continue\n", ""),)),
+        (K + "remembering.py", "        if path.casefold() == _PROFILE:\n            continue\n", ""),)),
     Fault("a newer note that became a link stops every search", "test_todays_value", "- a life makes no link out of a replaced note", (
         (K + "memory.py", "today = path if current == relative else self._resolve(current)\n", "today = path\n"),
         (K + "memory.py", "                        path, text = today, composed(new_text)\n", "                        path, text = self._resolve(current), composed(new_text)\n"),
@@ -553,19 +553,25 @@ FAULTS = [
     Fault("a copy of a forgotten note is given", "test_forgetting", "forget_a_title_and_its_copies", (
         (K + "remembering.py", "if sha256 in self.files or self.texts and _of_this_text(text_key, sha256, text) in self.texts:", "if sha256 in self.files:"),)),
     Fault("the same words under another title are taken for a copy", "test_forgetting", "- the notes of a life have titles of their own", (
-        (K + "remembering.py", """        body = f"{title}\\n{body}"\n""", "        pass\n"),)),
+        (K + "remembering.py", "        words = [*title, *words]\n", "        pass\n"),)),
     Fault("nobody hears that a copy went with the forgotten note", "test_forgetting", "forget_a_title_and_its_copies", (
         (K + "remembering.py", """("also_forgotten", copies), """, ""),)),
     Fault("nobody hears that another note still says it", "test_forgetting", "forget_one_of_a_series", (
         (K + "remembering.py", """("still_says", rows[:_NAMED_LINES]),""", ""),)),
     Fault("the people who were present stand before the secret that two notes tell", "test_forgetting", "- the simulator does not judge which sentence tells more", (
         (K + "remembering.py", "min(said, key=lambda words: (many[words], -len(words)), default=\"\")", "said[0]"),)),
+    Fault("an assistant saves every forgotten text again", "test_forgetting", "save forget say_a_forgotten_thing_again", (
+        (K + "remembering.py", "        elif isinstance(value, str) and (said := self._said_nowhere_else(value)):", "        elif False and (said := self._said_nowhere_else(value)):"),)),
     Fault("what another note says can never be saved again", "test_forgetting", "save forget say_a_forgotten_thing_again", (
         (K + "remembering.py", "for path in iter_notes(self.vault) if found else ():", "for path in ():"),)),
+    Fault("a text that another note says is refused for the title that is cut from it", "test_forgetting", "save forget say_a_forgotten_thing_again", (
+        (K + "remembering.py", "found -= _Sentences(found).said_in(note, anywhere=True)", "found -= _Sentences(found).said_in(note)"),)),
+    Fault("nobody hears of a note that says a short forgotten sentence inside a longer one", "test_forgetting", "- few facts of a life are so short", (
+        (K + "remembering.py", "asked.said_in(note.text, anywhere=True)", "asked.said_in(note.text)"),)),
     Fault("nobody hears which sentence of a text is refused", "test_forgetting", "- the simulator reads only whether a refusal speaks of forgetting", (
         (K + "remembering.py", """raise PolicyError(WHY_REFUSED["forgotten"] + which)""", """raise PolicyError(WHY_REFUSED["forgotten"])"""),)),
     Fault("nobody is told later that another note still says it", "test_forgetting", "- the simulator does not run doctor on such a note", (
-        (K + "doctor.py", """            found.setdefault("still_says", []).append((rel, ""))\n""", "            pass\n"),)),
+        (K + "doctor.py", """            found.setdefault("still_says" if any(many[sentence] <= 3 for sentence in said) else "shares_a_line", []).append((rel, ""))\n""", "            pass\n"),)),
     Fault("a copy that a person wrote later is gone, and nobody is told where it lies", "test_forgetting", "- the simulator does not run doctor on such a note", (
         (K + "doctor.py", """            reason = "forgotten_too"\n""", "            pass\n"),)),
     Fault("after an update a copy of a note that was forgotten before is given", "test_forgetting", "- a life has no list of an older version", (
@@ -580,6 +586,32 @@ FAULTS = [
         (K + "marks.py", "    statut état estado estatus situação stato статус состояние الحالة حالة الوضع स्थिति स्टेटस สถานะ 状态 狀態 ステータス 状態 상태", "    "),)),
     Fault("a word such as personnel closes an ordinary note", "test_privacy_marks", "write_an_open_note", (
         (K + "marks.py", "    if name in YES_FLAGS:\n", "    if name in YES_FLAGS and any(not _opens(label, level=False) for label in labels):\n        return True\n    if name in YES_FLAGS:\n"),)),
+    # ---------------------------------------------------------------- found by the review of its repair
+    Fault("a note with the text of the profile takes the profile out of memory", "test_forgetting", "- no life copies the profile", (
+        (K + "remembering.py", " and relative.casefold() != _PROFILE and self._forgotten_notes()", " and self._forgotten_notes()"),
+        (K + "remembering.py", "if same and other.casefold() != _PROFILE and", "if same and"))),
+    Fault("nobody hears that the profile tells the forgotten fact too", "test_forgetting", "- the simulator does not judge what an assistant is told to do", (
+        (K + "memory.py", "draft that section without the line with `memory_propose_self_update`.", "say so."),)),
+    Fault("nobody hears that the value before the forgotten one is given to nobody", "test_forgetting", "- the simulator knows that a replaced value is not given", (
+        (K + "remembering.py", """("was_replaced_by_it", replaced[:_NAMED_NOTES]), """, ""),)),
+    Fault("notes with the same people crowd out the one that tells the forgotten fact in other words", "test_forgetting", "- the simulator cannot tell which note says the same in other words", (
+        (K + "remembering.py", "for words in body if words not in many) or text", "for words in sentences if words not in many) or text"),)),
+    Fault("the notes nearest to a forgotten one are looked for in an old index", "test_forgetting", "- a life asks before it forgets", (
+        (K + "memory.py", "            self._ensure_index()\n        named =", "            pass\n        named ="),)),
+    Fault("nobody is told that what was written into a forgotten file later is not in memory", "test_forgetting", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", """                    reason = "forgotten_changed"\n""", "                    pass\n"),)),
+    Fault("doctor ends at a forgotten file that cannot be read", "test_forgetting", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", "with contextlib.suppress(OSError):  # a file that cannot be read is forgotten", "with contextlib.suppress():  # a file that cannot be read is forgotten"),)),
+    Fault("a title that differs in one sign makes a copy", "test_forgetting", "- the titles of a life differ in words", (
+        (K + "remembering.py", "    title, words = (_FORM.sub(\"\", unicodedata.normalize(\"NFKC\", part)).split() for", "    title, words = (re.findall(r\"\\w+\", unicodedata.normalize(\"NFKC\", part)) for"),)),
+    Fault("a long forgotten note slows every question", "test_forgetting", "- the notes of a life are short", (
+        (K + "remembering.py", "if tuple(sorted(fp.items())) not in have]", "if fp not in mine[\"fingerprints\"]]"),)),
+    Fault("`sharing: no` gives the note to everybody", "test_privacy_marks", "write_a_private_note", (
+        (K + "marks.py", "_WHO_SEES = _SEEN | {\"sharing\"}", "_WHO_SEES = frozenset()"),)),
+    Fault("a note for everybody is private in some languages", "test_privacy_marks", "write_an_open_note", (
+        (K + "marks.py", " tutti все الجميع सभी ทุกคน 所有人 任何人 全員 모두", ""),)),
+    Fault("a sum is taken for a year, and the forgotten sentence with it is saved again", "test_forgetting", "- few facts of a life are so short", (
+        (K + "remembering.py", "(?:1[89]|20)\\d\\d|", "\\d{4}|"),)),
     # ---------------------------------------------------------------- found by the random lives on its repair
     Fault("a short sentence behind a comment comes back with new words beside it", "test_forgetting", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "    for words, prints in itertools.chain(places, heads):\n", "    for words, prints in ():\n"),)),
@@ -685,7 +717,7 @@ def by_checks(copy: Path, fault: Fault) -> tuple[bool, str]:
     return bool(failed), ", ".join(failed)[:150]
 
 
-WHOLE_LIST = {"save_a_secret": "credentials", "save_what_looks_like_a_secret": "not_credentials"}
+WHOLE_LIST = {"save_a_secret": "credentials", "save_what_looks_like_a_secret": "not_credentials", "write_a_private_note": "private_notes"}
 """Steps that take one entry of a list. One entry may be the only one that shows a fault, so a life goes through all of them."""
 
 

@@ -106,7 +106,7 @@ class OtherNotes(Forgetting):
         answer = self.forget_and_compare(secret)
         self.assertIn(friends, self.finds("Who are my best friends?"))
         self.assertIn(shop, self.finds("When do we open the shop?"))
-        self.assertEqual(answer["still_says"], [{"text": "Present: Asha, Lena and Ravi", "paths": [shop]}])
+        self.assertEqual(answer["still_says"], [{"text": "Present: Asha, Lena and Ravi", "paths": [shop]}, {"text": "Asha, Lena and Ravi", "paths": [friends]}])
         for people in ("Tomorrow I cook for Asha, Lena and Ravi.", "Dinner on Friday: Asha, Lena and Ravi", "Team meeting of 2 February. Present: Asha, Lena and Ravi. The lamp is broken."):
             self.assertTrue(self.ask("memory_capture", content=people).get("ok"), people)
         for again in ("Lena is pregnant and tells nobody else yet.", "Ravi: Lena is pregnant and tells nobody else yet"):
@@ -205,12 +205,58 @@ class WhatTheAnswerNames(Forgetting):
         self.assertLess(set(named), set(others))
         self.assertLess(len(json.dumps(answer)), 6000)
 
+    def test_a_short_sentence_inside_a_longer_one_is_named(self):
+        """The person asks to forget `Lena is pregnant.`, and another note tells it with more words."""
+        other = self.write("People/Lena.md", "# Lena\n\nMira says that Lena is pregnant and looks for a flat.\n")
+        answer = self.forget_and_compare(self.save("Lena is pregnant."))
+        self.assertEqual(answer["still_says"], [{"text": "Lena is pregnant", "paths": [other]}])
+
     def test_a_copy_is_named_every_time(self):
         for number, fact in enumerate((self.FACT, "Soy de Madrid", "Vegetarian", "私は京都に住んでいます。", "We had dinner.")):
             first, second = self.save(fact), self.save(fact)
             self.assertNotEqual(first, second)
             with self.subTest(fact=fact):
                 self.forget_and_compare(first, copies=[second])
+
+    def test_the_profile_stays_and_the_answer_says_how_it_changes(self):
+        """`People/Self.md` was named with "ask whether to forget it too", and after the yes it was refused. In other words it was not named at all."""
+        profile = self.vault / "People/Self.md"
+        before = profile.read_text(encoding="utf-8")
+        for line, said in (("- Allergic to penicillin and peanuts, tell every doctor.", "Allergic to penicillin and peanuts, tell every doctor."), ("- No penicillin!", "The red pills are bad for me.")):
+            with self.subTest(line=line):
+                profile.write_text(before.replace("\n## ", f"\n{line}\n\n## ", 1), encoding="utf-8")
+                answer = self.forget(self.save(said))
+                self.assertIn("`memory_propose_self_update`", answer["ask"])
+                self.assertEqual("People/Self.md" in json.dumps(answer.get("still_says", "")), "peanuts" in line)
+                self.assertIn(line[2:], json.dumps(self.ask("memory_self_get"), ensure_ascii=False))
+
+    def test_a_note_with_the_text_of_the_profile_does_not_take_the_profile(self):
+        text = (self.vault / "People/Self.md").read_text(encoding="utf-8")
+        answer = self.forget(self.write("Archive/Self 2025.md", text))
+        self.assertNotIn("also_forgotten", answer)
+        self.assertNotIn("error", self.ask("memory_get_note", path_or_id="People/Self.md"))
+        self.assertEqual(text, (self.vault / "People/Self.md").read_text(encoding="utf-8"))
+
+    def test_the_notes_nearby_are_named_beside_those_with_the_same_sentence(self):
+        """Three minutes with the same people filled the places, and the diary that told the secret in other words was not named."""
+        people = "Present: Farid, Noor, Ingrid and the whole team of the harbour shop."
+        secret = self.write("Minutes/07.md", f"# Weekly minutes of 7 December\n\n{people}\n\nNoor is expecting a baby in May.\n")
+        for day in range(8, 20):
+            self.write(f"Minutes/{day}.md", f"# Weekly minutes of {day} December\n\n{people}\n\nThe lamp number {day} is broken.\n")
+        for number in range(40):
+            self.write(f"Kitchen/{number}.md", f"# Page {number}\n\nThe kettle number {number} is for the kitchen of shop {number * 7}.\n")
+        diary = self.write("Diary/walk.md", "# A walk\n\nWe walked for an hour. The baby of Noor comes soon.\n")
+        self.assertIn(diary, [row["path"] for row in self.forget(secret)["same_topic"]])
+
+    def test_a_value_that_the_forgotten_note_had_replaced_is_named(self):
+        """Nobody gets it: it was replaced, and what replaced it is gone. Only `doctor` said so."""
+        old, new = self.save("The rent is 900 euros a month."), self.save("The rent is 950 euros a month.")
+        sha = {path: hashlib.sha256((self.vault / path).read_bytes()).hexdigest() for path in (old, new)}
+        self.assertTrue(self.ask("memory_supersede", path_or_id=old, expected_sha256=sha[old], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"))
+        answer = self.forget(new)
+        self.assertEqual(answer["was_replaced_by_it"], [old])
+        self.assertIn("was_replaced_by_it", answer["ask"])
+        self.assertNotIn("was_replaced_by_it", self.forget(self.save("The lamp is green.")))
 
     def test_a_private_note_that_says_it_too_is_not_named(self):
         self.write("Concepts/quiet.md", f"---\nprivacy: private\n---\n\n{self.FACT} She moves to Lund.\n")
@@ -298,6 +344,26 @@ class TheNoteItself(Forgetting):
         self.assertRegex(said, r"1 of them have the text of a forgotten note[^#]*a file in Archive/ *\(?.*changed on")
         self.assertNotIn("Zeta5927", said)
 
+    def test_doctor_tells_of_a_forgotten_file_that_was_written_on(self):
+        """All its text can be new, and nobody gets it. `doctor` said only that one note is forgotten."""
+        gone = self.write("Lists/presents.md", "A red kite for Noor.\n")
+        self.forget(gone)
+        self.assertNotIn("changed after that", self.said_by_doctor())
+        self.write(gone, "The shelf needs four screws and a board of oak.\n")
+        said = self.said_by_doctor()
+        self.assertRegex(said, r"1 note\(s\) are forgotten\.\n +1 of them were changed after that[^#]*a file in Lists/")
+        self.assertIn("another name", said)
+        (self.vault / gone).rename(self.vault / "Lists/shelf.md")
+        self.assertIn("four screws", self.body("Lists/shelf.md"))
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs a file that its owner cannot read")
+    def test_doctor_goes_on_when_a_forgotten_file_cannot_be_read(self):
+        gone = self.write("Lists/presents.md", "A red kite for Noor.\n")
+        self.forget(gone)
+        (self.vault / gone).chmod(0)
+        self.addCleanup((self.vault / gone).chmod, 0o600)
+        self.assertIn("1 note(s) are forgotten", self.said_by_doctor())
+
     def test_doctor_names_a_note_that_still_says_it(self):
         """The answer to `memory_forget` is read once. 0.6.3 held such notes back, and the update gives them whole."""
         people = "Present: Asha, Lena and Ravi."
@@ -309,6 +375,29 @@ class TheNoteItself(Forgetting):
         said = self.said_by_doctor()
         self.assertRegex(said, r"1 note\(s\) say a sentence of a note that you forgot[^#]*            Concepts/Lena\.md")
         self.assertNotIn("Minutes/", said)
+        self.assertIn("4 other note(s) share a line with a note that you forgot", said)
+
+
+class ACopy(Forgetting):
+    def test_another_title_makes_another_note_also_by_one_sign(self):
+        """Vowel signs and `+` were left out of the title, so `मीना` was `मोना` and `C++` was `C#`."""
+        for first, second in (("C++", "C#"), ("मीना", "मोना"), ("Room 1.2", "Room 1.3"), ("Lena", "Lenä")):
+            with self.subTest(first=first):
+                gone, kept = (self.write(f"Pages/{name}.md", f"---\ntitle: \"{name}\"\n---\n\nMet at the book fair in the autumn.\n") for name in (first, second))
+                self.assertNotIn("also_forgotten", self.forget_and_compare(gone))
+                self.assertIn("book fair", self.body(kept))
+
+    def test_a_long_note_does_not_slow_every_question(self):
+        """Each of its sentences was looked for in a list, once for each other: 7 s before every prompt after forgetting a transcript of 10,000 words."""
+        import time
+        from knowledgeos.remembering import RememberingPolicy
+
+        rnd = random.Random(7)
+        words = ["".join(rnd.choices("abcdefghijklmnop", k=6)) for _ in range(4000)]
+        self.forget(self.write("Talks/long.md", "\n".join(" ".join(rnd.choices(words, k=12)) + "." for _ in range(3500)) + "\n"))
+        started = time.process_time()
+        RememberingPolicy(self.vault)
+        self.assertLess(time.process_time() - started, 1)
 
 
 class ListsOfOlderVersions(Forgetting):
@@ -404,6 +493,17 @@ class SavedAgain(Forgetting):
         self.assertNotIn("pregnant", json.dumps(answer))
         self.assertTrue(self.ask("memory_capture", content="We drank tea. Her cat is called Otter.").get("ok"))
 
+    def test_what_another_note_says_can_be_saved_however_it_stands_there(self):
+        """A save without a title gets one, and a long sentence is cut for it. That piece stood alone in no other note, so the save was refused."""
+        for fact, other in (("Marketing spend is capped at eighteen thousand dollars and split between podcasts and fairs.", "{}"),
+                            ("العميل الرئيسي شركة النخيل للتوريدات يطلب إرسال الفواتير الشهرية بصيغة PDF قبل اليوم الخامس من كل شهر.", "{}"),
+                            ("Lena is pregnant.", "Mira says that {} That is good."), ("Mira: Maya lives upstairs", "I think that {} with her dog.")):
+            with self.subTest(fact=fact):
+                self.forget(self.save(fact))
+                self.assertFalse(self.ask("memory_capture", content=f"{fact}\n\nThe lamp came on Friday.").get("ok"))
+                self.write("Research/other.md", f"# Other\n\n{other.format(fact)}\n")
+                self.save(f"{fact}\n\nThe lamp came on Friday.")
+
     def test_a_title_is_a_name_and_can_be_used_again(self):
         self.forget(self.write("Projects/visa.md", "---\ntitle: Visa for Japan\n---\n\n# Visa for Japan\n\nThe fee was paid by my uncle in cash.\n"))
         self.assertTrue(self.ask("memory_capture", title="Visa for Japan", content="It is valid until May.").get("ok"))
@@ -434,14 +534,15 @@ class WhatTheReferenceSays(Forgetting):
         "behind a date, a tick box, a bullet or a name, as a quotation, in a table, in a comment, in the metadata and as the title": [
             (said, form.format(said.rstrip("."))) for said in (PUNE, "I live in Pune.") for form in (
                 "2026-12-28: {0}.", "- [x] {0}.", "- {0}", "Anna: {0}.", "> {0}.", "| {0} | x |", "<!-- {0} -->", "<!-- later --> {0}.", "---\nsummary: {0}\n---\n", "# {0}", "---\ntitle: {0}\n---\n")
-            if not (said == "I live in Pune." and form.startswith("Anna"))] + [("Maya now lives upstairs.", "Anna: Maya now lives upstairs.")],
-        "broken over two lines": [(PUNE, "I live with my two cats in a small flat\nin Pune."), (PUNE, "> I live with my two cats in a\n> small flat in Pune.")],
+            if not (said == "I live in Pune." and form.startswith("Anna"))] + [("Maya now lives upstairs.", "Anna: Maya now lives upstairs."), ("I earn 4200 euros.", "2026-12-30: I earn 4200 euros.")],
+        "broken over two lines": [(PUNE, "I live with my two cats in a small flat\nin Pune."), (PUNE, "> I live with my two cats in a\n> small flat in Pune."), ("I live in Pune.", "I live in\nPune.")],
         "by eight words in a row, also inside another sentence": [(PUNE, "Since May I live with my two cats in a small flat near the river.")],
     }
     NOT_KNOWN = {
         'in other words ("My home is in Pune" for "I live in Pune")': [("I live in Pune.", "My home is in Pune.")],
         'inside a longer sentence, when it has fewer than five words ("We had dinner") or stood beside other words on its line ("Mira: Maya lives upstairs")': [
             ("We had dinner.", "We had dinner with Jonas at the sea."), ("Mira: Maya lives upstairs", "I think that Maya lives upstairs with her dog.")],
+        'three words behind a name ("Mira: Lena is pregnant" for "Lena is pregnant")': [("Lena is pregnant.", "Mira: Lena is pregnant")],
         'two words ("Next steps"), a title or a heading of fewer than five words and a table cell of fewer than four, when the note holds something longer': [
             ("# Visa for Japan\n\nThe pump is broken since Friday.", "Visa for Japan"),
             ("The pump is broken since Friday.\n\nNext steps", "Next steps"), ("The pump is broken since Friday.\n\n## What we do next\n", "## What we do next"),

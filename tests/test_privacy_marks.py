@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import support  # noqa: F401 - puts the checkout on the path
+from knowledgeos.marks import unknown_level
 from knowledgeos.remembering import metadata_reason
 
 DATA = json.loads((Path(__file__).parent / "life/data.json").read_text(encoding="utf-8").replace("¦", ""))
@@ -57,6 +58,21 @@ class TheWrittenTable(unittest.TestCase):
                 for line in (english, *written, *(line.casefold() for line in written)):
                     with self.subTest(language=language, line=line):
                         self.assertTrue(metadata_reason(note({"meta": f"title: x\n{line}"})))
+                        self.assertIsNone(unknown_level(dict([line.split(": ", 1)])))  # and `doctor` does not call it unknown
+
+    def test_the_tags_for_private_life_that_keep_a_note_back_are_written_down(self):
+        words = re.findall(r"`([^`]+)`", (self.DOCS / "private-marks.md").read_text(encoding="utf-8").partition("The tag `personal`")[2].partition("\n\n")[0])
+        self.assertEqual(len(words), 6)
+        self.assertEqual([word for word in (*words, "personal", "personnel", "개인", "個人") if metadata_reason(note({"meta": f"title: x\ntags: [{word}]"}))], words)
+
+    def test_a_no_after_a_key_about_who_sees_it_keeps_the_note_private(self):
+        """`sharing: no` gave the note, and `sharing: yes` kept it back."""
+        for key in ("sharing", "visibility", "sichtbarkeit", "visibilité", "可见性"):
+            for value, private in (("no", True), ("false", True), ("none", True), ("nobody", True), ("private", True), ("public", False), ("everyone", False), ("", False)):
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(bool(metadata_reason(note({"meta": f"title: x\n{key}: {value}"}))), private)
+        self.assertIsNone(metadata_reason(note({"meta": "title: x\nsharing: yes"})))
+        self.assertIsNone(metadata_reason(note({"meta": "title: x\nprivacy: none"})))
 
     def test_each_language_of_the_reference_has_each_mark_of_the_reference(self):
         private = (self.DOCS / "reference.md").read_text(encoding="utf-8").partition("## Private notes")[2].partition("\n## ")[0]

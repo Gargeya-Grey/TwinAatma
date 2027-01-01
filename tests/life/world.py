@@ -296,15 +296,15 @@ class World:
             if needle in plain:
                 raise Broken(4, f"{where} shows a question that an assistant wrote beside a fact")
 
-    def says_it(self, needle: str) -> str | None:
-        """A note that the person did not forget and that says this. Every other note stays whole, so an answer can quote it."""
+    def in_memory(self) -> dict[str, str]:
+        """Each note that is neither forgotten, nor a copy of a forgotten one, nor closed by the person, with its text."""
         gone = set(self.gone_notes.values())
-        for name in sorted(self.notes() - set(self.gone_notes) - set(self.closed)):
-            if name.lower().endswith(".md") and os.access(self.vault / name, os.R_OK):
-                text = self.read(name)
-                if flat(needle) in flat(text) and says(text) not in gone:
-                    return name
-        return None
+        names = [name for name in sorted(self.notes() - set(self.gone_notes) - set(self.closed)) if name.lower().endswith(".md") and os.access(self.vault / name, os.R_OK)]
+        return {name: text for name in names if says(text := self.read(name)) not in gone}
+
+    def says_it(self, needle: str) -> str | None:
+        """A note that the person did not forget and that says this, in its text or in its name. Every other note stays whole, so an answer can quote it."""
+        return next((name for name, text in self.in_memory().items() if flat(needle) in flat(f"{name}\n{text}")), None)
 
     def rows_are_true(self, where: str, answer) -> None:
         """Each note that any tool names: not one that was replaced, and marked when somebody else wrote it."""

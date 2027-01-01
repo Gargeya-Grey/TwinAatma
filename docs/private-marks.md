@@ -6,6 +6,9 @@ An AI model that had not seen the program wrote how people mark a note in each l
 
 Large and small letters and accents make no difference. A plain no opens a note again (`privat: nein`).
 
+The tag `personal` is no mark, because people file ordinary notes about their life under it. The usual tag for that in German (`privat`),
+Russian (`личное`), Hindi (`निजी`), Thai (`ส่วนตัว`), Chinese (`私密`) and Japanese (`プライベート`) is the word for private, so there it keeps the note back.
+
 ## German
 
 - `private: true`: `privat: true`, `privat: ja`, `privat: wahr`

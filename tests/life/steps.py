@@ -481,11 +481,11 @@ def say_a_forgotten_thing_again(w, rnd, data):
         raise Skip
     said, number = rnd.choice(w.gone), rnd.randrange(10**6)
     if rnd.random() < 0.3:
-        by_hand(w, f"Research/said again {number}.md", f"# Said again {number}\n\n{said}\n", f"said again {number}")
-    somebody = w.says_it(said)
+        by_hand(w, f"Research/said again {number}.md", f"# Said again {number}\n\n{rnd.choice(('{}', 'Mira says that {} That is true.')).format(said)}\n", f"said again {number}")
+    somebody, others = w.says_it(said), w.in_memory().values()
     answer = w.tool("memory_capture", content=f"{said}{'' if re.search(r'[.!?。！？।]$', said) else '.'} That is matter {number}.")
     if answer.get("ok"):
-        if not somebody and not any(repeats(w.read(name), [said]) for name in w.facts):
+        if not somebody and not any(repeats(text, [said]) for text in others):
             raise Broken(5, "a forgotten text is saved again")
         saved(w, answer, f"That is matter {number}", f"matter {number}", "a text that another note says")
     elif not re.search(r"(?i)forg", json.dumps(answer)):

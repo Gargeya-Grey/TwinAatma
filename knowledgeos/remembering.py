@@ -1107,7 +1107,7 @@ def _are_names(words):
     return all(word[0].isupper() for word in re.findall(r"[^\W_][\w'\u2019.-]*", words) if word.lower() not in _IN_NAMES)
 
 
-_WHEN = re.compile(r"\b(?:\d{4}|\d{1,2}[:.]\d\d)\b")  # a year or a time of day
+_WHEN = re.compile(r"\b(?:(?:1[89]|20)\d\d|\d{1,2}[:.]\d\d)\b")  # a year or a time of day
 # What stands around words without a meaning of its own: a tick box, the kind of a call-out, a sign of HTML for the form of a word.
 _MARKS = re.compile(r"(?<!\S)\[[ xX]\](?!\S)|\[![\w-]{1,20}\][-+]?|</?(?:b|i|u|s|a|em|strong|span|mark|code|small|sub|sup|del|ins|font|kbd)(?:\s[^<>]{0,200})?/?>", re.I)
 
@@ -1281,7 +1281,7 @@ class _Sentences:
         for kind, width, digest in prints:
             self.by_kind.setdefault((kind, width), set()).add(digest)
 
-    def _found(self, text):
+    def _found(self, text, anywhere):
         cuts = []
         # A list of 0.4 has words with the emphasis on them, and one of 0.6.3 words without their vowel signs.
         for cut in (_plain_words, _words, *(() if text.isascii() else (lambda part: _plain_words(part, _OLD_WORD), lambda part: _words(part, _OLD_WORD)))):
@@ -1290,8 +1290,8 @@ class _Sentences:
                 cuts.append(words)
         for units in map(_units, cuts):
             for (kind, width), digests in self.by_kind.items():
-                if kind != _ALONE:
-                    yield from ((kind, width, digest) for digest in _window_digests(units, kind, width) if digest in digests)
+                if kind != _ALONE or anywhere:
+                    yield from ((kind, width, digest) for digest in _window_digests(units, "words" if kind == _ALONE else kind, width) if digest in digests)
         # Only a text that holds the few words at all is asked whether they are said alone there.
         alone = {width: digests for (kind, width), digests in self.by_kind.items()
                  if kind == _ALONE and any(not digests.isdisjoint(_window_digests(_units(words), "words", width)) for words in cuts)}
@@ -1299,9 +1299,13 @@ class _Sentences:
             every = {digest: width for width, digests in alone.items() for digest in digests}
             yield from ((_ALONE, every[digest], digest) for digest in _said_alone(text, alone) if digest in every)
 
-    def said_in(self, text):
-        """The prints of the sentences that the text says."""
-        return set(self._found(text)) if self.by_kind else set()
+    def said_in(self, text, anywhere=False):
+        """The prints of the sentences that the text says.
+
+        ``anywhere``: also a few words that stand inside a longer sentence. A new text is not refused for those (`We had
+        dinner with Jonas`), but a note in memory with `Mira says that Lena is pregnant` does tell `Lena is pregnant`.
+        """
+        return set(self._found(text, anywhere)) if self.by_kind else set()
 
 
 def _name_said(relative):
@@ -1382,10 +1386,9 @@ def text_key(text):
 
     frontmatter, body = split_frontmatter(text)
     body = _TOP.sub("", answers.said(_FOOTER.sub("\n", _LINK.sub(r"\1\2", _INLINE_TAG.sub("", body)))))
-    title = " ".join(re.findall(r"\w+", str(frontmatter.get("title") or "").casefold()))
-    if title and not " ".join(re.findall(r"\w+", body[:2 * len(title) + 200].casefold())).startswith(title):
-        body = f"{title}\n{body}"
-    words = _FORM.sub("", unicodedata.normalize("NFKC", body)).split()
+    title, words = (_FORM.sub("", unicodedata.normalize("NFKC", part)).split() for part in (str(frontmatter.get("title") or ""), body))
+    if [word.casefold() for word in words[:len(title)]] != [word.casefold() for word in title]:
+        words = [*title, *words]
     own = sorted(f"{key}: {value}" for key, value in frontmatter.items() if value and not _ABOUT_THE_NOTE.fullmatch(marks.plain(key)))
     return _WHOLE_TEXT + hashlib.sha256("\0".join([*own, "", *words]).encode("utf-8", "surrogatepass")).hexdigest()[:48] if own or words else ""
 
@@ -1512,6 +1515,7 @@ def notes_seen(vault, notes):
 
 
 _LEARNED: set = set()  # the vaults whose older entries were looked at in this process, see `learn`
+_PROFILE = "people/self.md"  # no note: nothing but a yes of the person in a terminal changes what it says
 _NOWHERE = ".knowledgeos/gone/"  # before the name of a listed note that is not in the vault any more
 
 
@@ -1523,7 +1527,7 @@ def _no_note(path):
     """The profile and its drafts. No correction leads from or to them, and the profile is not forgotten."""
     from knowledgeos.search import is_undecided_draft
 
-    return path.casefold() == "people/self.md" or is_undecided_draft(path)
+    return path.casefold() == _PROFILE or is_undecided_draft(path)
 
 
 def _with_additions(own, copy):
@@ -1534,10 +1538,11 @@ def _with_additions(own, copy):
     """
     both = {**own, "forgotten": dict(own["forgotten"]), "superseded": dict(own["superseded"])}
     for path, record in copy["forgotten"].items():
-        if path.casefold() == "people/self.md":
+        if path.casefold() == _PROFILE:
             continue
         mine = both["forgotten"].setdefault(path, record)
-        added = [fp for fp in record["fingerprints"] if fp not in mine["fingerprints"]]
+        have = {tuple(sorted(fp.items())) for fp in mine["fingerprints"]}  # a long note has thousands
+        added = [fp for fp in record["fingerprints"] if tuple(sorted(fp.items())) not in have]
         if added:  # each computer forgot another version of the note
             both["forgotten"][path] = {**mine, "fingerprints": [*mine["fingerprints"], *added]}
     for path, record in copy["superseded"].items():
@@ -1859,7 +1864,7 @@ class RememberingPolicy:
         for path in iter_notes(self.vault) if found else ():
             note = self.read(path)
             if note is not None:
-                found -= _Sentences(found).said_in(note)
+                found -= _Sentences(found).said_in(note, anywhere=True)
                 if not found:
                     break
         return _Sentences(found) if found else None
@@ -1977,7 +1982,7 @@ class RememberingPolicy:
 
     def _is_forgotten(self, relative, sha256, text):
         """Whether this is a forgotten note in another place, or a copy of one."""
-        return bool(self.state["forgotten"]) and self._forgotten_notes().has(relative, sha256, text)
+        return bool(self.state["forgotten"]) and relative.casefold() != _PROFILE and self._forgotten_notes().has(relative, sha256, text)
 
     def _found_in(self, listed, relative, sha256, text):
         return listed.find(relative, _of_this_text(known_by, sha256, text)) if listed.may_hold(relative, _glance(sha256, text)) else None
@@ -2302,8 +2307,8 @@ class RememberingPolicy:
             raise PolicyError("The reviewed source cannot be read safely; no memory changed.") from None
 
     def _beside(self, relative, text, own):
-        """``(copies, shared, known)``: the notes with the same text, which other notes say a sentence of it, and
-        what all other notes are known by.
+        """``(copies, shared, known, its_own)``: the notes with the same text, which other notes say a sentence of it, what
+        all other notes are known by, and what only this one says.
 
         ``shared`` is {sentence: [path]}. No program can tell whether such a note tells the same fact, or only
         names the same people. So it stays, the assistant hears the sentence, and the person decides. Each note
@@ -2312,40 +2317,42 @@ class RememberingPolicy:
         from knowledgeos.indexer import iter_notes
 
         same, copies, known = text_key(text), [], set()
-        sentences = {}
-        for words, prints in (*((words, set(_sentence_prints(words))) for words, fewest in _heads(text) if _length(words) >= fewest), *_sentences(text)):
-            if prints and prints <= own:
-                sentences.setdefault(" ".join(words.split()), prints)
+        body = {" ".join(words.split()): prints for words, prints in _sentences(text) if prints and prints <= own}
+        heads = ((words, set(_sentence_prints(words))) for words, fewest in _heads(text) if _length(words) >= fewest)
+        sentences = {**{" ".join(words.split()): prints for words, prints in heads if prints and prints <= own}, **body}
         asked, says = _Sentences(own), {}
         for path in iter_notes(self.vault):
             other = path.relative_to(self.vault.resolve()).as_posix()
             note = self.source(path) if other != relative else None
             if note is None:
                 continue
-            if same and text_key(note.text) == same:
+            if same and other.casefold() != _PROFILE and text_key(note.text) == same:
                 copies.append(other)
                 continue
             known.update(known_by(note.text)["says"])
-            found = asked.said_in(note.text) | asked.said_in(_name_said(other))
+            found = asked.said_in(note.text, anywhere=True) | asked.said_in(_name_said(other), anywhere=True)
             if found:
                 says[other] = [words for words, prints in sentences.items() if prints & found]
         many = collections.Counter(words for said in says.values() for words in said)
         shared = {}
         for other, said in sorted(says.items()):
             shared.setdefault(min(said, key=lambda words: (many[words], -len(words)), default=""), []).append(other)
-        return sorted(copies), dict(sorted(shared.items(), key=lambda row: (many[row[0]], row[0]))), known
+        return sorted(copies), dict(sorted(shared.items(), key=lambda row: (many[row[0]], row[0]))), known, "\n".join(words for words in body if words not in many) or text
 
     def forget(self, path, expected):
-        """Forget one note and its copies. The answer names the copies, and which other notes share a sentence with it."""
+        """Forget one note and its copies. ``(answer, its_own)``: the answer names the copies, and which other notes share
+        a sentence with it. ``its_own`` is what no other note says, without the title: a note that tells the same in other words is near to
+        that, and `Weekly minutes` and the people who were present stand in each note of the series."""
         with self.lock():
             relative, text = self._reviewed(path, expected)
             record = self.signed["forgotten"].get(relative)
             if record is not None:
                 if record["sha256"] != expected:
                     raise PolicyError("A different source version was already forgotten; no memory changed.")
-                return {}
+                return {}, text
             own = _fingerprints(text, _prints_of_templates(self.vault))
-            copies, shared, says = self._beside(relative, text, own)
+            copies, shared, says, its_own = self._beside(relative, text, own)
+            replaced = sorted(old for old, entry in self.superseded.items() if entry["replacement"] == relative and self.source(self.vault / old))
             known, key = known_by(text), text_key(text)
             # A note that a person wrote is known in another folder by its name and by what no other note says.
             known["says"] = [said for said in known["says"] if said not in says]
@@ -2356,8 +2363,8 @@ class RememberingPolicy:
             })
             rows = [{"text": hide(_LIST_SIGNS.sub("", words))[:_LONGEST_LINE], "paths": paths[:_NAMED_NOTES], **({"more": len(paths) - _NAMED_NOTES} if len(paths) > _NAMED_NOTES else {})}
                     for words, paths in shared.items()]
-            return {name: found for name, found in (("also_forgotten", copies), ("still_says", rows[:_NAMED_LINES]),
-                                                    ("still_says_more", sum(map(len, list(shared.values())[_NAMED_LINES:])))) if found}
+            return {name: found for name, found in (("also_forgotten", copies), ("was_replaced_by_it", replaced[:_NAMED_NOTES]), ("still_says", rows[:_NAMED_LINES]),
+                                                    ("still_says_more", sum(map(len, list(shared.values())[_NAMED_LINES:])))) if found}, its_own
 
     def supersede(self, path, expected, replacement, replacement_expected):
         with self.lock():
