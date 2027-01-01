@@ -166,9 +166,10 @@ def record_outcome(vault: Path, review: OutcomeReview) -> dict:
     fields = review.fields()
     with RememberingPolicy(vault).lock() as policy:
         path = _source(vault, review.path)
-        text = policy.read(path, historical=False)
-        if text is None:
+        source = policy.source(path, historical=False)
+        if source is None:
             raise PolicyError(EXCLUDED)
+        text = source.text
         raw = text.encode("utf-8")
         metadata = parse_frontmatter(text)
         if metadata.get("type") != "decision":
@@ -190,7 +191,8 @@ def record_outcome(vault: Path, review: OutcomeReview) -> dict:
         policy.require_text(complete_text)
         if payload != raw:
             try:
-                if policy.read(_source(vault, review.path), historical=False) != text:
+                again = policy.source(_source(vault, review.path), historical=False)
+                if again is None or again.text != text:
                     _refuse("The source changed since review")
                 atomic_write_bytes(path, payload)
             except OSError:

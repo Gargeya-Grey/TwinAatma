@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 from knowledgeos import answers, gate
+from knowledgeos.credentials import announces
 from knowledgeos.data_ops import is_side_file
 from knowledgeos.indexer import iter_notes
 from knowledgeos.parser import split_frontmatter
@@ -82,9 +83,13 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
     heading = ""
     current: list[str] = []
     in_bullet = False
+    title = ""  # the heading in the file. `Here are my passwords:` stands in its place for the list below that line
+    above = ""  # the last line of the paragraph before
 
     def flush() -> None:
-        nonlocal current, in_bullet
+        nonlocal current, in_bullet, above
+        if current:
+            above = "" if in_bullet else current[-1]
         body = "\n".join(current).strip()
         # A list entry of one word can be a whole fact ("Vegetarian"). A paragraph of one word
         # is a rest of the chat ("ok"). `spaced` gives a text without spaces its words.
@@ -112,7 +117,7 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
         found = _HEADING.match(line)
         if found:
             flush()
-            heading = found.group(1).strip()
+            heading = title = found.group(1).strip()
             continue
         if not line.strip() or _RULE_LINE.fullmatch(line.strip()):
             flush()
@@ -120,11 +125,15 @@ def split_items(text: str, source: str = "", excluded: bool = False) -> list[Ite
         bullet = _BULLET.match(line)
         if bullet and not bullet.group(1):
             flush()
+            if announces(above):
+                heading, above = above.strip(" *_:"), ""
             current.append(bullet.group(2))
             in_bullet = True
         elif bullet and in_bullet:
             current.append("  - " + bullet.group(2))
         else:
+            if not current:
+                heading = title
             current.append(line.strip())
     flush()
     return items
@@ -375,7 +384,8 @@ class _Imported:
             self.known = {}
             policy = RememberingPolicy(self.api.vault)
             for path in iter_notes(self.api.vault):
-                text = policy.read(path) or ""
+                source = policy.source(path)
+                text = source.text if source else ""
                 frontmatter, body = split_frontmatter(text) if "imported" in text[:4000] else ({}, "")
                 tags = frontmatter.get("tags")
                 if isinstance(tags, list) and "imported" in tags:

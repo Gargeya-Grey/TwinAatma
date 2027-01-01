@@ -55,19 +55,17 @@ SKIP_DIRS = {
     "__pycache__",
     ".venv",
     "venv",
-    # Generated copy of the starter kit; indexing it makes search return template
-    # boilerplate and doubles every hit.
-    "_assets",
 }
 
 # How long `index_state` waits for the write lock before calling the database locked.
 # This is the tool's first call of a chat; two seconds is the whole patience budget.
 LOCK_PROBE_SECONDS = 1.5
 
-# `AGENTS.md` is the operating contract the host agent reads directly. It is not a note
-# and it is not written by the user, so it is never indexed in any vault. It is still
-# readable by explicit path, which is how an agent uses it.
+# `AGENTS.md` is the operating contract that an assistant reads directly, here and in the folder of
+# any project. It is not a note, so it is not indexed, and `doctor` names it. It is still readable by
+# explicit path. Outside the main folder only the exact name counts: `Tools/Claude.md` is a note.
 PRODUCT_FILES = {"agents.md", "claude.md"}
+_INSTRUCTIONS = {"AGENTS.md", "CLAUDE.md"}
 
 # Repository plumbing that only exists because this folder is the toolkit's own checkout.
 # Skipped **only** when the vault is that checkout: in a user's vault `Changelog.md` or
@@ -205,16 +203,24 @@ def _is_link(path: Path) -> bool:
         return True
 
 
-def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None) -> list[Path]:
+_OTHER_MARKDOWN = (".markdown", ".mdown", ".mkd", ".mdx")
+
+
+def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None,
+                        by_rule: dict[str, str] | None = None) -> list[Path]:
     """The Markdown files of the vault, without following a link.
 
     ``left_out`` gets each file and folder that cannot be looked at, or that is a link,
     with the reason (`remembering.WHY_WITHHELD`). The rest of the vault is not concerned.
+    ``by_rule`` gets each file that this walk passes over by its name or its folder, so that
+    `doctor` can account for every Markdown file. A new rule here has to write into it:
+    `tests/test_left_out.py` compares the disk with what is in memory and what is named.
     """
     vault = vault.resolve()
     out: list[Path] = []
     toolkit_repo = _is_toolkit_repo(vault)
     left_out = {} if left_out is None else left_out
+    passed: dict[str, str] = {} if by_rule is None else by_rule
 
     def skipped_directory(current: Path, name: str) -> bool:
         # Root templates are authoring instructions; nested Templates can hold notes.
@@ -234,7 +240,12 @@ def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None) -> 
                     note = entry.name.lower().endswith(".md")
                     # These names are excluded as directories and cannot be Markdown files.
                     if not note and skipped_directory(current, entry.name):
+                        if by_rule is not None and not entry.name.startswith(".") and entry.name in SKIP_DIRS:
+                            passed.update({Path(folder, name).relative_to(vault).as_posix(): "program_folder"
+                                           for folder, _folders, names in os.walk(entry.path) for name in names if name.lower().endswith((".md", *_OTHER_MARKDOWN))})
                         continue
+                    if by_rule is not None and entry.name.lower().endswith(_OTHER_MARKDOWN) and entry.is_file(follow_symlinks=False):
+                        passed[(current / entry.name).relative_to(vault).as_posix()] = "other_ending"
                     try:
                         folder = entry.is_dir(follow_symlinks=False)
                         if (folder or not note) and not entry.is_symlink():
@@ -260,20 +271,23 @@ def _markdown_inventory(vault: Path, left_out: dict[str, str] | None = None) -> 
             continue
         pending += [current / name for name in reversed(folders)]
         for name in files:
-            if name.lower() in PRODUCT_FILES:
-                continue
-            if current == vault and _skip_root_name(vault, name):
+            path = current / name
+            if name in _INSTRUCTIONS or current == vault and _skip_root_name(vault, name):
+                if name.lower() in PRODUCT_FILES:
+                    passed[path.relative_to(vault).as_posix()] = "instructions"
                 continue
             # `init` writes `<stem>.new<suffix>` when it refuses to overwrite a user's
             # file. Those are unmerged duplicates: indexing them makes `kos:person:self`
             # resolve to `People/Self.new.md` and turns search into a coin flip. Match
             # the exact shape `init` produces — a plain substring test also hid
             # legitimate notes called `thing.new.md` from search entirely.
-            if _is_conflict_copy(current / name) or is_side_file(current / name):
+            if is_side_file(path):
+                continue
+            if _is_conflict_copy(path):
+                passed[path.relative_to(vault).as_posix()] = "copy_of_init"
                 continue
             # The walk starts at the real vault folder and enters no link, so a plain file
             # it meets is inside the vault.
-            path = current / name
             try:
                 info = os.lstat(path)
             except FileNotFoundError:
@@ -915,7 +929,7 @@ def _process_file(args: tuple[Path, Path, dict[str, str], Any]):
             raise PolicyError(EXCLUDED)
         if not isinstance(observed, _AdmittedSource):
             raise OSError("source unavailable or changed while reading")
-        text = composed(observed.text)
+        text = composed(observed.shown)
         file_hash = observed.signature.sha256
 
         fm = parse_frontmatter(text)
@@ -1068,6 +1082,9 @@ def _delete_notes(cur: sqlite3.Cursor, notes: Collection[str]) -> None:
     text_rows = [(rowid,) for rowid, path in cur.execute("SELECT rowid, path FROM notes_fts")
                  if path is not None and path in notes]
     cur.executemany("DELETE FROM notes_fts WHERE rowid = ?", text_rows)
+    if text_rows:
+        # A deleted row leaves its words in the lists of the text table until they are merged.
+        cur.execute("INSERT INTO notes_fts(notes_fts) VALUES('optimize')")
 
 
 def _insert_links(cur: sqlite3.Cursor, rel: str, links: list[tuple[str, str]]) -> int:

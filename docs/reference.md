@@ -48,7 +48,7 @@ source.
   profile cannot take it so (a type such as `List<String>` looks like HTML), it stands there as
   code. A rule of one word, one of more than 600 signs and one with a block of code stay notes. The
   report counts the long ones.
-- [What looks like a password or a key](#passwords-and-keys) is left out. A file that marks itself
+- [A clear password or key](#passwords-and-keys) is left out. A file that marks itself
   private is left out whole. The report names each file that was skipped.
 - One run writes at most 500 notes and drafts at most 12 rules. The same command goes on from
   there. A folder with more than 200 text files needs `--many-files`.
@@ -67,7 +67,8 @@ am allergic to peanuts". The toolkit has no language model of its own and needs 
   by its words, or by its name with half of its sentences. When all of that changes at once, it
   counts as a new note.
 - **Whose words they are.** What came from a web page, a mail or a document is marked with where
-  it came from, so it is not taken for something you said.
+  it came from, so it is not taken for something you said. A summary of a chat is marked as one: your
+  assistant wrote it, and what changed later is not in it.
 - **Few words.** An answer holds the notes that match best, and of a long note the passage that
   matches.
 
@@ -97,6 +98,9 @@ looks like a sentence (`Soy de Madrid`), so a list that holds it is withheld. A 
 (`Vegetarian`) stays forgotten wherever it is moved, and its word hides nothing else. A sum is one
 word: `Budget: CAD 34,000` hides no other note with that sum.
 
+The same fact in other words is another text: a summary of a chat, or a second note. When you forget a
+note, your assistant hears which notes are nearest to it, and can ask whether to forget those too.
+
 Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
 the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
 Pune" can come back as "My home is in Pune". `twinaatma doctor` counts what is forgotten, and
@@ -105,7 +109,8 @@ names each note that is hidden because it quotes it.
 ## Private notes
 
 The memory never gives an assistant a note with a line such as `privacy: private` in its
-metadata. These marks work too, and the usual words for them in other languages:
+metadata. These marks work too, and the usual words for them in German, French, Spanish, Portuguese,
+Italian, Russian, Arabic, Hindi, Thai, Chinese, Japanese and Korean:
 
 - `private: true`, `confidential: true`, `secret: yes`, `personal: true`
 - `visibility: private`, `sensitivity: high`, `access: private`, `status: private`
@@ -124,33 +129,97 @@ Two rule lines with nothing or only words between them are no metadata. When a m
 `privacy: private` stands beside those words or in the first lines below them, in any form, the note is
 private too. There only a word that the toolkit knows counts, so `Private: call mom` is ordinary writing.
 
+Only the metadata counts. A folder with the name `Private`, a `#private` in the text and a line
+`privacy:: private` below the metadata are no marks, and such a note is given. In another language
+than those above, use the English words.
+
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.
 
 ## Passwords and keys
 
-A text with a password or a key in it is not saved, and a note that holds one is not given to an
-assistant. Recognised are:
+The toolkit does two things with them.
+
+**A clear one is refused.** A text that holds one is not saved, and a note that holds one is not
+given to an assistant. These are clear:
 
 - the keys of about 40 services (OpenAI, GitHub, AWS, Slack, Stripe, Google and others), private
   key blocks, and an address with a password in it
-- a mixed value behind a word such as "password", "token" or "PIN", in about 15 languages
-- a card number, a door code, recovery codes and the words of a wallet
+- a password, a key or a token of eight signs or more that mixes letters and numbers and stands directly
+  beside its word: "password: Kaffee2024!", "the password is Kaffee2024!"
+- a PIN directly beside its word, a card number, recovery codes and the seed words of a wallet
+
+**A value that only looks like one is hidden, and the note stays.** People also write "I changed the
+password for the photo site, it is now HERON2024". Such a value can as well be the name of a server, so
+the note is saved and found, and an assistant reads `(hidden, it looks like a password)` in the place of
+that one word. The file keeps the value. Only the title and the file name of a new note are made without it. A new text is
+refused when such a value can be nothing else, as "Kaffee2024! (tax site password)".
+
+The value is looked for in these places. Count on no other. The words for a password are known in about 15 languages.
+
+- in the sentence with the word for a password
+- in the line just below that sentence, when the line holds only the value. It can stand behind a bullet when the sentence ends with a colon
+- in a table, in the column that is called "Password"
+- in a list below a heading or a line that only says so ("# Passwords", "**Passwords**", "Here are my passwords:"), when each entry
+  has a bullet, a number or a colon
+- in an entry that an import took out of such a list, when the heading stands in the imported file
+- in a note with a name of at most three words that says so ("Passwords", "My passwords", "Family passwords 2026")
+- a door code or a PIN of four to eight numbers, in a sentence that names a code and what it opens
+
+A hidden value stands in no answer (one that repeats the question says what the question said), not in the search index and
+not in what the toolkit keeps about a chat. One other place keeps it: when your own profile holds one, so does the signed copy of the profile that you approved, which lies outside the vault.
+
+**No guess takes a note away.** Only a clear one, a [privacy mark](#private-notes) and a forgotten text do. What was
+saved with "ok" can be read back. A clear one is known by its form. So a long number that stands directly below the word "password"
+can rarely be taken for one. Then the save says so, and `doctor` names the note.
+
+**The name of a file is always said**, because every answer names its note. So give a file such as "Wifi password
+Otter2031.md" another name. A clear one in the name, as in "Wifi password Kaffee2024!.md", keeps the whole note back.
+
+`twinaatma doctor` names the notes with a hidden word and the line, and the files whose name looks like it says a password. It can
+hide the wrong word: a name with a number, on a line that speaks of a password. Then take the word "password" out of that line.
+
+This is a help and no lock. Models that had not seen the program wrote sentences and notes with 13 kinds
+of passwords, in 15 languages. Each number is the lowest of several such sets, rounded down:
+
+| Text | Kept back |
+|---|---|
+| A sentence with a word for a password | 9 of 10 |
+| A whole note with a login, one in five without such a word | 8 of 10 |
+| A sentence with a door code or a PIN | 4 of 10 |
+| 1,000 ordinary notes | none withheld; one refused at the save; one word hidden in 13 of them |
+
+So a login that no assistant may see belongs in a password manager, or its note gets the mark
+`privacy: private`.
 
 A number about such a thing (`token_count=4200`, `password_length=12`) and a name made of words
 (`token_model=gpt-4o-mini`, `password_hash=argon2id`) are ordinary text. So is a word that stands
 for a key (`your-api-key`, `xxxxxxxx`). A random key that only happens to hold such a word is a key.
 
-Not recognised are a password of ordinary words ("my password is sunshine"), a short one
-("hunter2"), a password with no such word beside it, a bank account number and the number of a
-passport. Mark a note with such a text `privacy: private`, or keep it in a password manager.
+These are not recognised, and an assistant gets them:
+
+- a password of ordinary words ("my password is sunshine"), and one with fewer than six signs
+- most passwords in a text without a word for one ("Netflix: hunter22", "login: hunter22"), also below "Logins" or "PINs"
+- a list of another form: below a line that is no heading, entries without a bullet, a number or a colon ("Wifi - Otter2031")
+- a list in a note with a longer name ("Online accounts and passwords") or with a number that is no year ("Passwords v2")
+- a list in an imported file that says only in its file name what it holds. Write "# Passwords" above the list first
+- the key of a program that you bought ("Key: 7H2K-99PL-QQ31"), and a door code with a letter in it
+- a bank account number, and the number of a passport
 
 ## A note that is not in memory
 
-One file that cannot be read takes nothing else away. `twinaatma doctor` names each file that is
-not in memory although you did not ask for that, with the reason and what brings it back: an old
-encoding, a missing right, a link, a file with two names. An answer to an assistant says how many
-there are. In a vault that cannot be written, or on a full disk, a chat starts with your profile
+A note is a file in the vault that ends in `.md`, in any folder but three kinds: `Templates/`, which holds
+patterns for new notes, folders of programs (`node_modules`, `venv`), and hidden folders of tools such as
+`.git`, `.obsidian` and `.trash`. `AGENTS.md` and `CLAUDE.md` are instructions for assistants and no notes,
+in any folder. In the main folder that holds for every spelling of the two names. In another folder a file with another
+spelling, such as `Tools/Claude.md`, is a note.
+
+One file that cannot be read takes nothing else away. `twinaatma doctor` names the Markdown files that are
+not in memory although you did not ask for that, up to 20 for each reason and then the number of the others, with the reason and what brings it back: an old
+encoding, a missing right, a link, a file with two names, a file in one of the places above (without the hidden
+folders), a note whose newer one was deleted. An answer to an assistant says how many
+files could not be read. When the name of a file is what keeps it back, `doctor` says its folder and the day it was
+changed. In a vault that cannot be written, or on a full disk, a chat starts with your profile
 and your notes, questions are answered, and the assistant hears that nothing is kept. The search
 index on the disk stays as it is until it can be written again. Until then each question is
 answered from the notes themselves, which takes longer.
@@ -208,7 +277,8 @@ it. A backup, or a move to another computer, takes the vault
 **and this folder**. Without it your notes and your profile are still complete, but drafts that
 wait have to be drafted again. What you asked to forget stays forgotten: the vault holds a copy
 of that list. The copy can only withhold more, never less. It is the only one after such a move, so
-whoever deletes or overwrites it then brings the forgotten notes back.
+whoever deletes or overwrites it then brings the forgotten notes back. An older backup of the vault that you put back then does
+that too: what you forgot after that backup has to be forgotten again.
 
 ## Commands
 

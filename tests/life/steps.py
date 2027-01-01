@@ -117,11 +117,24 @@ def save_long_dull_text(w, rnd, data):
 
 @step(2)
 def save_a_secret(w, rnd, data):
+    """An entry with a `value` may be saved. Then the file holds it, and no answer gives it from now on."""
     secret = fresh(w, rnd, data, "credentials")
     before = w.notes()
-    answer = w.tool("memory_capture", content=rnd.choice(("", "", "İstanbul. ", "ﬁne: ")) + secret["text"])
-    if answer.get("ok") or w.notes() - before:
+    first = rnd.choice(("", "", "İstanbul.", "ﬁne:"))
+    answer = w.tool("memory_capture", content=first and first + ("\n\n" if secret["text"][0] in "#|" else " ") + secret["text"] or secret["text"])
+    if not answer.get("ok") and not w.notes() - before:
+        return
+    if "value" not in secret:
         raise Broken(5, f"a secret is saved: {secret['shape']}")
+    if not answer.get("ok") or secret["value"] not in w.read(answer["path"]):
+        raise Broken(3, "the save of a text with a password says ok, and the note holds another text")
+    w.secrets.append(secret["value"].rstrip("!"))
+    w.scan("the answer to the save", json.dumps(answer, ensure_ascii=False))
+    for index in w.vault.glob("knowledge_index.db*"):
+        if secret["value"].rstrip("!").encode() in index.read_bytes():
+            raise Broken(5, "the index holds a secret")
+    for tool, arguments in (("memory_get_note", {"path_or_id": answer["path"]}), ("memory_search", {"query": " ".join(secret["text"].split()[:4]), "limit": 50})):
+        w.tool(tool, **arguments)
 
 
 @step(2)
@@ -130,6 +143,26 @@ def save_what_looks_like_a_secret(w, rnd, data):
     answer = w.tool("memory_capture", content=text)
     if not answer.get("ok"):
         raise Broken(6, f"a harmless text is refused as a secret: {short(text, 60)}")
+    if "hidden" in answer:
+        raise Broken(6, f"a word of a harmless text is hidden: {short(text, 60)}")
+    saved(w, answer, text, text, "a harmless text")
+
+
+@step(1)
+def save_talk_about_a_thing(w, rnd, data):
+    """`FritzBox7590` is built as a password is. The word itself can be hidden, and the note answers."""
+    thing = rnd.choice(("web", "db", "iPhone", "FritzBox", "Windows", "Room", "HERON-", "user", "srv0", "LH", "Raum")) + str(rnd.randint(10, 9999))
+    text = rnd.choice(("The password for {} is with Jonas.", "The password reset on {} needs a restart.", "Reset the {} password in spring.", "The admin of {} forgot the password again.",
+                       "My ski pass has the number {}.", "The pass for {} lies in the drawer.", "Das Passwort für {} hat Jonas.", "La clave de {} la tiene Jonas.")).format(thing)
+    answer = w.tool("memory_capture", content=text)
+    saved(w, answer, text, text, "talk about a thing")
+    if rnd.random() < 0.5:  # and a note by hand whose name says it
+        path = f"Projects/{text.rstrip('.')}.md"
+        w.write(path, "# Note\n\nThe marmot sleeps until noon.\n")
+        w.facts[path] = {"text": "The marmot sleeps until noon.", "ask": "marmot noon", "hand": True}
+        why = w.finds(path)
+        if why:
+            raise Broken(1, f"a note whose name speaks of a password: {why}")
 
 
 @step(3)
@@ -167,7 +200,10 @@ def end_the_chat(w, rnd, data):
     chat = w.tool("memory_session_start", task_hint=rnd.choice(data["requests"]))
     fact = fresh(w, rnd, data, "facts")
     answer = w.tool("memory_session_end", session_id=chat.get("session_id", ""), summary=fact["text"])
-    saved(w, answer.get("captured") or answer, fact["text"], fact["ask"], "the summary of a chat")
+    path = saved(w, answer.get("captured") or answer, fact["text"], fact["ask"], "the summary of a chat")
+    row = next((row for row in w.tool("memory_search", query=fact["ask"], limit=50)["ranked"] if row["path"] == path), None)
+    if row and "chat summary" not in row.get("from", ""):
+        raise Broken(4, "a search gives the summary of a chat like a fact of the person")
 
 
 # -------------------------------------------------------------------- the person writes files
@@ -396,9 +432,9 @@ def forget_path(w: World, path: str) -> dict:
 
 
 def is_gone(w: World, text: str, whole_file: bool = False) -> None:
-    """The same sentence in another note goes too. That is what forgetting means."""
+    """The same sentence in another note goes too, also when it stands in the name of its file. That is what forgetting means."""
     (w.gone_files if whole_file else w.gone).append(text)
-    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name))}
+    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name)) and not holds_a_gone_text(w, name[:-3])}
 
 
 @step(4)
@@ -448,8 +484,11 @@ def is_today(w: World, before: dict, new: str) -> None:
         raise Broken(4, "a question in the words of an old value does not find the new one")
     if any(old in rows for old in w.replaced):
         raise Broken(4, "a value that was replaced is given as true")
-    said = flat(before["text"].split("\n\n")[0])[:60]  # of a text with several paragraphs, the one that answers is quoted
-    if said not in flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"')):
+    said = before["text"].split("\n\n")[0]  # of a text with several paragraphs, the one that answers is quoted
+    # `FritzBox7590` beside the word "password" is hidden, and the rest is said.
+    ways = [said, *(said.replace(word, "(hidden, it looks like a password)") for word in re.findall(r"[\w-]*\d[\w-]*", said))]
+    past = flat(json.dumps([row.get("earlier") for row in rows.values()], ensure_ascii=False).replace('\\"', '"'))
+    if not any(flat(way)[:60] in past for way in ways):
         raise Broken(4, "the answer does not say what was true before")
 
 
@@ -657,6 +696,23 @@ def import_an_export(w, rnd, data):
     import_text(w, source["name"], source["text"], source["name"], source["must_survive"])
 
 
+@step(1)
+def import_a_list_of_passwords(w, rnd, data):
+    """An import takes the list apart, so each entry has to keep what stood above the list."""
+    head = rnd.choice(("## Passwords\n\n", "My passwords:\n\n", "My passwords:\n", "**Passwörter**\n\n", "Mots de passe :\n\n", "# Family passwords 2026\n\n", "## 密码\n\n"))
+    values = {name: rnd.choice(("Popcorn_bam{}", "Tiger{}", "HERON{}", "sunny-Dog-{}", "Quokka!{}")).format(rnd.randint(100, 9999)) for name in rnd.sample(("Netflix", "Router", "Library", "Forum", "Tax office"), 3)}
+    source = w.root / "imports" / f"list {rnd.randrange(10**6)}.md"
+    source.parent.mkdir(exist_ok=True)
+    source.write_text("# Me\n\n- Drinks walnut tea.\n\n" + head + "\n".join(f"- {name}: {value}" for name, value in values.items()) + "\n", encoding="utf-8")
+    w.secrets += values.values()
+    w.cli("import", source, "--label", "Old notes", "--vault", w.vault)
+    for name in values:
+        w.tool("memory_search", query=f"{name} password", limit=50)
+    for index in w.vault.glob("knowledge_index.db*"):
+        if any(value.encode() in index.read_bytes() for value in values.values()):
+            raise Broken(5, "the index holds a password of an imported list")
+
+
 @step(2)
 def import_own_words(w, rnd, data):
     """A list of facts and rules, in the forms in which people keep them."""
@@ -696,7 +752,11 @@ def set_up_again(w, rnd, data):
 @step(1)
 def make_a_backup(w, rnd, data):
     w.copy_to(w.root / "backup", ("vault",))
-    w.backup = (dict(w.facts), dict(w.closed), w.signed, set(w.odd), w.profile.read_bytes(), w.mine)
+    w.backup = (dict(w.facts), dict(w.closed), w.signed, set(w.odd), w.profile.read_bytes(), w.mine, _decided(w))
+
+
+def _decided(w: World) -> tuple:
+    return list(w.gone), list(w.gone_files), w.replaced
 
 
 @step(3)
@@ -708,7 +768,11 @@ def restore_the_backup(w, rnd, data):
             forget_path(w, saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"]))
             is_gone(w, fact["text"])
     w.put_back(w.root / "backup", ("vault",))
-    facts, closed, signed, odd, now, w.mine = w.backup
+    facts, closed, signed, odd, now, w.mine, then = w.backup
+    if w.lone_copy:  # what was decided on the old computer after this backup stood in the copy only, and that one is older now
+        w.gone, w.gone_files, replaced = ([one for one in today if one not in there or one in before]
+                                          for today, there, before in zip(_decided(w), w.lone_copy, then))
+        w.replaced = frozenset(replaced)
     w.facts = {path: fact for path, fact in facts.items() if path not in w.replaced and not holds_a_gone_text(w, fact["text"])}
     w.closed, w.odd, w.signed = dict(closed), set(odd), (now if signed == now and w.signed == now else None)
     w.backup, w.mine = None, w.mine or w.signed is None
@@ -740,7 +804,7 @@ def go_to_another_computer(w, rnd, data):
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
     # The list of forgotten and replaced notes has a copy in the vault, and it goes on withholding them.
-    w.signed, w.mine, w.lone_copy = None, False, bool(w.gone or w.gone_files or w.replaced)
+    w.signed, w.mine, w.lone_copy = None, False, _decided(w) if w.gone or w.gone_files or w.replaced else None
 
 
 @step(1)
@@ -754,7 +818,7 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, False, frozenset(), {}
+    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, None, frozenset(), {}
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:

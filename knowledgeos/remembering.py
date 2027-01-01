@@ -27,7 +27,7 @@ from typing import NamedTuple, Union
 
 from knowledgeos import marks
 from knowledgeos.answers import current_of
-from knowledgeos.credentials import holds_credential
+from knowledgeos.credentials import HIDDEN, hide, holds_credential, is_not_saved
 from knowledgeos.data_ops import plain_vault_path
 from knowledgeos.locking import file_lock
 from knowledgeos.parser import split_frontmatter
@@ -43,6 +43,8 @@ WHY_REFUSED = {
                                      "want it back, save the fact in other words."),
     "credential_pattern": EXCLUDED + (" It holds what looks like a password, a key or a number that opens "
                                       "something. Save it without that part."),
+    "hidden": (f"This text holds the sign `{HIDDEN}`, which stands for a word of a note that is not shown. "
+               "Save the text without that part. The person has the word in their own file."),
 }
 LEFT_OUT = "[Excluded by remembering policy]"
 UNREAD_BLOCK = ("This text opens with a metadata block in a form that is not read, so nothing was "
@@ -69,8 +71,9 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 # the test changes it too.
 _WIDE_BREAKS = "\r\n\x85\u2028\u2029"  # where a full parser ends a line
 _BLOCK_START = re.compile(r"\A\ufeff?\s*---(?=[ \t" + _WIDE_BREAKS + r"]|\Z)")
-_BARE_RULE = re.compile(r"(?:---|\.\.\.)[ \t]*(?:#.*)?\Z")
-_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.[ \t]*(?:#.*)?)\Z")
+# `---#` and `...#` are words: only a space or the end of the line ends such a mark.
+_BARE_RULE = re.compile(r"(?:---|\.\.\.)(?:[ \t]+(?:#.*)?)?\Z")
+_BLOCK_CLOSING = re.compile(r"(?:---(?:[ \t].*)?|\.\.\.(?:[ \t]+(?:#.*)?)?)\Z")
 _KEY_END = re.compile(r":(?=\s|\Z)")
 _YAML_COMMENT = re.compile(r"(?:\A|\s)#.*\Z", re.S)
 _DASH = re.compile(r"-(?:\s|\Z)")
@@ -98,7 +101,8 @@ def _indent(line: str) -> int:
 
 
 def _no_content(line: str) -> bool:
-    stripped = line.strip()
+    """Nothing or a comment. A wide space is content: `#` behind one starts no comment."""
+    stripped = line.strip(" \t")
     return not stripped or stripped.startswith("#")
 
 
@@ -119,7 +123,7 @@ def _metadata_lines(text: str):
     cut = re.search("\r\n|[" + _WIDE_BREAKS + "]", rest)
     first, rest = (rest[:cut.start()], rest[cut.end():]) if cut else (rest, "")
     lines, below = _to_the_closing(re.split(r"\r\n|\r|\n", rest))
-    return lines, not first.strip() or first.strip().startswith("#"), below
+    return lines, _no_content(first), below
 
 
 def _to_the_closing(lines: list[str]) -> tuple[list[str], list[str]]:
@@ -453,13 +457,13 @@ def _is_a_sentence(line: str) -> bool:
 
 def opens_as_prose(lines) -> bool:
     """True when what stands between two rule lines is writing: words, or a list of words."""
-    content = [line.strip() for line in lines if not _no_content(line)]
+    content = [line.strip(" \t") for line in lines if not _no_content(line)]
     if not content:
         return False
     if _KEY_END.search(content[0]) and all(map(_is_a_sentence, content)):
         return True
     if _DASH.match(content[0]):
-        return all(_DASH.match(line) and line[1:].strip() and _starts_as_prose(line[1:].strip()) for line in content)
+        return all(_DASH.match(line) and (words := line[1:].strip(" \t")) and _starts_as_prose(words) for line in content)
     return _starts_as_prose(content[0])
 
 
@@ -608,8 +612,8 @@ def _reason_below(below: list[str]):
         return "not_understood"
     opened = _BLOCK_CLOSING.match(rest[0])  # `--- {privacy: private}`
     inside, closing = _to_the_closing(rest[1:] if opened else rest)
-    first = rest[0][3:].strip() if opened else ""
-    reason = _reason_of_a_block(inside, not first or first.startswith("#"))
+    first = rest[0][3:].strip(" \t") if opened else ""
+    reason = _reason_of_a_block(inside, _no_content(first))
     together = not above or above[-1].strip()
     whole = closing and all(map(str.strip, inside))  # it has an end, and no empty line
     if reason is _WORDS or reason and together and (opened or whole):
@@ -746,8 +750,7 @@ def holds_marked_block(text: str = "") -> bool:
             block = block[:1]
         ends = bool(block) and bool(_BLOCK_CLOSING.match(block[-1]))
         within = block[:-1] if ends else _paragraphs(block, 2)
-        first = opening[3:].strip()
-        reason = _reason_of_a_block(within, not first or first.startswith("#")) if ends else "not_understood"
+        reason = _reason_of_a_block(within, _no_content(opening[3:])) if ends else "not_understood"
         work -= sum(map(len, block)) + len(block)
         if ends and reason is None:
             closed.add(start + len(block))
@@ -809,8 +812,14 @@ class _SourceSignature(NamedTuple):
 
 @dataclass(frozen=True)
 class _AdmittedSource:
-    text: str
+    text: str  # as it is on the disk, for a program that writes the note again or compares it
     signature: _SourceSignature
+    name: str = ""
+
+    @functools.cached_property
+    def shown(self) -> str:
+        """The text as an assistant and the index get it."""
+        return hide(self.text, self.name)
 
 
 @dataclass(frozen=True)
@@ -1006,7 +1015,8 @@ def _metadata_texts(text):
         if line.strip() and not line[0].isspace() and not _DASH.match(line):
             group = bool(key) and marks.plain(key[0].strip().rstrip(":")) in _GROUPS
             entries.append([])
-        said = " ".join(_YAML_COMMENT.findall(line)) if group else line.strip()
+        # Of such a key only a comment is the person's own. ` #12` inside quotes is none.
+        said = " ".join(found[0] for found in _QUOTED_OR_COMMENT.finditer(line) if not found[1]) if group else line.strip()
         if said:
             entries = entries or [[]]
             entries[-1].append(said)
@@ -1635,6 +1645,14 @@ class RememberingPolicy:
             return "credential_pattern"
         return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
 
+    def withheld_for(self, text, relative):
+        """Why a note with this text and this name is given to nobody, or None. A guess is no reason.
+
+        Only its own mark, a clear credential and a forgotten text take a note away. Three releases also
+        did it for what looked like a password, once in the text and once in the name, and ordinary notes were gone.
+        """
+        return metadata_reason(text) or self.content_reason(text) or self.content_reason(relative)
+
     def _holds_forgotten(self, text) -> bool:
         """Whether the text holds words of a forgotten one.
 
@@ -1669,7 +1687,7 @@ class RememberingPolicy:
         if not isinstance(found, _AdmittedSource):
             return found
         relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
-        reason = metadata_reason(found.text) or self.content_reason(found.text) or self.content_reason(relative)
+        reason = self.withheld_for(found.text, relative)
         return _ExcludedSource(reason) if reason else found
 
     def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
@@ -1703,7 +1721,7 @@ class RememberingPolicy:
             return _ExcludedSource("forgotten")
         if not historical and self._correction_of(relative, signature.sha256, text):
             return _ExcludedSource("superseded")
-        return _AdmittedSource(text, signature)
+        return _AdmittedSource(text, signature, path.stem)
 
     @staticmethod
     def _look(path):
@@ -1737,9 +1755,15 @@ class RememberingPolicy:
             return "changing"
         return raw, after
 
-    def read(self, path, *, historical=True):
+    def source(self, path, *, historical=True) -> _AdmittedSource | None:
+        """A note that may be given: its text on the disk, the text that is shown, and its digest."""
         observed = self._observe_source(path, historical=historical)
-        return observed.text if isinstance(observed, _AdmittedSource) else None
+        return observed if isinstance(observed, _AdmittedSource) else None
+
+    def read(self, path, *, historical=True):
+        """The text of a note as an assistant gets it. Who writes the note again takes `source(...).text`."""
+        found = self.source(path, historical=historical)
+        return found.shown if found else None
 
     def read_by_line(self, path):
         """``(text, lines left out)`` of the profile, or ``(None, 0)`` when nothing of it may be given.
@@ -1751,7 +1775,7 @@ class RememberingPolicy:
         if not isinstance(found, _AdmittedSource) or metadata_reason(found.text):
             return None, 0
         text = self._without_lines(found.text)
-        return (None, 0) if text is None else (text, found.text.count("\n") - text.count("\n"))
+        return (None, 0) if text is None else (hide(text), found.text.count("\n") - text.count("\n"))
 
     def _correction_of(self, relative, sha256, text):
         """The correction of this note, wherever it lies now, or None. See `_Listed`."""
@@ -1959,6 +1983,13 @@ class RememberingPolicy:
                 self.admit(item)
         return value
 
+    def refuse_a_password(self, *texts):
+        """For words that are to be stored: they can still be said without the password. See `is_not_saved`."""
+        if any(isinstance(text, str) and is_not_saved(text) for text in texts):
+            raise PolicyError(WHY_REFUSED["credential_pattern"])
+        if any(HIDDEN in str(text) for text in texts):
+            raise PolicyError(WHY_REFUSED["hidden"])
+
     def scrub(self, value):
         if isinstance(value, str):
             # A string on its way out is a piece of a note: a body, a snippet, a title.
@@ -2012,11 +2043,15 @@ class RememberingPolicy:
         return value
 
     def _row_is_excluded(self, row):
-        """A row stands for one thing. It goes when a text of its own is excluded."""
+        """A row stands for one thing. It goes when a text of its own is private or forgotten.
+
+        What looks like a credential takes the text away and not the row: a note that was read
+        without one is never dropped in silence because its passage reads otherwise.
+        """
         if isinstance(row, dict):
             return metadata_excludes(row) or any(
                 not isinstance(item, (list, tuple)) and self._row_is_excluded(item) for item in row.values())
-        return isinstance(row, str) and self.scrub(row) != row
+        return isinstance(row, str) and (row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")
 
     def _without_lines(self, text):
         """The text without its excluded lines, or ``None`` when that does not make it clean."""
@@ -2157,6 +2192,7 @@ def policy_boundary(method):
             if method.__name__ in SAVES:
                 supplied = signature.bind(self, *args, **kwargs).arguments
                 policy.require([value for key, value in supplied.items() if key != "self"])
+                policy.refuse_a_password(*(value for key, value in supplied.items() if key != "self"))
             result = method(self, *args, **kwargs)
             policy = RememberingPolicy(self.vault)
             return policy.require(result) if method.__name__ == "get_note" else policy.release(result)

@@ -224,6 +224,34 @@ class OtherWords(Answers):
         later = self.save("A beaver built a dam.", questions=question)
         self.assertEqual([row["path"] for row in self.rows("animal lake")], [later["path"]])
 
+    def test_a_number_sign_in_a_question_or_a_source_begins_no_words_of_the_person(self):
+        """` #12` inside quotes is no comment. It was read as one, and all that stood behind it on the line counted as forgotten."""
+        shared = "Who fixed the broken printer?"
+        for number, (first, others) in enumerate((
+                ({"questions": ["What is issue #12 about?", shared]}, {"questions": [shared]}),
+                ({"questions": ["Who?", "Is it # 4?", shared, "And then?"]}, {"questions": [f"{shared} {shared}"]}))):
+            with self.subTest(first=first):
+                gone, kept = self.sha(self.save(f"A heron stood at gate {number}.", **first)), self.save(f"An otter swam by pier {number}.", **others)
+                self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+                self.assertEqual([row["path"] for row in self.rows(f"otter pier {number}")][:1], [kept["path"]])
+                self.save(f"A beaver built dam {number}.", **others)
+        for place, source in (("shed", "Slack, #general of the whole office"), ("hall", "it's the page: 'Boats' #3 of the old harbour")):
+            with self.subTest(source=source):
+                gone = self.sha(self.save(f"The lamp in the {place} is blue.", source=source))
+                self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+                self.save(f"The ladder stands beside the {place}.", source=source)
+
+    def test_a_comment_of_the_person_is_forgotten_with_the_note(self):
+        """Behind a value without quotes, and behind one with them, such words are the person's own."""
+        for number, line in enumerate(('project: Harbour # The marten sleeps under roof 0', 'source: "a #1 page" # The marten sleeps under roof 1')):
+            with self.subTest(line=line):
+                path = self.vault / "Projects" / f"marten {number}.md"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(f"---\n{line}\n---\n\nA quiet day {number}.\n", encoding="utf-8")
+                note = self.sha({"path": path.relative_to(self.vault).as_posix()})
+                self.assertTrue(self.tool("memory_forget", path_or_id=note["path"], expected_sha256=note["sha256"])["ok"])
+                self.assertFalse(self.tool("memory_capture", content=f"The marten sleeps under roof {number}.").get("ok"))
+
     def test_a_secret_or_a_forgotten_text_is_not_saved_as_a_question_or_a_source(self):
         gone = self.sha(self.save("The heron nests behind the old mill."))
         self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
@@ -260,6 +288,32 @@ class WhoseWords(Answers):
         self.assertIn("[not their words: mail from a stranger]", prompt_context(MemoryAPI(self.vault), "what about the heron invoice"))
         offered = self.tool("memory_session_start", task_hint="heron invoice")["context"]["relevant"]["ranked"]
         self.assertEqual(offered[0]["from"], "mail from a stranger")
+
+    def test_a_chat_summary_is_never_given_as_today_s_value(self):
+        """The assistant wrote it, and a correction of a fact does not reach it."""
+        old, new = (self.sha(self.save(text)) for text in ("The heron lives in Lamp Street.", "The heron lives in Mill Lane."))
+        self.tool("memory_session_start", task_hint="heron")
+        done = self.tool("memory_session_end", summary="We wrote a card to the heron, who lives in Lamp Street.")
+        self.assertNotIn("error", done)
+        self.replace(old, new)
+        from knowledgeos.claude_hook import prompt_context
+
+        day = f"a chat summary of {date.today()}, older than any later change"
+        found = {row["path"]: row.get("from") for row in self.rows("heron Lamp Street")}
+        self.assertEqual({path: mark for path, mark in found.items() if path not in (old["path"], new["path"])}, {done["captured"]["path"]: day})
+        self.assertIsNone(found[new["path"]])
+        self.assertIn(f"[not their words: {day}]", prompt_context(MemoryAPI(self.vault), "where does the heron live now"))
+
+    def test_forgetting_names_the_summary_that_tells_it_in_other_words(self):
+        fact = self.sha(self.save("I am in therapy with Doctor Heron since May."))
+        self.save("The bicycle is green.")
+        done = self.tool("memory_session_end", summary="We wrote a letter to Doctor Heron, the therapist since May.")
+        answer = self.tool("memory_forget", path_or_id=fact["path"], expected_sha256=fact["sha256"])
+        self.assertTrue(answer.get("ok"), answer)
+        self.assertEqual([row["path"] for row in answer["same_topic"]], [done["captured"]["path"]])
+        row = answer["same_topic"][0]
+        self.assertTrue(self.tool("memory_forget", path_or_id=row["path"], expected_sha256=row["sha256"]).get("ok"))
+        self.assertEqual(self.rows("Doctor Heron therapy"), [])
 
     def test_every_tool_that_names_a_note_marks_it(self):
         mark = "mail from a stranger"
@@ -387,6 +441,12 @@ class FewWords(Answers):
                            if row["path"] == "Decisions/pool.md"], self.rows(hint)))
         self.assertEqual(given[1], given[0])
         self.assertTrue(given[0][0])
+
+    def test_the_footer_of_a_saved_note_is_shown_with_no_line_ends(self):
+        saved = self.vault / self.save("The badger pool opens on Fridays.")["path"]
+        for ends in (b"\n", b"\r\n"):
+            saved.write_bytes(saved.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", ends))
+            self.assertEqual(self.rows("badger pool")[0]["text"], "The badger pool opens on Fridays.")
 
     def test_the_start_of_a_chat_gives_the_whole_profile_and_no_empty_part(self):
         given = self.start_of_a_chat(self.vault, "plan")["context"]["self"]["sections"]

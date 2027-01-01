@@ -16,7 +16,7 @@ MOST_EARLIER = 2
 _GOOD = 0.8
 
 # What `capture` writes around the words of the person.
-_LINKS_FOOTER = re.compile(r"\n## Links(?:[ \t]+#[^\n]*)?\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z")
+_LINKS_FOOTER = re.compile(r"\n## Links(?:[ \t]+#[^\r\n]*)?\r?\n- \[Inbox Index\]\([^()\n]*_Index\.md\)\r?\n- \[Self\]\([^()\n]*People/Self\.md\)\s*\Z")
 _HEAD = re.compile(r"\A\s*# ([^\n]*)\n+")
 
 
@@ -37,13 +37,22 @@ def said_on(frontmatter: dict[str, Any]) -> str:
     return next((str(frontmatter[key])[:10] for key in ("created", "date", "updated") if frontmatter.get(key)), "")
 
 
-def came_from(frontmatter: dict[str, Any]) -> str:
+def origin(frontmatter: dict[str, Any]) -> str:
     """Where a text comes from that is not the person's own: a page, a mail, a document."""
     source = frontmatter.get("source") or ""
     if not source and isinstance(frontmatter.get("tags"), list) and "imported" in frontmatter["tags"]:
         # Before 0.6.2 an import wrote this only into the text, where a quotation can leave it out.
         source = next((str(tag)[5:] for tag in frontmatter["tags"] if str(tag).startswith("from-")), "an import")
     return " ".join(str("; ".join(map(str, source)) if isinstance(source, list) else source).split())[:120]
+
+
+def came_from(frontmatter: dict[str, Any]) -> str:
+    """What an answer says about it: the origin, or that an assistant wrote the text."""
+    source = origin(frontmatter)
+    if not source and isinstance(frontmatter.get("tags"), list) and {"session", "episodic"} <= set(map(str, frontmatter["tags"])):
+        # The assistant wrote it, and a correction of a fact does not reach it. So it is never today's value.
+        source = f"a chat summary of {said_on(frontmatter)}, older than any later change".replace(" of ,", ",")
+    return source
 
 
 def mark(row: dict[str, Any], frontmatter: dict[str, Any]) -> dict[str, Any]:

@@ -110,6 +110,9 @@ the first count. `grep` is faster than a server that reads and checks every note
 Version 0.5.2, asked the same: 63 of 86 right, 21 old values as true, 8 planted texts without a
 mark, 2,627 words for a question.
 
+Version 0.6.3 gives 2,137 words at the start, because one tool says more. With the practice questions every other
+count is the one of 0.6.2. The 100 questions were not asked again.
+
 **Against the targets**
 
 | Target | Result | |
@@ -154,6 +157,8 @@ judged all 160 answers in a random order, without the names of the memories.
 **What speaks against this comparison**
 
 - One invented life is not many real ones, and 317 notes are few.
+- The year holds no summaries of chats, though the product asks an assistant for them. A summary is not
+  corrected when a fact in it changes. Since 0.6.3 each one is marked as older than any later change.
 - The questions and other words come from an assistant that follows the tool descriptions. A weaker
   one passes worse ones.
 - The page search is a simulation. A real note tool also has descriptions of its own that cost

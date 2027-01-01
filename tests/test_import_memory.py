@@ -255,6 +255,22 @@ class ImportMemory(ImportCase):
         for draft in (self.vault / "People" / "Self-Proposals").glob("*.md"):
             self.assertNotIn(secret, draft.read_text(encoding="utf-8"))
 
+    def test_a_password_of_a_list_is_not_given_after_the_list_was_taken_apart(self):
+        """Each entry becomes a note of its own. What stood above the list says what the value is."""
+        after = "\n\nThe rest is dull.\n\n- Plan: LISBON2024\n\n## Home\n\n- Bike: Gazelle-C7\n"
+        for number, head in enumerate(("## Passwords\n\n", "My passwords:\n\n", "My passwords:\n", "**Passwörter**\n\n", "## Mots de passe\n\n### Family\n\nOur passwords:\n")):
+            value = f"HERON20{number}8"
+            source = self.root / f"list {number}.md"
+            source.write_text(f"# Me\n\n- Drinks tea number {number}.\n\n{head}- Netflix {number}: {value}\n- Router {number}: {value}x{after if not number % 2 else ''}\n", encoding="utf-8")
+            importer.import_path(self.api(), source)
+            with self.subTest(head=head):
+                found = json.dumps([self.api().search(f"{name} {number}", limit=50) for name in ("Netflix", "Router")])
+                self.assertIn(f"Netflix {number}: (hidden", found)
+                self.assertNotIn(value, found)
+        found = json.dumps([self.api().search(word, limit=50) for word in ("Plan", "Bike")])
+        self.assertIn("LISBON2024", found)
+        self.assertIn("Gazelle-C7", found)
+
     def test_a_dry_run_writes_nothing(self):
         before = sorted(p.name for p in (self.vault / "Inbox").iterdir())
         report = importer.import_path(self.api(), self.source("assistant-memory.md", EXPORT), "Other assistant",

@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import random
 import time
 import unittest
 from unittest import mock
@@ -51,6 +52,95 @@ class LeftOut(TempVaultCase):
         self.assertNotIn("gone.md", said)
         self.assertIn("1 note(s) are forgotten", said)
         self.assertIn("(privacy: grandma)", said)
+
+    def test_every_markdown_file_is_in_memory_or_named(self):
+        """No list of reasons here: what is on the disk is compared with what is found and what is named.
+
+        The walk passed over `Tools/Claude.md`, `_assets/` and `Templates/Meetings/`, and `doctor` said that no
+        note is left out. A new rule that leaves a file out fails here until `doctor` names it.
+        """
+        rng = random.Random(20261231)
+        names = ("Claude.md", "CLAUDE.md", "agents.md", "README.md", "Changelog.md", "Self.md", "Index.md", "_Index.md", "License.md", "plan.new.md", "plan.md",
+                 "Weekly.MD", "notes.markdown", "talk.mdx", "2026-12-30.md", ".hidden.md", "~draft.md", "Note (1).md", "a.b.c.md", "MEMORY.md")
+        folders = ("", "Tools", "AI", "Templates", "Templates/Meetings", "templates of mine", "_assets", "assets", "Docs", "docs", "tests", "work", "scripts", "build",
+                   "venv", "node_modules/some/package", "Archive/2019", "Inbox", "People", "People/Friends", "Projects/app", "MOCs", "private", ".notes")
+        before = {path for path in self.vault.rglob("*") if path.is_file()}
+        made = {}
+        for number in range(260):
+            path = self.vault / rng.choice(folders) / rng.choice(names)
+            if path not in before and not path.exists() and path.name.lower() != "self.md":
+                word = "quartz" + "".join(chr(97 + int(digit)) for digit in str(number)) + "x"
+                made[self.write(path.relative_to(self.vault).as_posix(), f"Our contract about {word} renews on 14 March.\n")] = word
+        self.assertGreater(len(made), 150)
+        with mock.patch.object(doctor, "_NAMED", 10**6):
+            said = self.said()
+        api, missing = self.api(), []
+        for path, word in made.items():
+            rel = path.relative_to(self.vault).as_posix()
+            found = {row["path"].casefold() for row in dispatch(api, "memory_search", {"query": word})["ranked"]}
+            if (rel.casefold() in found) == (f"            {rel}\n".casefold() in said.casefold()):  # `Docs` is `docs` on a Mac
+                missing.append((rel, "found and named" if found else "neither found nor named"))
+        self.assertEqual(missing, [], missing)
+
+    def test_a_replaced_note_whose_newer_one_is_gone_is_named(self):
+        api, paths = self.api(), []
+        for text in ("The dentist is Dr. Heron in Lamp Street.", "The dentist is Dr. Swan in Mill Lane."):
+            paths.append(dispatch(api, "memory_capture", {"content": text})["path"])
+        old, new = [{"path": path, "sha256": hashlib.sha256((self.vault / path).read_bytes()).hexdigest()} for path in paths]
+        done = dispatch(api, "memory_supersede", {"path_or_id": old["path"], "expected_sha256": old["sha256"],
+                                                  "replacement_path_or_id": new["path"], "replacement_sha256": new["sha256"]})
+        self.assertTrue(done.get("ok"), done)
+        self.assertNotIn(old["path"], self.said())
+        (self.vault / new["path"]).unlink()
+        self.assertEqual(dispatch(api, "memory_search", {"query": "dentist"})["ranked"], [])
+        self.assertIn(f"            {old['path']}\n", self.said())
+
+    def test_of_a_chain_of_values_only_a_missing_last_one_is_told(self):
+        """`doctor` looked at the next value, which is an old one too, and named each older note of a chain."""
+        api, rows = self.api(), []
+        for name in ("Heron", "Swan", "Otter"):
+            path = dispatch(api, "memory_capture", {"content": f"The dentist is Dr. {name}, since the autumn."})["path"]
+            rows.append({"path": path, "sha256": hashlib.sha256((self.vault / path).read_bytes()).hexdigest()})
+            if len(rows) > 1:
+                done = dispatch(api, "memory_supersede", {"path_or_id": rows[-2]["path"], "expected_sha256": rows[-2]["sha256"],
+                                                          "replacement_path_or_id": path, "replacement_sha256": rows[-1]["sha256"]})
+                self.assertTrue(done.get("ok"), done)
+        (self.vault / rows[1]["path"]).unlink()
+        self.assertNotIn("a newer note replaced it", self.said(), "the value of today is there")
+        (self.vault / "Projects").mkdir(exist_ok=True)
+        (self.vault / rows[2]["path"]).rename(self.vault / "Projects/teeth.md")
+        self.assertNotIn("a newer note replaced it", self.said(), "it was only moved")
+        (self.vault / "Projects/teeth.md").unlink()
+        self.assertIn(f"            {rows[0]['path']}\n", self.said())
+
+    def test_only_the_exact_name_is_a_file_of_instructions_or_a_folder_of_templates(self):
+        for rel in ("Tools/Claude.md", "Projects/app/CLAUDE.md", "Projects/app/AGENTS.md", "templates/letter.md"):
+            self.write(rel, "# Note\n\nThe quartzite stands in the hall.\n")
+        exact = "Templates" if (self.vault / "templates").samefile(self.vault / "Templates") else "templates"  # one folder on a Mac
+        found = {row["path"] for row in dispatch(self.api(), "memory_search", {"query": "quartzite"})["ranked"]}
+        said = self.said()
+        self.assertIn("Tools/Claude.md", found)
+        for rel in ("Projects/app/CLAUDE.md", "Projects/app/AGENTS.md"):
+            self.assertNotIn(rel, found)
+            self.assertIn(f"            {rel}\n", said)
+        self.assertNotEqual(f"{exact}/letter.md" in found, f"            {exact}/letter.md\n" in said)
+        self.assertRegex(said, r"\[INFO\] 2 not in memory: assistants read a file of this name")
+
+    def test_the_contract_of_the_toolkit_is_not_named_and_one_of_the_person_is(self):
+        self.assertNotIn("AGENTS.md\n", self.said())
+        (self.vault / "AGENTS.md").write_text("# My rules\n\nAlways answer in Hindi.\n", encoding="utf-8")
+        self.assertIn("            AGENTS.md\n", self.said())
+
+    def test_a_file_that_is_passed_over_is_not_named_when_its_name_is_withheld(self):
+        self.write("Concepts/gone.md", "# Gone\n\nWe sell the house in May.\n")
+        self.forget("Concepts/gone.md")
+        self.write("Templates/We sell the house in May.md", "# Pattern\n")
+        self.write("Projects/We sell the house in May.markdown", "# Pattern\n")
+        said = self.said()
+        self.assertNotIn("sell the house", said)
+        self.assertIn("2 not in memory: the name of the file holds", said)
+        self.assertRegex(said, r"a file in Projects/ *\(?.*changed on \d{4}-\d\d-\d\d")
+        self.assertRegex(said, r"a file in Templates/ *\(?.*changed on \d{4}-\d\d-\d\d")
 
     @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs file permissions")
     def test_a_closed_folder_and_a_link_are_named(self):

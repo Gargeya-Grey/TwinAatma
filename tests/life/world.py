@@ -134,7 +134,7 @@ class World:
         self.replaced: frozenset[str] = frozenset()  # notes that a newer one replaced: the signed list outlives a restored backup
         self.foreign: dict[str, str] = {}       # path -> where the text came from, which is not the person
         self.about = ""                         # what the last action was about, as a question
-        self.lone_copy = False                 # the list of forgotten and replaced notes of an older computer is in the vault only
+        self.lone_copy: tuple | None = None    # what was forgotten and replaced on an older computer: the list of it is in the vault only
         self.server = None
         self.slowest: dict[str, float] = {}
 
@@ -256,7 +256,7 @@ class World:
             if flat(needle) in plain:
                 raise Broken(5, f"{where} gives a forgotten text")
         for needle in self.secrets:
-            if needle in plain:
+            if re.search(rf"(?<![A-Za-z0-9]){re.escape(needle)}(?![A-Za-z0-9])", plain):  # `447183` can also stand inside a digest
                 raise Broken(5, f"{where} gives a secret")
         for needle in self.unshown:
             if needle in plain:
