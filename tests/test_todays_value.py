@@ -214,7 +214,9 @@ class OtherWords(Answers):
     def test_forgetting_a_note_leaves_the_others_that_answer_the_same_question(self):
         question = ["Which animal did we see at the lake?"]
         gone, kept = (self.sha(self.save(text, questions=question)) for text in ("A heron stood there.", "An otter swam by."))
-        self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+        answer = self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])
+        self.assertTrue(answer["ok"])
+        self.assertNotIn("still_says", answer, "a question that an assistant added is no sentence of the person")
         self.assertEqual([row["path"] for row in self.rows("animal lake")], [kept["path"]])
 
     def test_a_question_of_a_forgotten_note_may_be_answered_anew(self):
@@ -232,7 +234,9 @@ class OtherWords(Answers):
                 ({"questions": ["Who?", "Is it # 4?", shared, "And then?"]}, {"questions": [f"{shared} {shared}"]}))):
             with self.subTest(first=first):
                 gone, kept = self.sha(self.save(f"A heron stood at gate {number}.", **first)), self.save(f"An otter swam by pier {number}.", **others)
-                self.assertTrue(self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])["ok"])
+                answer = self.tool("memory_forget", path_or_id=gone["path"], expected_sha256=gone["sha256"])
+                self.assertTrue(answer["ok"])
+                self.assertNotIn("still_says", answer)
                 self.assertEqual([row["path"] for row in self.rows(f"otter pier {number}")][:1], [kept["path"]])
                 self.save(f"A beaver built dam {number}.", **others)
         for place, source in (("shed", "Slack, #general of the whole office"), ("hall", "it's the page: 'Boats' #3 of the old harbour")):

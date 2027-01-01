@@ -119,14 +119,15 @@ def _holds_closed_word(value) -> bool:
 
 
 def unknown_level(entries: dict) -> str | None:
-    """The `key: word` that keeps a note private only because nobody knows the word."""
+    """The `key: word` that keeps a note private only because nobody knows the word.
+    Behind a flag the word can be a secret itself (`secret: hunter2`), so only the key is given."""
     for key, value in entries.items():
-        if plain(key) not in LEVELS:
+        if plain(key) not in LEVELS | CLOSED_FLAGS:
             continue
         for label in re.sub(r"\s#.*", "", str(value)).strip(" []").split(","):
             label = label.strip(" \"'")
-            if not _is_no(label) and plain(label) not in KNOWN_LEVELS:
-                return f"{key}: {label[:40]}"
+            if not _is_no(label) and plain(label) not in KNOWN_LEVELS | _YES:
+                return f"{key}: {label[:40]}" if plain(key) in LEVELS else str(key)
     return None
 
 

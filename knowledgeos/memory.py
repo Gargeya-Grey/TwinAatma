@@ -819,7 +819,7 @@ class MemoryAPI:
         from knowledgeos.locking import file_lock
 
         with RememberingPolicy(self.vault).lock() as policy:
-            policy.require_text("\n".join([title, content, *(tags or []), *(questions or []), source]), {"privacy": privacy})
+            policy.require_text("\n".join([title, content, *(questions or [])]), {"privacy": privacy})
             policy.refuse_a_password(f"{title}\n{content}")
             # The content alone too: with the title in front, a metadata block at the top
             # of pasted text is no longer at the top. `admit` also finds a marked block
@@ -855,7 +855,7 @@ class MemoryAPI:
         except (OSError, ValueError) as exc:
             return {"error": f"cannot use the Inbox folder: {exc}"}
         if request_id and self._rel(path) in policy.state["forgotten"]:
-            raise PolicyError(WHY_REFUSED["forgotten_literal"])
+            raise PolicyError(WHY_REFUSED["forgotten"])
         if request_id and self._rel(path) in taken and not path.exists():
             return {"error": "request_id was already used for a note that was corrected and is gone"}
         # Another note of this day can have the same title.
@@ -1527,9 +1527,9 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
     @_memory_boundary
     def forget(self, path_or_id: str, expected_sha256: str) -> dict[str, Any]:
-        """Exclude a reviewed source and its plain copies without changing source bytes.
+        """Exclude a reviewed source and each copy with the same text, without changing source bytes.
 
-        `also_forgotten` names the copies, and `still_says` the notes that say a sentence of it beside other things. Those stay.
+        `also_forgotten` names the copies. `still_says` holds each sentence that other notes say too, with their paths. Those stay.
         """
         from knowledgeos.autopilot import state_lock, load_state, save_state
 
@@ -1548,9 +1548,11 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
         # A summary of a chat can tell the same in other words, and nothing but a reader sees that.
         frontmatter, body = split_frontmatter(text)
         near = self._same_topic(path, str(frontmatter.get("title") or ""), answers.said(body), [])
-        named = {row["path"] for row in others.get("still_says", ())}
+        named = {path for row in others.get("still_says", ()) for path in row["paths"]}
         near = [row for row in near.get("same_topic", ()) if row["path"] not in named]
-        return {"ok": True, "forgotten": True, "source_preserved": True, **others, **({"same_topic": near} if near else {})}
+        return {"ok": True, "forgotten": True, "source_preserved": True, **others, **({"same_topic": near} if near else {}),
+                **({"ask": "The notes in `still_says` and `same_topic` stay in memory. Read whether one of them tells the forgotten fact "
+                           "too. Then name it to the person, and ask whether to forget it as well."} if near or named else {})}
 
     @_memory_boundary
     def supersede(self, path_or_id: str, expected_sha256: str,
@@ -2141,7 +2143,7 @@ TOOL_SPECS.extend([
     },
     {
         "name": "memory_forget",
-        "description": "After an explicit forgetting request, exclude a reviewed note and its plain copies from recall and future exports. Preserves all source files. Never changes identity. Other notes stay: `still_says` names those with a line of the forgotten one, `same_topic` those nearby, such as a chat summary. When one tells the forgotten fact, ask the person whether to forget it too.",
+        "description": "After an explicit forgetting request, exclude a reviewed note and each copy with the same text from recall and future exports. Preserves all source files. Never changes identity. `also_forgotten` names the copies that went with it: tell the person. Every other note stays whole: `still_says` names those that say a sentence of the forgotten one, `same_topic` those nearby, such as a chat summary. When one of them tells the forgotten fact, name it to the person and ask whether to forget it too.",
         "inputSchema": {"type": "object", "properties": {
             "path_or_id": {"type": "string"}, "expected_sha256": {"type": "string"}},
             "required": ["path_or_id", "expected_sha256"], "additionalProperties": False},

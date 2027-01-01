@@ -28,6 +28,7 @@ class LeftOut(TempVaultCase):
         digest = hashlib.sha256((self.vault / rel).read_bytes()).hexdigest()
         result = dispatch(self.api(), "memory_forget", {"path_or_id": rel, "expected_sha256": digest})
         self.assertTrue(result.get("ok"), result)
+        return result
 
     def test_the_doctor_names_each_note_that_nobody_chose_to_leave_out(self):
         self.write("Concepts/good.md", "# Good\n\nquartzite is a stone.\n")
@@ -52,6 +53,20 @@ class LeftOut(TempVaultCase):
         self.assertNotIn("gone.md", said)
         self.assertIn("1 note(s) are forgotten", said)
         self.assertIn("(privacy: grandma)", said)
+
+    def test_a_word_that_nobody_knows_behind_any_privacy_key_is_named(self):
+        """`private: maybe` keeps a note private too. The word can be a secret (`secret: hunter2`), so only the key is shown."""
+        for line, shown in (("private: maybe", "private"), ("confidential: partly", "confidential"), ("secret: hunter2", "secret"),
+                            ("Vertraulich: teilweise", "vertraulich"), ("sensitivity: unclear", "sensitivity: unclear")):
+            with self.subTest(line=line):
+                self.write("Concepts/doubt.md", f"---\n{line}\n---\n\nquartzite\n")
+                said = self.said()
+                self.assertIn(f"Concepts/doubt.md  ({shown})", said)
+                self.assertNotIn("hunter2", said)
+        for line in ("private: true", "secret: yes", "confidential: high", "private: no", "personal: private"):
+            with self.subTest(line=line):
+                self.write("Concepts/doubt.md", f"---\n{line}\n---\n\nquartzite\n")
+                self.assertNotIn("a privacy key is not known", self.said())
 
     def test_every_markdown_file_is_in_memory_or_named(self):
         """No list of reasons here: what is on the disk is compared with what is found and what is named.
@@ -132,12 +147,10 @@ class LeftOut(TempVaultCase):
         self.assertIn("            AGENTS.md\n", self.said())
 
     def test_a_file_that_is_passed_over_is_not_named_when_its_name_is_withheld(self):
-        self.write("Concepts/gone.md", "# Gone\n\nWe sell the house in May.\n")
-        self.forget("Concepts/gone.md")
-        self.write("Templates/We sell the house in May.md", "# Pattern\n")
-        self.write("Projects/We sell the house in May.markdown", "# Pattern\n")
+        self.write("Templates/Wifi password Kaffee2024!.md", "# Pattern\n")
+        self.write("Projects/Wifi password Kaffee2024!.markdown", "# Pattern\n")
         said = self.said()
-        self.assertNotIn("sell the house", said)
+        self.assertNotIn("Kaffee2024", said)
         self.assertIn("2 not in memory: the name of the file holds", said)
         self.assertRegex(said, r"a file in Projects/ *\(?.*changed on \d{4}-\d\d-\d\d")
         self.assertRegex(said, r"a file in Templates/ *\(?.*changed on \d{4}-\d\d-\d\d")
@@ -227,19 +240,14 @@ class LeftOut(TempVaultCase):
         refused = dispatch(self.api(), "memory_capture", {"title": "Router", "content": hint})
         self.assertIn("error", refused)
 
-    def test_a_text_is_searched_for_forgotten_words_once(self):
-        """An import of 75 facts read a vault of 113 notes 75 times: 26 s."""
+    def test_no_note_is_searched_for_forgotten_words_by_a_question(self):
+        """An import of 75 facts read a vault of 113 notes 75 times: 26 s. With 50 forgotten notes a search took twice as long."""
         from knowledgeos import remembering
 
         self.forget(dispatch(self.api(), "memory_capture", {"content": "I live in Pune."})["path"])
         self.write("Research/big.md", "# Big\n\n" + "A long line about the harbour and its boats.\n" * 5000)
-        dispatch(self.api(), "memory_search", {"query": "harbour"})
-        with mock.patch.object(remembering, "_window_digests", side_effect=AssertionError("read twice")):
+        with mock.patch.object(remembering, "_window_digests", side_effect=AssertionError("searched")):
             self.assertTrue(dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"])
-        self.write("Research/big.md", "# Big\n\nThe harbour. I live in Pune.\n")
-        found = dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"]
-        self.assertEqual(["Research/big.md"], [row["path"] for row in found])
-        self.assertNotIn("Pune", str(found))
 
     def test_a_long_log_does_not_hold_up_a_question(self):
         lines = [f"2026-12-{i % 28 + 1:02} worker {i} error timeout on ledger" for i in range(12_000)]
@@ -250,15 +258,21 @@ class LeftOut(TempVaultCase):
         self.assertLess(time.process_time() - began, 5)
         self.assertIn("harbour crane", answer["ranked"][0]["text"], "the part with the most words is quoted")
 
-    def test_a_copy_of_the_title_or_of_a_long_heading_stays_forgotten(self):
+    def test_a_note_that_says_the_title_or_a_long_heading_is_named(self):
         self.write("Concepts/deal.md", "---\ntitle: Secret acquisition of Globex Corp\n---\n\n"
                    "## Confidential terms for the Globex purchase\n\n### What happened this week\n\nSee the deck.\n")
         self.write("Concepts/copy.md", "# Lunch\n\nWe discussed secret acquisition of Globex Corp today.\n")
         self.write("Concepts/copy2.md", "# Tea\n\nThen confidential terms for the Globex purchase came up.\n")
         self.write("Concepts/week.md", "# Week 51\n\n### What happened this week\n\nThe Globex street was closed.\n")
-        self.forget("Concepts/deal.md")
+        digest = hashlib.sha256((self.vault / "Concepts/deal.md").read_bytes()).hexdigest()
+        answer = dispatch(self.api(), "memory_forget", {"path_or_id": "Concepts/deal.md", "expected_sha256": digest})
+        self.assertEqual({row["text"]: row["paths"] for row in answer["still_says"]}, {
+            "Secret acquisition of Globex Corp": ["Concepts/copy.md"], "Confidential terms for the Globex purchase": ["Concepts/copy2.md"]})
         found = dispatch(self.api(), "memory_search", {"query": "Globex"})
-        self.assertEqual([row["path"] for row in found["ranked"]], ["Concepts/week.md"])
+        self.assertEqual({row["path"] for row in found["ranked"]}, {"Concepts/copy.md", "Concepts/copy2.md", "Concepts/week.md"})
+        for number, text in enumerate(("We discussed secret acquisition of Globex Corp today.", "Then confidential terms for the Globex purchase came up.")):
+            (self.vault / f"Concepts/copy{'2' * number}.md").unlink()
+            self.assertFalse(dispatch(self.api(), "memory_capture", {"content": text}).get("ok"), text)
 
     def test_a_title_and_a_template_line_that_other_notes_share_hide_nothing(self):
         template = next(path for path in sorted((ROOT / "Templates").glob("*.md"))
@@ -308,7 +322,7 @@ class LeftOut(TempVaultCase):
         for name, fact in (("desk", "My desk stands in Pune."), ("logo", "The heron logo is blue.")):
             (self.vault / "Inbox" / f"{name}.md").write_text(
                 f"---\ntitle: {name}\ntags: [imported, from-chatgpt]\n---\n\n# {name}\n\n{fact}\n\nImported from ChatGPT (About me).\n", encoding="utf-8")
-        self.forget("Inbox/desk.md")
+        self.assertNotIn("still_says", self.forget("Inbox/desk.md"))
         self.assertEqual(len(dispatch(self.api(), "memory_search", {"query": "heron logo"})["ranked"]), 1)
 
     def test_forgetting_the_newer_note_leaves_the_older_one_and_no_name(self):
@@ -371,7 +385,7 @@ class LeftOut(TempVaultCase):
         self.write("Concepts/Graceful shutdown in Tokio.md", "# Tokio\n\nUse one token.\n")
         self.write("MOCs/Playbook.md", "# Playbook\n\n- [[Concepts/Graceful shutdown in Tokio]]\n"
                    "- [Graceful shutdown in Tokio](../Concepts/x.md)\n- [[Projects/a|The boat is sold in May]], he said.\n")
-        self.forget("MOCs/Playbook.md")
+        self.assertNotIn("still_says", self.forget("MOCs/Playbook.md"), "a link is the name of another note, and says nothing")
         self.assertNotIn("error", dispatch(self.api(), "memory_get_note", {"path_or_id": "Concepts/Graceful shutdown in Tokio.md"}))
         self.assertTrue(dispatch(self.api(), "memory_capture", {"content": "He said the boat is sold in May, he said."}).get("error"))
 

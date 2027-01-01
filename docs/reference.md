@@ -87,17 +87,21 @@ search has the numbers, and the command that makes them.
 Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any
 more, not by its name and not by a question. This is what happens to your other notes:
 
-- **A copy goes too.** A note that says a whole sentence of the forgotten one, and nothing else,
-  is forgotten with it. Your assistant hears which ones these are.
-- **Every other note stays as it is**, also when it holds a line of the forgotten one: the minutes
-  of two meetings name the same people. Your assistant hears which notes still hold such a
-  line, and can ask whether to forget them too.
-- **A sentence that you forgot does not come back.** A new text that holds it is not saved, and
-  the assistant hears why. When you write it into a file later, the assistant gets the note with
-  `(forgotten)` in its place, and without the line when it stands in the metadata.
-  `twinaatma doctor` names the note and the line.
+- **A copy goes too.** A note with the same text is forgotten with it, whatever its file name and its
+  tags are, and whenever it was saved. Your assistant hears which ones these are. Another title, or a
+  line of your own in the metadata (`date: 2026-12-30`, `place: Pune`), makes another note. Without
+  these, two daily notes that say only "Ran 5 km." are copies.
+- **The note stays forgotten when you tidy**: in another folder, under another name, with another
+  tag. Two cases are a new note: you wrote the file yourself, and both renamed it and changed its
+  text; or you gave a copy another title or wrote something new into it.
+- **Every other note stays whole**, also when it holds a sentence of the forgotten one: the minutes
+  of two meetings name the same people. Your assistant hears which notes say such a sentence,
+  the rarest sentence first, and asks you whether to forget them too. `twinaatma doctor` names them later.
+- **An assistant does not save a forgotten sentence again**, as long as no other note says it. It
+  hears which sentence of the new text that is, and can save the rest. What you write into a file
+  yourself is in memory again.
 
-A sentence of the forgotten note is known again:
+In a text that an assistant wants to save, a sentence of the forgotten note is known again:
 
 - in other capitals and with other signs around it, in bold or as a link
 - behind a date, a tick box, a bullet or a name, as a quotation, in a table, in a comment, in the metadata and as the title
@@ -108,15 +112,14 @@ It is not known again:
 
 - in other words ("My home is in Pune" for "I live in Pune")
 - inside a longer sentence, when it has fewer than five words ("We had dinner") or stood beside other words on its line ("Mira: Maya lives upstairs")
-- two words ("Next steps"), a heading below the title of fewer than five words and a table cell of fewer than four, when the note holds something longer
-- a line of a template, and a line that another of your notes had already when you forgot this one
+- two words ("Next steps"), a title or a heading of fewer than five words and a table cell of fewer than four, when the note holds something longer
+- a line of a template, and a sentence that another of your notes says
 - the name of a client or a person on a page of their own or in a list ("Client: IBM India Ltd")
 
 A summary of a chat can tell the same fact in other words. So your assistant also hears which notes
 are nearest to the forgotten one.
 
-Forgetting has no undo. To bring a fact back, say it in other words. A note whose file name says a
-forgotten sentence is not given at all, so give that file another name.
+Forgetting has no undo. To bring a fact back, say it in other words.
 
 ## Private notes
 

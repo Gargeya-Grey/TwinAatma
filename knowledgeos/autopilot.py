@@ -58,7 +58,7 @@ def load_state(vault: Path) -> dict[str, Any]:
             raise OSError("Session state changed while preserving its recovery copy")
         path.unlink()
         return {}
-    return _in_shape(RememberingPolicy(vault).scrub(data)) if isinstance(data, dict) else {}
+    return _in_shape(RememberingPolicy(vault).scrub_record(data)) if isinstance(data, dict) else {}
 
 
 _NUMBERS = {"real_sessions", "sessions_completed", "first_session_ts", "last_drift_propose_ts", "last_breathe_ts",
@@ -96,7 +96,7 @@ def save_state(vault: Path, state: dict[str, Any]) -> None:
     path = state_dir(vault) / STATE_FILE
     plain_vault_path(vault, path)
     state["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    _write_atomic(path, json.dumps(RememberingPolicy(vault).scrub(state), indent=2))
+    _write_atomic(path, json.dumps(RememberingPolicy(vault).scrub_record(state), indent=2))
 
 
 def state_lock(vault: Path):

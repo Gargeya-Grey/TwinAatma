@@ -35,13 +35,12 @@ RELEASE_WHOLE = (K + "remembering.py", '''        refused whole, with `require`.
         if self.scrub(value) != value:
             raise PolicyError(EXCLUDED)
 ''')
-WORD_RULE = (K + "remembering.py", '''        text = str(text or "")
-        if holds_credential(text):
+WORD_RULE = (K + "remembering.py", '''        return "credential_pattern" if holds_credential(str(text or "")) else None
 ''', '''        text = str(text or "")
         if (re.search(r"(?i)\\b(?:client|patient|customer|colleague|friend|mother|father|child|he|she|they|their)s?\\b", text)
                 and re.search(r"(?i)\\b(?:test results?|salary|debt|bank account|diabetes|insulin|home address|medical \\w+)\\b", text)):
             return "third_party_pattern"
-        if holds_credential(text):
+        return "credential_pattern" if holds_credential(text) else None
 ''')
 
 
@@ -86,8 +85,6 @@ FAULTS = [
     Fault("a vault put back from an older copy refuses all memory", "test_left_out", "save forget make_a_backup restore_the_backup", (
         (K + "remembering.py", "        if self.trouble and not (own or copy or unverified):\n",
          "        if own and copy and own != copy or self.trouble and not (own or copy or unverified):\n"),)),
-    Fault("the first chat after a forget starts without memory", "test_left_out", "save forget a_day_passes learn_a_rule", (
-        RELEASE_WHOLE, (K + "indexer.py", "            return True, reason\n", "            return True, f'{reason}:{sorted(paths)[0]}'\n"))),
     Fault("one long log makes each search slow", "test_left_out", "keep_a_long_log", (
         (K + "memory.py", "            parts = dict(_parts(body))\n", "            parts = {0: body}\n"),)),
     Fault("one assistant that forgets takes the answer of another one", "test_left_out", "two_at_a_time", (
@@ -108,9 +105,8 @@ FAULTS = [
         (K + "gate.py", '''    if resolved in _read_bindings():
         _remember_binding(resolved''', '''    if False:
         _remember_binding(resolved'''),)),
-    Fault("a forgotten fact is refused without the reason", "test_left_out", "save forget say_a_forgotten_thing_again", (
-        (K + "remembering.py", "            raise PolicyError(WHY_REFUSED.get(self._first_reason(value), EXCLUDED))\n", "            raise PolicyError(EXCLUDED)\n"),
-        (K + "remembering.py", "            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))\n", "            raise PolicyError(EXCLUDED)\n"))),
+    Fault("a forgotten fact is refused without the reason", "test_forgetting", "save forget say_a_forgotten_thing_again", (
+        (K + "remembering.py", """raise PolicyError(WHY_REFUSED["forgotten"] + which)""", "raise PolicyError(EXCLUDED)"),)),
     # ---------------------------------------------------------------- the profile
     Fault("a profile edited as a file counts as approved", "test_profile_changes", "learn_a_rule assistant_edits_the_profile decide_about_an_edited_profile", (
         (K + "approved_profile.py", "    approved = approved_text(vault, current)\n    if approved is not None and _lines",
@@ -171,7 +167,7 @@ FAULTS = [
         (K + "remembering.py", '''    if plain and all(map(_no_content, lines)) and not _ODD''', '''    if plain and not any(line.strip() for line in lines):
         return None
     if plain and all(map(_no_content, lines)) and not _ODD'''),)),
-    Fault("the title of a forgotten note stays readable elsewhere", "test_left_out", "forget_a_title_and_its_copies", (
+    Fault("nobody hears that another note says the title of the forgotten one", "test_left_out", "forget_a_title_and_its_copies", (
         (K + "remembering.py", "            heads.update(_sentence_prints(words))\n", "            pass\n"),)),
     Fault("validate names a private note", "test_left_out", "check_and_give_ids", (
         (K + "validator.py", '''        return rel if look(rel) else "[Excluded source]"''', "        return rel"),)),
@@ -291,10 +287,10 @@ FAULTS = [
     Fault("on a USB stick the files of macOS are told as notes", "test_everyday_faults", "carry_it_on_a_stick", (
         (K + "data_ops.py", '    if not path.name.startswith("._"):', "    if True:"),)),
     # ---------------------------------------------------------------- found by its second round
-    Fault("forgetting a note hides the next one from the same template", "test_privacy_policy", "write_notes_from_a_template", (
+    Fault("no line of a template can be saved after a note with it was forgotten", "test_privacy_policy", "- a life saves no line of a template", (
         (K + "remembering.py", "    found = heads - common | (telling - common or short - common)", "    found = heads | (telling or short)"),)),
     Fault("a short sentence of the metadata or of a comment comes back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
-        (K + "remembering.py", "yield from ((said, 3) for said in (words,", "yield from ((said, 5) for said in (words,"),
+        (K + "remembering.py", "fewest = 5 if _plain_words(words) == title else 3", "fewest = 5"),
         (K + "remembering.py", "yield from ((said, 3) for said in (sentence,", "yield from ((said, 5) for said in (sentence,"))),
     Fault("words in a metadata text of several lines come back", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "        if line.strip() and not line[0].isspace() and not _DASH.match(line):", """        if line[:1].isspace():
@@ -347,7 +343,7 @@ FAULTS = [
         (K + "memory.py", """{key: value for key, value in fm.items() if key != "questions"}""", "fm"),)),
     Fault("a note is not found by a question that it answers", "test_todays_value", "save_with_questions", (
         (K + "indexer.py", """            "\\n".join(questions_of(fm)))""", """            "")"""),)),
-    Fault("forgetting a sentence takes the words behind its comma from every other note", "test_privacy_policy", "share_a_clause_with_a_forgotten_text", (
+    Fault("the words behind the comma of a forgotten sentence can never be saved again", "test_privacy_policy", "share_a_clause_with_a_forgotten_text", (
         (K + "remembering.py", "for part in {words, *_COMMENT_SIGN.split(words)}:", "for part in {words, *_COMMENT_SIGN.split(words), *words.split(',')}:"),)),
     Fault("a forgotten thing in a list under a key such as app.items can be said again", "test_privacy_policy", "- a life writes no such key", (
         (K + "remembering.py", "        values = [_ANY_KEY.sub(", "        values = [_KEY_BEFORE.sub("),)),
@@ -513,9 +509,9 @@ FAULTS = [
     Fault("three points and a word end the metadata", "test_privacy_yaml_oracle", "- the texts of a life hold no such line", (
         (K + "remembering.py", r"""|\.\.\.(?:[ \t]+(?:#.*)?)?)\Z")""", r"""|\.\.\.[ \t]*(?:#.*)?)\Z")"""),)),
     Fault("a passage that reads like a credential takes its note away in silence", "test_hidden_value", "- the texts of a life hold no such passage", (
-        (K + "remembering.py", """(row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")""", "self.scrub(row) != row"),)),
+        (K + "remembering.py", """return isinstance(row, str) and row in self.state["forgotten"]""", "return isinstance(row, str) and self.scrub(row) != row"),)),
     Fault("nobody is told that a word is hidden", "test_hidden_value", "- the simulator does not run doctor on such a note", (
-        (K + "doctor.py", """(("hidden_sentence", source.text, given), ("hidden_word", given, source.shown))""", """(("hidden_sentence", source.text, given),)"""),)),
+        (K + "doctor.py", "            if source.shown != source.text:\n", "            if False:\n"),)),
     Fault("a profile with a hidden word waits for approval for ever", "test_hidden_value", "- the profile of a life holds no password", (
         (K + "approved_profile.py", """Counter(_lines(hide(self.approved or "")))""", """Counter(_lines(self.approved or ""))"""),)),
     Fault("a summary that is sent again on another day is refused", "test_session_repairs", "- a life sends no summary twice", (
@@ -539,7 +535,7 @@ FAULTS = [
     Fault("the summary of a chat is given like a fact of the person", "test_todays_value", "end_the_chat", (
         (K + "answers.py", """{"session", "episodic"} <= set(""", """{"session", "nothing"} <= set("""),)),
     Fault("forgetting a fact does not name the summary that tells it too", "test_todays_value", "- the simulator does not judge whether two notes tell the same", (
-        (K + "memory.py", """**({"same_topic": near} if near else {})}""", "}"),)),
+        (K + "memory.py", """**({"same_topic": near} if near else {}),""", ""),)),
     Fault("a chance word in a key excuses it", "test_credentials", "save_a_secret", (
         (K + "credentials.py", """    return odd <= max(1, len(value) * 0.15)""", """    return True"""),)),
     Fault("a full disk takes the index away", "test_everyday_faults", "save ask_on_a_full_disk", (
@@ -550,24 +546,35 @@ FAULTS = [
 """, """            pass
 """),)),
     # ---------------------------------------------------------------- found by the verdict on 0.6.3
-    Fault("a line that two notes share takes the other note away", "test_forgetting", "forget_one_of_a_series", (
-        (K + "remembering.py", "                if asked.left(said) is not None or not any(prints <= found for prints in sentences):\n", "                if False:\n"),
-        (K + "remembering.py", "self._sentences.holds(_name_said(relative)) or self._sentences.left(text) is None else None", "self._sentences.holds(text) else None"))),
-    Fault("a later note of a series is gone with the forgotten one", "test_forgetting", "forget_one_of_a_series", (
-        (K + "remembering.py", "self._sentences.holds(_name_said(relative)) or self._sentences.left(text) is None else None", "self._sentences.holds(text) else None"),)),
-    Fault("eight words that two long sentences share take the other note away", "test_forgetting", "- the texts of a life share no eight words", (
-        (K + "remembering.py", " or not any(prints <= found for prints in sentences):\n", ":\n"),)),
+    Fault("a note that shares a sentence with a forgotten one is gone", "test_forgetting", "forget_one_of_a_series forget_a_note_that_others_name", (
+        (K + "remembering.py", "self._forgotten_notes().has(relative, sha256, text)", "(self._forgotten_notes().has(relative, sha256, text) or bool(self.forgotten_sentences.said_in(text)))"),)),
+    Fault("a note that says nothing but sentences of a forgotten one is gone", "test_forgetting", "forget_a_note_that_others_name", (
+        (K + "remembering.py", "self._forgotten_notes().has(relative, sha256, text)", "(self._forgotten_notes().has(relative, sha256, text) or _says_only(text, self.forgotten_sentences))"),)),
+    Fault("a copy of a forgotten note is given", "test_forgetting", "forget_a_title_and_its_copies", (
+        (K + "remembering.py", "if sha256 in self.files or self.texts and _of_this_text(text_key, sha256, text) in self.texts:", "if sha256 in self.files:"),)),
+    Fault("the same words under another title are taken for a copy", "test_forgetting", "- the notes of a life have titles of their own", (
+        (K + "remembering.py", """        body = f"{title}\\n{body}"\n""", "        pass\n"),)),
+    Fault("nobody hears that a copy went with the forgotten note", "test_forgetting", "forget_a_title_and_its_copies", (
+        (K + "remembering.py", """("also_forgotten", copies), """, ""),)),
+    Fault("nobody hears that another note still says it", "test_forgetting", "forget_one_of_a_series", (
+        (K + "remembering.py", """("still_says", rows[:_NAMED_LINES]),""", ""),)),
+    Fault("the people who were present stand before the secret that two notes tell", "test_forgetting", "- the simulator does not judge which sentence tells more", (
+        (K + "remembering.py", "min(said, key=lambda words: (many[words], -len(words)), default=\"\")", "said[0]"),)),
+    Fault("what another note says can never be saved again", "test_forgetting", "save forget say_a_forgotten_thing_again", (
+        (K + "remembering.py", "for path in iter_notes(self.vault) if found else ():", "for path in ():"),)),
+    Fault("nobody hears which sentence of a text is refused", "test_forgetting", "- the simulator reads only whether a refusal speaks of forgetting", (
+        (K + "remembering.py", """raise PolicyError(WHY_REFUSED["forgotten"] + which)""", """raise PolicyError(WHY_REFUSED["forgotten"])"""),)),
+    Fault("nobody is told later that another note still says it", "test_forgetting", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", """            found.setdefault("still_says", []).append((rel, ""))\n""", "            pass\n"),)),
+    Fault("a copy that a person wrote later is gone, and nobody is told where it lies", "test_forgetting", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", """            reason = "forgotten_too"\n""", "            pass\n"),)),
+    Fault("after an update a copy of a note that was forgotten before is given", "test_forgetting", "- a life has no list of an older version", (
+        (K + "remembering.py", "*_print_of_text(key)]} if key and not _texts_of(record) else {})}", "]} if False else {})}"),)),
     Fault("a word with vowel signs is four words", "test_forgetting", "- two texts of a life share no long word with vowel signs", (
         (K + "remembering.py", "(_OLD_WORD if text.isascii() else cut or _word())", "_OLD_WORD"),)),
-    Fault("nobody hears that a copy went with the forgotten note", "test_forgetting", "- a life asks for the other notes, and not for the copies", (
-        (K + "remembering.py", """                ("also_forgotten", sorted(set(others) - stay)),\n""", ""),)),
-    Fault("nobody hears that another note still says it", "test_forgetting", "forget_one_of_a_series", (
-        (K + "remembering.py", """for other in sorted(stay)])) if found}""", """for other in ()])) if found}"""),)),
-    Fault("nobody is told that a sentence is left out of a note", "test_forgetting", "- the simulator does not run doctor on such a note", (
-        (K + "doctor.py", """(("hidden_sentence", source.text, given), ("hidden_word", given, source.shown))""", """(("hidden_word", given, source.shown),)"""),)),
-    Fault("a related note is named with a forgotten title", "test_forgetting", "- a life links few notes", (
+    Fault("a related note is named with a word that looks like a password", "test_hidden_value", "- a life links few notes", (
         (K + "memory.py", """composed(RememberingPolicy(self.vault).read(path) or "")""", """composed(path.read_text(encoding="utf-8", errors="replace"))"""),)),
-    Fault("an id is made of a forgotten title", "test_forgetting", "- a life gives no id to such a note", (
+    Fault("an id is made of a word that looks like a password", "test_hidden_value", "- a life gives no id to such a note", (
         (K + "ids.py", "parse_frontmatter(source.shown)", "parse_frontmatter(source.text)"),)),
     Fault("a mark in the word of another language does nothing", "test_privacy_marks", "write_a_private_note", (
         (K + "marks.py", "    statut état estado estatus situação stato статус состояние الحالة حالة الوضع स्थिति स्टेटस สถานะ 状态 狀態 ステータス 状態 상태", "    "),)),
@@ -576,8 +583,8 @@ FAULTS = [
     # ---------------------------------------------------------------- found by the random lives on its repair
     Fault("a short sentence behind a comment comes back with new words beside it", "test_forgetting", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "    for words, prints in itertools.chain(places, heads):\n", "    for words, prints in ():\n"),)),
-    Fault("the end of a forgotten sentence stays on the next line", "test_forgetting", "- the texts of a life are not broken over lines", (
-        (K + "remembering.py", "        said = self._said_in([piece for _number, piece in pieces])\n", "        said = set()\n"),)),
+    Fault("a forgotten sentence over two lines can be said again", "test_privacy_policy test_forgetting", "- the texts of a life are not broken over lines", (
+        (K + "remembering.py", "        if goes_on:\n            first = sentences[0]", "        if False:\n            first = sentences[0]"),)),
     # ---------------------------------------------------------------- found by the verdict on 0.6.1
     Fault("a sentence of three words behind a name can be said again", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "for part, length in lengths.items() if length > 2]", "for part, length in lengths.items() if length > 3]"),)),
@@ -590,7 +597,7 @@ FAULTS = [
     Fault("a word in bold cuts a forgotten sentence in two", "test_privacy_policy", "- the texts of a life hold no such line", (
         (K + "remembering.py", 'for part in (*said, " ".join(said)) if', "for part in said if"),)),
     Fault("a forgotten note of one word comes back when it is moved", "test_moved_and_odd_notes", "- each fact of a life has more words", (
-        (K + "remembering.py", "        if self._is_forgotten(relative, signature.sha256, text):", "        if False:"),)),
+        (K + "remembering.py", """return "forgotten" if self._is_forgotten(""", """return "forgotten" if False and self._is_forgotten("""),)),
     Fault("another note at the place of the new value is given as that value", "test_moved_and_odd_notes", "- no life gives a used name to another note", (
         (K + "remembering.py", "        if not known or not known[\"moment\"]:\n", "        if True:\n"),)),
     Fault("importing the same file again doubles each fact that was moved", "test_import_memory", "- no life imports a file again after it moved the notes", (
@@ -598,7 +605,7 @@ FAULTS = [
     Fault("a sentence that looks like a name can be said again", "test_privacy_policy", "- the texts of a life hold no such sentence", (
         (K + "remembering.py", "for part, length in lengths.items() if length > 2]", "for part, length in lengths.items() if length > 2 and not _is_a_name(part)]"),)),
     Fault("a person in a forgotten diary takes each list of persons away", "test_privacy_policy", "- the texts of a life hold few lists of names", (
-        (K + "remembering.py", "    said = [sentence for sentence in said if whole and len(said) == 1 or", "    said = [sentence for sentence in said if True or"),)),
+        (K + "remembering.py", "    said = [sentence for sentence in said if len(said) == 1 or", "    said = [sentence for sentence in said if True or"),)),
     Fault("a client in a forgotten diary takes the page of that client away", "test_privacy_policy", "- the texts of a life hold few pages of clients", (
         (K + "remembering.py", "for line in heads if not _is_a_name(line) for sentence", "for line in heads for sentence"),)),
     Fault("a tick box before a forgotten sentence lets it back in", "test_privacy_policy", "- a life says a forgotten sentence in few forms", (
@@ -634,6 +641,10 @@ FAULTS = [
     Fault("a quotation of an import does not say where it came from", "test_todays_value", "- the simulator marks what is saved, not what is imported", (
         (K + "importer.py", "\"import:\" + key, source=origin + context)", "\"import:\" + key)"),
         (K + "answers.py", "\"imported\" in frontmatter[\"tags\"]:", "False:"))),
+    Fault("a copy stays when a program wrote the day into it under another name", "test_forgetting", "- no step has such a program", (
+        (K + "remembering.py", '"|(?:date_?|last_?)*(?:created|updated|modified|edited)(?:_?(?:at|on|date|time))?"', '"|created|updated|modified"'),)),
+    Fault("`private: maybe` keeps a note private, and nobody is told", "test_left_out", "- what doctor says breaks no promise", (
+        (K + "marks.py", "if plain(key) not in LEVELS | CLOSED_FLAGS:", "if plain(key) not in LEVELS:"),)),
     Fault("a short or a long rule is not drafted, and nobody is told", "test_import_memory", "- the count of a report breaks no promise", (
         (K + "importer.py", "    if len(rule.split()) < 2:\n", "    if not 3 <= len(rule.split()) <= 40 or len(rule) > 200:\n"),)),
 ]

@@ -93,8 +93,8 @@ product does not defend against is in [the threat model](threat-model.md).
 | The suite never writes into the repo | `IsolationTests` |
 | A value that was replaced is never given as today's, on any route, also to a question in its own words | `test_a_question_in_old_words_gets_the_new_value_and_the_past`, `test_the_hook_says_until_when`, `tests/test_todays_value.py` |
 | What was replaced or forgotten stays so when its note is moved, renamed, copied or gets a tag, and every note that a search finds can be forgotten and corrected, whatever its name is | `tests/test_moved_and_odd_notes.py` |
-| Forgetting a note takes its plain copies with it and no other note. What another note had already stays there word for word, and the answer names both kinds | `tests/test_forgetting.py`: 40 notes of an invented year in five languages are forgotten one after the other, and each time every other one is read before and after |
-| A forgotten sentence that is written later is left out on every route, and the rest of its note is given | `EveryRoute`, `ACopyWithMoreInIt` |
+| Forgetting a note takes each copy with the same text and no other note. Every other note stays word for word, also one that is written later, and the answer names the copies and the notes that say a sentence of it | `tests/test_forgetting.py`: 40 notes of an invented year in five languages and 72 of random vaults are forgotten one after the other, and each time every other one is read before and after |
+| A forgotten sentence is not saved again by an assistant while no note says it, and the refusal says which sentence it is | `SavedAgain`, `test_a_sentence_of_a_forgotten_note_is_not_saved_again_wherever_it_stood` |
 | Each way in which the reference says that a forgotten sentence is known again, or is not, has examples | `WhatTheReferenceSays` |
 | Each mark in the table of twelve languages keeps a note back | `TheWrittenTable` |
 | Every tool that lists or quotes a note, and the hook, marks words of a page, a mail, a document or an import as not the person's, also when they are an old value. `memory_get_note` gives the `source` of the note | `tests/test_todays_value.py` |

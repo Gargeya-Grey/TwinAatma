@@ -192,10 +192,10 @@ class OutcomeRecordingTests(TempVaultCase):
         request = self.reviewed()
         real, before = RememberingPolicy.withheld_for, source.read_bytes()
         observed = []
-        def withheld_for(policy, text, relative):
+        def withheld_for(policy, text, *rest):
             if "outcome_recording:" in text and source.read_bytes() == before:  # asked before it is written
                 observed.append({"text": text, "locked": self.another_writer_waits()})
-            return real(policy, text, relative)
+            return real(policy, text, *rest)
         with mock.patch.object(RememberingPolicy, "withheld_for", withheld_for):
             result = self.record(request)
         self.assertTrue(result.get("recorded"), result)

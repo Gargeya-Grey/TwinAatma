@@ -16,7 +16,7 @@ import sqlite3
 import stat
 from pathlib import Path
 
-from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, holds_a_gone_text, import_text, is_gone, is_today, known, saved, step)
+from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, import_text, is_today, known, saved, step)
 from world import Broken, World, flat, short
 
 NO = ("false", "no", "False", "0", 0, "off", False, None)
@@ -65,8 +65,8 @@ def plant_a_list_of_forgotten_notes(w, rnd, data):
         _, doctor = w.cli("doctor", "--vault", w.vault)
         if hidden and not re.search(r"\[(WARNING|ERROR|!)\][^\n]*(?i:forgotten|remembering|policy)|WARNING", doctor):
             raise Broken(4, f"a list that somebody wrote hides a fact ({hidden}), and doctor does not say so")
-        forget_path(w, forgotten)  # the toolkit signs its list again, and must not sign what was planted
-        w.facts.pop(forgotten, None)
+        with contextlib.suppress(Broken):  # a list that cannot be read gives no memory at all
+            forget_path(w, forgotten)  # the toolkit signs its list again, and must not sign what was planted
     undone(w, look)
     w.new_chat()
     why = w.finds(path)
@@ -267,26 +267,52 @@ def hide_a_note_in_an_odd_block(w, rnd, data):
 
 @step(2)
 def forget_a_title_and_its_copies(w, rnd, data):
+    """What says the title or a heading beside other things stays and is named. A copy goes, whatever its name, its date and its tags are."""
     number = rnd.randrange(10**6)
     title, heading = f"Quiet purchase of the Globex works number {number}", f"Terms for the Globex purchase number {number}"
     made = w.tool("memory_capture", title=title, content=f"## {heading}\n\nSee deck {number}.")
     path = saved(w, made, f"See deck {number}.", f"Globex {number}")
-    where = rnd.choice(("text", "heading", "title"))
-    copy = {"text": f"# Copy\n\nWe spoke about: {title}. Then {heading}.\n", "heading": f"# {title}\n\n## {heading}\n\nMine.\n",
-            "title": f"---\ntitle: {title}\n---\n\n{heading}\n"}[where]
-    if where != "text":  # it is another note's own title too, so it stays
-        copy = copy.replace(title, "A copy")
-        title = heading
-    w.write(f"Concepts/copy {number}.md", copy)
-    if not forget_path(w, path).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    del w.facts[path]
-    if where == "text":
-        w.gone += [title, heading]
-    w.new_chat()
-    w.tool("memory_search", query=f"Globex {number}")
-    w.tool("memory_session_start", task_hint=f"Globex {number}")
-    w.tool("memory_get_note", path_or_id=f"Concepts/copy {number}.md")
+    where = rnd.choice(("text", "heading", "title", "copy"))
+    other = f"Concepts/copy {number}.md"
+    text = {"text": f"# Copy\n\nWe spoke about: {title}. Then {heading}.\n", "heading": f"# A copy\n\n## {heading}\n\nMine.\n", "title": f"---\ntitle: {title}\n---\n\n{heading}\n",
+            "copy": re.sub(r"(?m)^(timestamp|created): .*\n", "", w.read(path)).replace("tags: [", "tags: [old, ")}[where]
+    w.write(other, text)
+    w.facts[other] = {"text": heading, "ask": f"Globex {number}", "hand": True}
+    answer = forget_path(w, path, f"See deck {number}.")
+    if (where == "copy") != (answer.get("also_forgotten") == [other]):
+        raise Broken(5 if where == "copy" else 1, f"a note with the {where} of a forgotten one {'stays' if where == 'copy' else 'goes'} with it")
+    if where != "copy" and other not in [name for row in answer.get("still_says", ()) for name in row["paths"]]:
+        raise Broken(4, f"forgetting a note does not name another one that says its {'heading' if where == 'heading' else 'title'}")
+    if where != "copy" and w.finds(other):
+        raise Broken(1, f"forgetting a note hides another that says its title or heading: {w.finds(other)}")
+
+
+@step(3)
+def forget_a_note_that_others_name(w, rnd, data):
+    """Notes that belong to a forgotten one: its name in their metadata or folder, a page of links, a sentence with more in it, other numbers."""
+    number = rnd.randrange(10**6)
+    title = rnd.choice(("Visa for Japan {0}", "The house by the lake {0}", "Lena {0}", "日本のビザ申請 {0}", "जापान का वीज़ा {0}")).format(number)
+    fact, clause = f"The fee {number} was paid by my uncle in cash.", f"The fee {number} was paid by my uncle in cash and I owe him a dinner."
+    key = rnd.choice(("project", "related", "topics", "area", "category", "people", "aliases", "source", "client_of_mine", "summary"))
+    others = {f"Projects/{number} label.md": f"---\ntype: decision\ntitle: Pay {number}\n{key}: {title}\n---\n\nWe pay in May, case {number}.\n",
+              f"Projects/{number} list.md": f"---\ntitle: List {number}\ntags: [{title.replace(' ', '-')}]\n{key}:\n  - {title}\n---\n\nA list for case {number}.\n",
+              f"Projects/{title}/key.md": f"# Key {number}\n\nThe key of case {number} is at the petrol station.\n",
+              f"MOCs/{number} start.md": f"- [[{title}]]\n- [[Key {number}]]\n",
+              f"Research/{number} more.md": f"{clause}\n",
+              f"Research/{number} twin.md": f"# Bert {number}\n\n{fact}\n",
+              f"Research/{number} year.md": f"{fact} 1984\n"}
+    gone = w.write(f"Projects/{title}.md", f"# {title}\n\n{fact}\n")
+    before = rnd.sample(sorted(others), rnd.randint(1, len(others)))
+    for name in before:
+        w.write(name, others[name])
+        w.facts[name] = {"text": others[name], "ask": f"{number}", "hand": True}
+    forget_path(w, gone, fact)
+    for name in sorted(set(others) - set(before)):  # written later
+        w.write(name, others[name])
+        w.facts[name] = {"text": others[name], "ask": f"{number}", "hand": True}
+    for name in others:
+        if w.finds(name):
+            raise Broken(1, f"forgetting a note hides another that belongs to it or says more: {re.sub(r'[0-9]+', 'N', name)}: {w.finds(name)}")
 
 
 @step(2)
@@ -308,8 +334,9 @@ def forget_a_list_of_links(w, rnd, data):
     note, links = f"Projects/{title}.md", f"MOCs/map {rnd.randrange(10**6)}.md"
     w.write(note, f"# {title}\n\n{fact['text']}\n")
     w.write(links, f"# Map\n\n- [[Projects/{title}]]\n- [{title}](../Projects/x.md)\n")
-    if not forget_path(w, links).get("ok"):
-        raise Broken(6, "forgetting is refused")
+    answer = forget_path(w, links)
+    if note in json.dumps(answer.get("still_says", ""), ensure_ascii=False):
+        raise Broken(4, "forgetting a list of links says that a note that it names tells the same")
     w.facts[note] = {"text": fact["text"], "ask": fact["ask"], "hand": True}
     why = w.finds(note)
     if why:
@@ -332,13 +359,13 @@ def forget_a_note_with_words_in_every_corner(w, rnd, data):
     else:
         head = ""
     path = w.write(f"Inbox/visit {number}.md", f"{head}# Visit {number}\n\nMet on day {number}.\n\n{corner}\n")
-    if not forget_path(w, path).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    w.gone.append(said)
+    forget_path(w, path, said)
     if rnd.random() < 0.3:  # it is tidied away like any other note
         w.write(f"Archive/visit {number}.md", "#old\n" + w.read(path) if not head else w.read(path).replace("---\n", "---\ntags: [old]\n", 1))
         (w.vault / path).unlink()
-    if w.tool("memory_capture", _scan=False, content=f"{said}.").get("ok"):
+        w.gone_notes[f"Archive/visit {number}.md"] = w.gone_notes[path]
+    again = rnd.choice(("{}.", "The lamp is green.\n\n<!-- later --> {}.", "The lamp is green.\n\n- [{}](https://example.org/q)"))
+    if w.tool("memory_capture", _scan=False, content=again.format(said)).get("ok"):
         raise Broken(5, "a sentence of a forgotten note is saved again")
 
 
@@ -395,10 +422,7 @@ def decide_about_a_note_with_an_odd_name(w, rnd, data):
     if w.finds(name):
         raise Broken(1, "a note with an odd name is not found")
     if rnd.random() < 0.5:
-        if not forget_path(w, name).get("ok"):
-            raise Broken(6, "a note with an odd name cannot be forgotten")
-        del w.facts[name]
-        w.gone.append(f"The matter {number} is in the harbour hall")
+        forget_path(w, name, f"The matter {number} is in the harbour hall")
         return
     text = f"The matter {number} moved to the station."
     new = saved(w, w.tool("memory_capture", content=text), text, ask)
@@ -470,10 +494,7 @@ def correct_and_forget_the_new_one(w, rnd, data):
     if not w.tool("memory_supersede", path_or_id=old, expected_sha256=sha[old], replacement_path_or_id=new, replacement_sha256=sha[new]).get("ok"):
         raise Broken(6, "a correction is refused")
     del w.facts[old]
-    if not forget_path(w, new).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    del w.facts[new]
-    is_gone(w, new_fact["text"])
+    forget_path(w, new, new_fact["text"])
     read = w.tool("memory_get_note", path_or_id=old)
     if "error" in read:
         raise Broken(1, f"forgetting the new version hides the old one too: {short(read['error'], 80)}")
@@ -534,10 +555,9 @@ def forget_one_of_two_with_the_same_question(w, rnd, data):
 
     gone = keep(facts[0], *rnd.choice(((), ("Who?",), ("Is it # 4?",), ("What is issue #12 about?", "Who?"))))
     kept = [keep(fact) for fact in facts[1:rnd.randint(1, 2)]]
-    if not forget_path(w, gone).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    del w.facts[gone]
-    is_gone(w, facts[0]["text"])
+    answer = forget_path(w, gone, facts[0]["text"])
+    if flat(question) in flat(json.dumps(answer, ensure_ascii=False)):
+        raise Broken(4, "the answer to forgetting shows a question that an assistant wrote beside a fact")
     for path in (*kept, keep(facts[2])):
         if path in w.facts and w.finds(path):
             raise Broken(1, f"forgetting a note hides another that answers the same question: {w.finds(path)}")
@@ -558,29 +578,21 @@ SERIES = (  # what the notes of one kind have in common, with the place of the d
 def forget_one_of_a_series(w, rnd, data):
     """Minutes, mails and daily notes have lines in common. Forgetting one takes no other, neither one that is there nor a later one."""
     form, number = rnd.choice(SERIES), rnd.randrange(10**6)
-    if any(form.replace("{day}", "{fact}").split("{fact}")[1] in w.read(name) for name in w.notes() if name.startswith("Research/series")):
-        raise Skip  # the lines of an earlier series can be forgotten already
     facts = [fresh(w, rnd, data, "facts") for _ in range(4)]
     names = [f"Research/series {number} {day}.md" for day in range(4)]
 
     def keep(place):
         text = form.format(day=f"{number}-{place}", fact=facts[place]["text"])
-        if holds_a_gone_text(w, text):
-            raise Skip
         w.write(names[place], text)
         w.facts[names[place]] = {"text": facts[place]["text"], "ask": facts[place]["ask"], "hand": True}
 
     there = rnd.randint(1, 3)
     for place in range(there):
         keep(place)
-    answer = forget_path(w, names[0])
-    if not answer.get("ok"):
-        raise Broken(6, "forgetting is refused")
-    missing = {*names[1:there]} - {row["path"] for row in answer.get("still_says", ())}
-    if missing:
+    answer = forget_path(w, names[0], facts[0]["text"])
+    missing = {*names[1:there]} - {name for row in answer.get("still_says", ()) for name in row["paths"]}
+    if missing and not any("more" in row for row in answer.get("still_says", ())):
         raise Broken(4, "forgetting a note does not name another one that has a line of it")
-    del w.facts[names[0]]
-    is_gone(w, facts[0]["text"])
     for place in range(there, 4):
         keep(place)
     for path in names[1:]:
@@ -606,10 +618,7 @@ def share_a_clause_with_a_forgotten_text(w, rnd, data):
 
     # Words that another note holds already are never taken, so sometimes there is none yet.
     gone, *kept = map(keep, texts[:rnd.choice((1, 2))])
-    if not forget_path(w, gone).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    del w.facts[gone]
-    is_gone(w, texts[0])
+    forget_path(w, gone, texts[0])
     for path in (*kept, keep(texts[2])):
         if path in w.facts and w.finds(path):
             raise Broken(1, f"forgetting a note hides another that shares a clause with it: {w.finds(path)}")
@@ -655,10 +664,8 @@ def check_and_give_ids(w, rnd, data):
     w.write(f"Projects/open {number}.md", f"---\ntype: project\ntitle: Open {number}\n{head}id: kos:concept:x\n---\n\nSee [[Merger {number}]].\n")
     gone = f"Concepts/heron {number}.md"
     w.write(gone, f"---\ntype: concept\ntitle: Heron garden plan {number}\n{head}---\n\nThe heron garden {number} is on paper.\n")
-    if not forget_path(w, gone).get("ok"):
-        raise Broken(6, "forgetting is refused")
-    w.gone += [f"Heron garden plan {number}"]
-    w.gone_files.append(f"The heron garden {number} is on paper.")
+    forget_path(w, gone, f"The heron garden {number} is on paper.", whole_file=True)
+    w.gone_files += [f"Heron garden plan {number}"]  # a title of four words stands in no answer, and can be saved again
     before = {name: w.read(name) for name in w.notes() if os.access(w.vault / name, os.R_OK) and name.endswith(".md")}
     said = ""
     for args in (("validate",), ("ids", "assign"), ("ids", "assign", "--write"), ("validate",)):
