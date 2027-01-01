@@ -243,11 +243,12 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
     """What no assistant gets, by reason: ``{reason: [(path, detail)]}``. Read-only.
 
     The reasons are those of `remembering.WHY_WITHHELD`, those of the walk itself
-    (`indexer._markdown_inventory`), and six of this module: ``unknown_mark`` (a privacy key
+    (`indexer._markdown_inventory`), and seven of this module: ``unknown_mark`` (a privacy key
     with a word that is not known), ``template`` (a file of the person in the root
     ``Templates/``), ``hidden_name`` (the name itself is withheld), ``replaced_by_nothing``
-    (a newer note replaced it, and that one is gone), and two for notes that are in memory: ``hidden_word`` (without
-    a word that looks like a password) and ``telling_name`` (its name says such a word).
+    (a newer note replaced it, and that one is gone), and three for notes that are in memory: ``hidden_sentence`` (without
+    a sentence that was forgotten), ``hidden_word`` (without a word that looks like a password) and ``telling_name`` (its name
+    says such a word).
     """
     from knowledgeos import marks
     from knowledgeos.answers import current_of
@@ -274,9 +275,11 @@ def find_left_out(vault: Path) -> dict[str, list[tuple[str, str]]]:
             shown = path.relative_to(vault).with_name(hide(path.stem) + path.suffix).as_posix()
             if shown != rel:
                 found.setdefault("telling_name", []).append((shown, ""))
-            if source.shown != source.text:
-                lines = zip(source.text.split("\n"), source.shown.split("\n"))
-                found.setdefault("hidden_word", []).append((shown, f"line {next(n for n, (a, b) in enumerate(lines, 1) if a != b)}"))
+            given = source.text if source.given is None else source.given
+            for reason, before, after in (("hidden_sentence", source.text, given), ("hidden_word", given, source.shown)):
+                if before != after:
+                    line = next(n for n, (a, b) in enumerate(zip(before.split("\n"), after.split("\n")), 1) if a != b)
+                    found.setdefault(reason, []).append((shown, f"line {line}"))
             continue
         if isinstance(source, _UnavailableSource) and source.reason == "gone":
             continue
@@ -435,6 +438,11 @@ def _check_left_out(vault: Path) -> None:
     if left_out:
         print(f"  [WARNING] {left_out} line(s) of your profile are withheld: they hold what looks like a key, or")
         print("            a text that you forgot. Take them out of People/Self.md.")
+    without_a_sentence = found.pop("hidden_sentence", [])
+    if without_a_sentence:
+        print(f"  [INFO] {len(without_a_sentence)} note(s) hold a sentence that you forgot. An assistant gets the note without that")
+        print("         sentence. To bring it back, write it in other words.")
+        _name(without_a_sentence)
     without_a_word = found.pop("hidden_word", [])
     if without_a_word:
         print(f"  [INFO] {len(without_a_word)} note(s) hold a word that looks like a password. An assistant gets the note without")

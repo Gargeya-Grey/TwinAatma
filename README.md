@@ -110,7 +110,7 @@ had not seen the program, wrote the year and the 100 questions. The same facts a
 | An old value, with nothing that says it is old | 26 | 14 | 15 | 18 | **1** |
 | A note marked private is handed over | 9 | 5 | 7 | 6 | **0** |
 | Words the assistant reads for one question | 10,790 | 256 | 248 | 255 | **135** |
-| Words in each new chat, before any question | 10,790 | **0** | **0** | **0** | 2,137 |
+| Words in each new chat, before any question | 10,790 | **0** | **0** | **0** | 2,145 |
 | Seconds for one search | **0.00** | **0.00** | **0.00** | **0.00** | 0.12 |
 | Right answers of a real assistant, 20 questions | 18 | 17 | 15 | 18 | 19 |
 
@@ -128,6 +128,8 @@ What it says, also where TwinAatma loses:
   the assistant reads your profile and the nearest notes at the start. In Claude Code about 280 words
   come before each answer, and 415 at most in this test. In a chat where you ask nothing about yourself, those words are the price.
 - With 20 questions, one or two right answers more or less are chance.
+- The 100 questions were asked of version 0.6.0. The ranking has not changed since then. The words in each
+  new chat are those of 0.6.4.
 
 [How it was measured](tests/compare/README.md), with the targets that were written down first, the
 three that were missed, and the command to run it yourself.

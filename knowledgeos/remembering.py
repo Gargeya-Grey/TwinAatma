@@ -21,7 +21,7 @@ import re
 import secrets
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Union
 
@@ -815,11 +815,12 @@ class _AdmittedSource:
     text: str  # as it is on the disk, for a program that writes the note again or compares it
     signature: _SourceSignature
     name: str = ""
+    given: str | None = None  # without the sentences that were forgotten, when it holds any
 
     @functools.cached_property
     def shown(self) -> str:
         """The text as an assistant and the index get it."""
-        return hide(self.text, self.name)
+        return hide(self.text if self.given is None else self.given, self.name)
 
 
 @dataclass(frozen=True)
@@ -879,8 +880,22 @@ def _digest(value):
     return isinstance(value, str) and _DIGEST.fullmatch(value) is not None
 
 
-def _words(text):
-    return re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold())
+_OLD_WORD = re.compile(r"\w+")
+
+
+@functools.lru_cache(maxsize=None)
+def _word():
+    """A word with its vowel signs. `\\w` leaves those out, so `हैदराबाद` was four words and hid every note about that city.
+
+    The signs that change the look of an emoji are no part of a word.
+    """
+    signs = [code for code in range(0x300, 0x1e950) if unicodedata.category(chr(code))[0] == "M" and not 0x20d0 <= code <= 0x20ff and not 0xfe00 <= code <= 0xfe0f]
+    return re.compile(f"\\w[\\w\u200c\u200d{''.join(map(chr, signs))}]*")
+
+
+def _words(text, cut=None):
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return (_OLD_WORD if text.isascii() else cut or _word()).findall(text)
 
 
 # How a sentence is cut into fingerprints: the text between two units, the fewest units
@@ -888,10 +903,10 @@ def _words(text):
 # spaces is one long word, and so is a Korean compound. Any change around it gives another
 # word. It is also cut by letters, two for each word.
 _PRINTS = {"words": (" ", 2, 8), "characters": ("", 4, 16)}
-# Three words that stood beside others on a line are too few to be looked for inside a longer
-# sentence: `on the way`. So is a name of any length: `Tata Consultancy Services Limited`. They
-# count where they are said alone.
+# A short sentence is looked for where it is said alone, and not inside a longer one: `We had dinner.`
+# So are words that stood beside others on a line, whatever their number: `on the way`, `Asha, Lena and Ravi`.
 _ALONE, _MOST_ALONE = "alone", 12
+_SHORT = {"words": 5, "characters": 8}  # a sentence with fewer
 
 
 class _Alone(str):
@@ -902,9 +917,9 @@ class _Alone(str):
 _LINK = re.compile(r"\[\[(?:[^\[\]|\n]*\|)?([^\[\]\n]*)\]\]|\[([^\[\]\n]+)\]\([^()\n]*\)")
 
 
-def _plain_words(text):
+def _plain_words(text, cut=None):
     """The words without links and emphasis. `_` is a letter for `\\w`, so `_I left_` was `_i`, `left_`."""
-    return [word for word in (word.strip("_") for word in _words(_LINK.sub(r"\1\2", text))) if word]
+    return [word for word in (word.strip("_") for word in _words(_LINK.sub(r"\1\2", text), cut)) if word]
 
 
 def _units(words):
@@ -919,11 +934,14 @@ def _window_digests(units, kind, width):
 
 
 def _sentence_prints(sentence):
-    if isinstance(sentence, _Alone):
-        words = _plain_words(sentence)
-        yield _ALONE, len(words), hashlib.sha256(" ".join(words).encode()).hexdigest()
+    words = _plain_words(sentence)
+    units = _units(words)
+    if not isinstance(sentence, _Alone) and not any(len(units[kind]) >= fewest for kind, (_joiner, fewest, _window) in _PRINTS.items()):
+        return  # one word says nothing about one note
+    if isinstance(sentence, _Alone) or all(len(units[kind]) < fewest for kind, fewest in _SHORT.items()):
+        if words:
+            yield _ALONE, len(words), hashlib.sha256(" ".join(words).encode()).hexdigest()
         return
-    units = _units(_plain_words(sentence))
     for kind, (_joiner, fewest, window) in _PRINTS.items():
         if len(units[kind]) >= fewest:
             width = min(window, len(units[kind]))
@@ -1083,6 +1101,11 @@ def _is_a_name(words, capitals=1):
     return capitals <= len(said) < 6 and all(word[0].isupper() for word in said)
 
 
+def _are_names(words):
+    """`Asha, Lena and Ravi`"""
+    return all(word[0].isupper() for word in re.findall(r"[^\W_][\w'\u2019.-]*", words) if word.lower() not in _IN_NAMES)
+
+
 _WHEN = re.compile(r"\b(?:\d{4}|\d{1,2}[:.]\d\d)\b")  # a year or a time of day
 # What stands around words without a meaning of its own: a tick box, the kind of a call-out, a sign of HTML for the form of a word.
 _MARKS = re.compile(r"(?<!\S)\[[ xX]\](?!\S)|\[![\w-]{1,20}\][-+]?|</?(?:b|i|u|s|a|em|strong|span|mark|code|small|sub|sup|del|ins|font|kbd)(?:\s[^<>]{0,200})?/?>", re.I)
@@ -1116,28 +1139,38 @@ def _parts(sentence):
     parts = dict.fromkeys(part for said in _clauses(sentence) for part in (*said, " ".join(said)) if sum(map(str.isalpha, part)) > 1)
     # Many notes hold the same sum: `Budget: INR 1,50,000` says two words behind the colon.
     lengths = {part: _length(_NUMBER.sub("0", part)) for part in parts}
-    return [_Alone(part) if length == 3 or _is_a_name(part) and length <= _MOST_ALONE else part for part, length in lengths.items() if length > 2]
+    return [_Alone(part) if length <= _MOST_ALONE else part for part, length in lengths.items() if length > 2]
 
 
-def _said_alone(text, widths):
+def _said_alone(text, widths, whole=True):
     """The digests of each few words (as many as one of the ``widths``) that are a whole sentence of the text, or all that is said on a line.
 
     The rows of a table are no such place: `| on the way |` stands in many. Neither is the title of the
     page of a client, nor a list of clients: a name of three capitals, such as `IBM India Ltd`, counts only when a
-    text says nothing else.
+    text says nothing else. ``whole`` is false for a piece of a note, which cannot tell that.
     """
     _frontmatter, body = split_frontmatter(text)
     body = _FOOTER.sub("", _LINK.sub(r"\1\2", body)).strip().splitlines()
     heads = [*_metadata_texts(text), *(heading[2] for line in body if (heading := _HEADING.match(line)))]
-    if len(body) == 1:  # the title of a note, by itself
+    title = whole and len(body) == 1  # the title of a note, by itself
+    if title:
         heads, body = heads + body, []
     said = [sentence for line in body if line.count("|") < 2 and not _HEADING.match(line) for sentence in SENTENCE_END.split(line) if re.search(r"\w", sentence)]
-    said = [sentence for sentence in said if len(said) == 1 or not _is_a_name(" ".join(re.findall(r"\w+(?:[&'\u2019.-]+\w+)*", sentence)), capitals=3)]
+    said = [sentence for sentence in said if whole and len(said) == 1 or not _is_a_name(" ".join(re.findall(r"\w+(?:[&'\u2019.-]+\w+)*", sentence)), capitals=3)]
     for sentence in (*said, *(sentence for line in heads if not _is_a_name(line) for sentence in SENTENCE_END.split(line))):
         # `Dec 28, 2026: Maya lives upstairs` says only one thing. `Client: Bank of America` says two.
         clauses = [words for words in map(" ".join, _clauses(sentence)) if not (len(words.split()) < 5 and re.search(r"\d", words) and _WHEN.search(words))]
-        for words in {sentence, *(clauses if len(clauses) == 1 else ())}:
-            yield from (digest for _kind, width, digest in _sentence_prints(_Alone(words)) if width in widths)
+        # Four words behind a name are a statement again (`Anna: Maya lives upstairs now`), and the people who were present are none.
+        for words in {sentence, *(words for words in clauses if len(clauses) == 1 or len(words.split()) > 3 and not _are_names(words))}:
+            for plain in (_plain_words(words), *(() if words.isascii() else (_plain_words(words, _OLD_WORD),))):
+                if len(plain) in widths:
+                    yield hashlib.sha256(" ".join(plain).encode()).hexdigest()
+    # And each short sentence where `_fingerprints` takes one from: behind a comment or a link, over two lines, in a cell.
+    places = ((words, prints) for words, prints in _sentences(text) if not _is_a_name(words, capitals=1 if title else 3))
+    heads = ((words, _sentence_prints(words)) for words, fewest in _heads(text) if _length(words) >= fewest and not _is_a_name(words))
+    for words, prints in itertools.chain(places, heads):
+        if not isinstance(words, _Alone):
+            yield from (digest for kind, width, digest in prints if kind == _ALONE and width in widths)
 
 
 def _heads(text):
@@ -1198,24 +1231,23 @@ def _prints_of_templates(vault):
 
     found = set()
     for folder in (toolkit_root() / "Templates", Path(vault) / "Templates"):
-        for path in folder.glob("*.md"):
+        for path in folder.rglob("*.md"):
             with contextlib.suppress(OSError):
                 text = path.read_text(encoding="utf-8", errors="replace")
                 found.update(*(_sentence_prints(words) for words, _fewest in _heads(text)), *(prints for _words, prints in _sentences(text)))
     return found
 
 
-def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
-    """What identifies a forgotten text: its sentences, its title, its long headings.
+def _fingerprints(text, common=frozenset()):
+    """What a text says: ``{(kind, width, digest)}`` of its sentences, its title, its long headings.
 
     Two words such as "Next steps" stand in many notes that have nothing to do with this
     one. They count only when the text holds nothing longer. ``common`` is what the
-    templates hold. A title or a heading that another note has too (``heads_elsewhere``)
-    does not count either: forgetting one weekly review must not hide the other ones.
+    templates hold.
     """
     heads, telling, short = set(), set(), set()
     for words, fewest in _heads(text):
-        if _length(words) >= fewest and tuple(_plain_words(words)) not in heads_elsewhere:
+        if _length(words) >= fewest:
             heads.update(_sentence_prints(words))
     for sentence, prints in _sentences(text):
         long = len(_plain_words(sentence)) > 2 or BY_LETTER.search(sentence) and len(sentence.strip()) > 5
@@ -1225,7 +1257,206 @@ def _fingerprints(text, common=frozenset(), heads_elsewhere=frozenset()):
         frontmatter, body = split_frontmatter(text)
         title = frontmatter.get("title") or next((line[2:] for line in body.splitlines() if line.startswith("# ")), "")
         found = set(_sentence_prints(str(title)))
-    return [{kind: width, "sha256": digest} for kind, width, digest in sorted(found)]
+    return found
+
+
+_LONGEST_LINE = 300  # letters of a line that the answer to `forget` names
+GONE = "(forgotten)"  # what stands in the place of a sentence
+_SEARCHED: dict = {}  # (digest of the prints, whole, digest of a text): whether it says one of them
+_LEFT: dict = {}  # (digest of the prints, digest of a text): what `_Forgotten.left` gives
+_TITLE_LINE = re.compile(r"(?:title|description|summary)\s*:", re.I)
+_TITLES = re.compile(r"^(?:(?:title|description)[ \t]*:|#[ \t]).*$", re.I | re.M)
+
+
+def _end_of_metadata(text, lines):
+    """The number of the first line below the metadata block, or 0."""
+    if not _BLOCK_START.match(text):
+        return 0
+    first = next(number for number, line in enumerate(lines) if line.strip("\ufeff \t\r\n"))
+    return next((number for number in range(first + 1, len(lines)) if _BLOCK_CLOSING.match(lines[number].rstrip("\r\n"))), len(lines) - 1) + 1
+
+
+def _says_something(text, common):
+    """Whether a note that lost a sentence still says something of its own, beside the words of a template, its title and its dates.
+
+    When in doubt it does: two words are enough (`Budget approved`). A title does not count, for the same
+    sentence is often saved under two of them.
+    """
+    text = _TITLES.sub("", _FOOTER.sub("", text.replace(GONE, " ")))
+    if any(_length(words) >= max(fewest, 3) and not common.issuperset(_sentence_prints(words)) for words, fewest in _heads(text)):
+        return True
+    for line, _heads_a_table, _goes_on in _body_lines(text):
+        line = _INLINE_TAG.sub("", line)
+        words = [word for word in _plain_words(line) if sum(map(str.isalpha, word)) > 1]
+        links_only = _note_names(line) and not re.search(r"\w", _LINK.sub("", line))
+        if (not _HEADING.match(line) and not links_only and (len(words) > 1 or len(BY_LETTER.findall(line)) > 3)
+                and not common.issuperset(itertools.chain.from_iterable(map(_sentence_prints, (line, *SENTENCE_END.split(line)))))):
+            return True
+    return False
+
+
+class _Forgotten:
+    """The sentences that were forgotten: whether a text says one, and what a note says without them.
+
+    Forgetting takes a note and its plain copies. From another note it takes at most a sentence. It used to
+    take every note that held one, so the minutes of each week were gone with the first, for the same people were present.
+    """
+
+    def __init__(self, prints, common):
+        """``prints``: {(kind, width, digest)}. ``common``: a function that gives what the templates hold."""
+        self.by_kind, self._common = {}, common
+        for kind, width, digest in prints:
+            self.by_kind.setdefault((kind, width), set()).add(digest)
+        self.digest = hashlib.sha256(json.dumps(sorted(prints)).encode()).digest() if prints else b""
+
+    @staticmethod
+    def _cuts(text):
+        """The ways to cut a text into words. A list of 0.4 has words with the emphasis on them, and one of 0.6.3 words without their vowel signs."""
+        return (_plain_words, _words, *(() if text.isascii() else (lambda part: _plain_words(part, _OLD_WORD), lambda part: _words(part, _OLD_WORD))))
+
+    def _found(self, text, whole):
+        cuts = []
+        for cut in self._cuts(text):
+            words = cut(text)
+            if words not in cuts:
+                cuts.append(words)
+        for units in map(_units, cuts):
+            for (kind, width), digests in self.by_kind.items():
+                if kind != _ALONE:
+                    yield from ((kind, width, digest) for digest in _window_digests(units, kind, width) if digest in digests)
+        # Only a text that holds the few words at all is asked whether they are said alone there.
+        alone = {width: digests for (kind, width), digests in self.by_kind.items()
+                 if kind == _ALONE and any(not digests.isdisjoint(_window_digests(_units(words), "words", width)) for words in cuts)}
+        if alone:
+            every = {digest: width for width, digests in alone.items() for digest in digests}
+            yield from ((_ALONE, every[digest], digest) for digest in _said_alone(text, alone, whole) if digest in every)
+
+    def found(self, text):
+        """The prints of the forgotten sentences that the text says."""
+        return set(self._found(text, True)) if self.by_kind else set()
+
+    def holds(self, text, whole=True) -> bool:
+        """Whether the text says one of them. ``whole`` is false for a piece of a note.
+
+        It follows from the text and the list alone, and it is the slow question. So the
+        answer is kept for this process under the digests of both, and any change of either
+        asks again. Each request still reads each file.
+        """
+        if not self.by_kind:
+            return False
+        key = self.digest, whole, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest()
+        if key not in _SEARCHED:
+            if len(_SEARCHED) >= 50_000:
+                _SEARCHED.clear()
+            _SEARCHED[key] = next(self._found(text, whole), None) is not None
+        return _SEARCHED[key]
+
+    def left(self, text):
+        """The note without its forgotten sentences, or ``None`` when it says nothing else: then it is a copy."""
+        if not self.holds(text):
+            return text
+        key = self.digest, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest()
+        if key not in _LEFT:
+            if len(_LEFT) >= 5_000:
+                _LEFT.clear()
+            _LEFT[key] = self._without(text)
+        return _LEFT[key]
+
+    def _without(self, text):
+        lines = text.splitlines(keepends=True)
+        above, removed = _end_of_metadata(text, lines), []
+        # The same lines with a sentence of the same length for each one that is out: whether a line goes on
+        # with the sentence of the one before it is seen at its length.
+        rest = list(lines)
+
+        def says(first, last):
+            piece = "".join(rest[first:last])
+            return self.holds(f"---\n{piece}\n---\n" if first < above else piece, whole=False)
+
+        def drop(first, last):
+            removed.append("".join(lines[first:last]))
+            for number in range(first, last):
+                ending = lines[number][len(lines[number].rstrip("\r\n")):]
+                lines[number] = ("" if number < above or number > first else GONE) + ending
+                rest[number] = ending
+
+        pieces = [(number, piece) for number in range(above, len(lines)) for piece in _pieces(lines[number].rstrip("\r\n"))]
+        said = self._said_in([piece for _number, piece in pieces])
+        for number in {pieces[place][0] for place in said}:
+            self._take(lines, rest, number, number + 1, [(piece, place in said) for place, (where, piece) in enumerate(pieces) if where == number], removed)
+        opening = next((number + 1 for number, line in enumerate(lines[:above]) if line.strip("\ufeff \t\r\n")), 0)
+        parts = ((opening, max(opening, above - 1)), (above, len(lines)))  # a sentence does not go on from the one into the other
+        for size in range(1, 9):  # in one line, or broken over several
+            for start, end in parts:
+                for first in range(start, end - size + 1) if size == 1 or self.holds("".join(rest)) else ():
+                    last = first + size
+                    if says(first, last) and (first < above or not self._cut_out(lines, rest, first, last, removed)):
+                        drop(first, last)
+        if self.holds("".join(lines)) and above:
+            drop(*parts[0])
+        if self.holds("".join(lines)):
+            return None
+        # `Soy de Madrid` can be a name, so a title that says it is no finding. Beside the sentence it is one.
+        said = " ".join(itertools.chain.from_iterable(map(_plain_words, removed)))
+        for number, line in enumerate(lines):
+            if _TITLE_LINE.match(line) if number < above else _HEADING.match(line.rstrip("\r\n")):
+                words = _plain_words(line.partition(":")[2] if number < above else line)
+                if len(words) > 1 and f" {' '.join(words)} " in f" {said} ":
+                    drop(number, number + 1)
+        left = "".join(lines)
+        return left if _says_something(left, self._common()) else None
+
+    def _said_in(self, pieces):
+        """The places of the pieces that hold a word of a forgotten sentence, or of eight words of one.
+
+        Such a sentence can go on from one line into the next. To look at each line alone left `in Pune.` behind.
+        """
+        said = set()
+        for cut in self._cuts("".join(pieces)):
+            words, places = [], []
+            for place, piece in enumerate(pieces):
+                of_piece = cut(piece)
+                words += of_piece
+                places += [place] * len(of_piece)
+            units = _units(words)
+            owners = {"words": places, "characters": [place for word, place in zip(words, places) for _letter in word]}
+            for (kind, width), digests in self.by_kind.items():
+                if kind != _ALONE:
+                    for offset, digest in enumerate(_window_digests(units, kind, width)):
+                        if digest in digests:
+                            said.update(owners[kind][offset:offset + width])
+        return said
+
+    def _cut_out(self, lines, rest, first, last, removed):
+        """Take only the forgotten sentences out of a paragraph. False when that leaves one: then its lines go whole."""
+        words = lines[first].rstrip("\r\n")
+        for line in lines[first + 1:last]:
+            words += " " + line.strip("\r\n").lstrip(" \t>")
+        pieces = [(piece, self.holds(piece.replace(GONE, " "), whole=False)) for piece in _pieces(words)]
+        if not any(gone for _piece, gone in pieces) or self.holds("".join(" " if gone else piece.replace(GONE, " ") for piece, gone in pieces), whole=False):
+            return False
+        self._take(lines, rest, first, last, pieces, removed)
+        return True
+
+    @staticmethod
+    def _take(lines, rest, first, last, pieces, removed):
+        """Write the sign for each of the ``(piece, whether it is out)`` of these lines."""
+        removed.extend(piece for piece, gone in pieces if gone)
+        for number in range(first, last):
+            ending = lines[number][len(lines[number].rstrip("\r\n")):]
+            for of_lines, sign in ((lines, lambda piece: GONE), (rest, lambda piece: "0" * (len(piece.rstrip()) - 1) + ".")):
+                of_lines[number] = ("".join(sign(piece) + " " * piece.endswith(" ") if gone else piece for piece, gone in pieces) if number == first else "") + ending
+
+
+def _pieces(line):
+    """The sentences of a line, each with the space behind it."""
+    stops = [0, *(stop.end() for stop in SENTENCE_END.finditer(line)), len(line)]
+    return [line[start:end] for start, end in zip(stops, stops[1:]) if start < end]
+
+
+def _name_said(relative):
+    """What the name of a file says: `Inbox/2026-12-31-Maya-left.md` says `Maya left`."""
+    return re.sub(r"\A[\d\s-]+(?=\D)", "", re.sub(r"[-_]+", " ", PurePosixPath(relative).stem)).strip()
 
 
 def _print_kind(fingerprint):
@@ -1341,7 +1572,6 @@ def notes_seen(vault, notes):
 
 _LEARNED: set = set()  # the vaults whose older entries were looked at in this process, see `learn`
 _NOWHERE = ".knowledgeos/gone/"  # before the name of a listed note that is not in the vault any more
-_SEARCHED: dict = {}  # (digest of the list, digest of the text): whether it holds a forgotten text
 
 
 def _nothing():
@@ -1389,6 +1619,7 @@ class RememberingPolicy:
     def __init__(self, vault):
         self.vault = Path(vault).absolute()
         self.path = self.vault / ".knowledgeos/remembering-policy.json"
+        self._templates = None
         self._load()
 
     @property
@@ -1397,15 +1628,17 @@ class RememberingPolicy:
 
     @state.setter
     def state(self, state):
-        """The state, with the fingerprints of everything forgotten by the way they are cut."""
-        self._current, self._forgotten_prints = state, {}
+        """The state, with the sentences of everything that was forgotten."""
+        self._current = state
         self._placed = self._by_text = self._listed = self._hidden = None
         self._moved = {}
-        for record in state["forgotten"].values():
-            for fp in record["fingerprints"]:
-                self._forgotten_prints.setdefault(_print_kind(fp), set()).add(fp["sha256"])
-        self._prints_digest = hashlib.sha256(repr(sorted(
-            (kind, sorted(digests)) for kind, digests in self._forgotten_prints.items())).encode()).digest()
+        self._sentences = _Forgotten({(*_print_kind(fp), fp["sha256"]) for record in state["forgotten"].values() for fp in record["fingerprints"]}, self._common)
+
+    def _common(self):
+        """What the templates hold. Files are read for it, so only when a note lost a sentence."""
+        if self._templates is None:
+            self._templates = _prints_of_templates(self.vault)
+        return self._templates
 
     def _checked(self):
         try:
@@ -1643,39 +1876,19 @@ class RememberingPolicy:
         text = str(text or "")
         if holds_credential(text):
             return "credential_pattern"
-        return "forgotten_literal" if self._forgotten_prints and self._holds_forgotten(text) else None
+        return "forgotten_literal" if self._sentences.holds(text) else None
 
     def withheld_for(self, text, relative):
         """Why a note with this text and this name is given to nobody, or None. A guess is no reason.
 
         Only its own mark, a clear credential and a forgotten text take a note away. Three releases also
         did it for what looked like a password, once in the text and once in the name, and ordinary notes were gone.
+        A forgotten sentence takes only itself away from a note that says something else, see `_Forgotten`.
         """
-        return metadata_reason(text) or self.content_reason(text) or self.content_reason(relative)
-
-    def _holds_forgotten(self, text) -> bool:
-        """Whether the text holds words of a forgotten one.
-
-        It follows from the text and the list alone, and it is the slow question. So the
-        answer is kept for this process under the digests of both, and any change of either
-        asks again. Each request still reads each file.
-        """
-        key = self._prints_digest, hashlib.sha256(text.encode("utf-8", "surrogatepass")).digest()
-        if key not in _SEARCHED:
-            if len(_SEARCHED) >= 50_000:
-                _SEARCHED.clear()
-            # Version 0.4 recorded the words with the emphasis on them, so both are looked for.
-            words, plain = _words(text), _plain_words(text)
-            _SEARCHED[key] = any(
-                not digests.isdisjoint(_window_digests(units, kind, width))
-                for units in map(_units, [plain] if plain == words else [plain, words])
-                for (kind, width), digests in self._forgotten_prints.items() if kind != _ALONE)
-            # Only a text that holds the few words at all is asked whether they are said alone there.
-            alone = {width: digests for (kind, width), digests in self._forgotten_prints.items()
-                     if kind == _ALONE and not digests.isdisjoint(_window_digests(_units(plain), "words", width))}
-            if alone and not _SEARCHED[key]:
-                _SEARCHED[key] = not set().union(*alone.values()).isdisjoint(_said_alone(text, alone))
-        return _SEARCHED[key]
+        reason = metadata_reason(text) or ("credential_pattern" if holds_credential(text) else None) or self.content_reason(relative)
+        if reason or not self._sentences.by_kind:
+            return reason
+        return "forgotten_literal" if self._sentences.holds(_name_said(relative)) or self._sentences.left(text) is None else None
 
     def require_text(self, text, metadata=None):
         reason = self.text_reason(text, metadata)
@@ -1688,7 +1901,7 @@ class RememberingPolicy:
             return found
         relative = Path(os.path.abspath(path)).relative_to(self.vault).as_posix()
         reason = self.withheld_for(found.text, relative)
-        return _ExcludedSource(reason) if reason else found
+        return _ExcludedSource(reason) if reason else replace(found, given=self._sentences.left(found.text))
 
     def _read_source(self, path, *, historical=True, errors="strict") -> _SourceObservation:
         """The text of one note as it is on disk. Its words are not judged yet."""
@@ -2115,33 +2328,60 @@ class RememberingPolicy:
         except UnicodeError:
             raise PolicyError("The reviewed source cannot be read safely; no memory changed.") from None
 
-    def _heads_elsewhere(self, relative):
-        """The titles and headings of all other notes that can be read."""
+    def _own_sentences(self, relative, text):
+        """``(prints, others)``: what only this note says, and ``{path: a line}`` of the notes that say some of it too.
+
+        Who holds the same words is a copy, or has them for a reason of its own: the people who were present, a
+        signature, a heading, the same rule in the profile. No program can tell. So a note that says nothing else goes
+        with the forgotten one, every other note stays whole, and the assistant hears which ones they are. Eight
+        words in the middle of two long sentences make no copy: that takes one whole sentence.
+        """
         from knowledgeos.indexer import iter_notes
 
-        found = set()
+        own, others = _fingerprints(text, self._common()), {}
+        sentences = [prints for prints in (*(set(_sentence_prints(words)) for words, _fewest in _heads(text)), *(prints for _words, prints in _sentences(text)))
+                     if prints and prints <= own]
+        asked = _Forgotten(own, self._common)
         for path in iter_notes(self.vault):
-            if path.relative_to(self.vault.resolve()).as_posix() != relative:
-                text = self.read(path)
-                found.update(tuple(_plain_words(words)) for words, _fewest in _heads(text or ""))
-        return found
+            other = path.relative_to(self.vault.resolve()).as_posix()
+            source = self.source(path) if other != relative else None
+            if source is not None:
+                said = source.text if source.given is None else source.given
+                if asked.holds(said) or asked.holds(_name_said(other)):
+                    line = next((line.strip() for line in said.splitlines() if asked.holds(line, whole=False)), _name_said(other))
+                    others[other] = said, line
+        while True:
+            asked, kept = _Forgotten(own, self._common), set()
+            for other, (said, _line) in others.items():
+                found = asked.found(said)
+                if asked.left(said) is not None or not any(prints <= found for prints in sentences):
+                    kept |= found | asked.found(_name_said(other)) | asked.found(other)
+            if not kept:
+                return own, {other: line for other, (_said, line) in others.items()}
+            own -= kept
 
     def forget(self, path, expected):
+        """Forget one note. The answer names the copies that went with it, and the notes that still say some of it."""
         with self.lock():
             relative, text = self._reviewed(path, expected)
             record = self.signed["forgotten"].get(relative)
             if record is not None:
                 if record["sha256"] != expected:
                     raise PolicyError("A different source version was already forgotten; no memory changed.")
-                return
+                return {}
+            own, others = self._own_sentences(relative, text)
             record = {
                 "sha256": expected, "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                "fingerprints": _fingerprints(text, _prints_of_templates(self.vault), self._heads_elsewhere(relative)),
+                "fingerprints": [{kind: width, "sha256": digest} for kind, width, digest in sorted(own)],
             }
             known = known_by(text)
             if known["moment"] or not record["fingerprints"]:  # two empty notes from one template have the same words
                 record["same"] = known
             self._publish("forgotten", relative, record)
+            stay = {other for other in others if self.source(self.vault / other) is not None}
+            return {name: found for name, found in (
+                ("also_forgotten", sorted(set(others) - stay)),
+                ("still_says", [{"path": other, "text": hide(others[other])[:_LONGEST_LINE]} for other in sorted(stay)])) if found}
 
     def supersede(self, path, expected, replacement, replacement_expected):
         with self.lock():
@@ -2150,8 +2390,6 @@ class RememberingPolicy:
             if (relative == current or current in self.state["superseded"] or _no_note(relative) or _no_note(current)
                     or self.read(path, historical=True) is None or self.read(replacement, historical=False) is None):
                 raise PolicyError("Correction needs two permitted, distinct reviewed sources; no memory changed.")
-            self.require_text(text)
-            self.require_text(current_text)
             existing = self.signed["superseded"].get(relative)
             if existing is None and relative not in self.state["superseded"]:  # the note was corrected, and moved since
                 existing = self._correction_of(relative, expected, text)

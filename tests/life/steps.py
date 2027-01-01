@@ -211,10 +211,14 @@ def end_the_chat(w, rnd, data):
 def holds_a_gone_text(w: World, text: str) -> bool:
     """Whether this text repeats a sentence that the person had forgotten, or eight words of it.
 
-    Then it is withheld, and rightly.
+    Then that sentence is withheld, and rightly.
     """
+    return repeats(text, w.gone + w.gone_files)
+
+
+def repeats(text: str, forgotten: list) -> bool:
     said = _plain(text)
-    for gone in w.gone + w.gone_files:
+    for gone in forgotten:
         gone = re.sub(r"(?m)^(title|description): ", "", gone)
         for sentence in re.split(r"[.!?]\s|[。！？।\n]", gone):
             parts, letters = _plain(sentence).split(), _plain(sentence).replace(" ", "")
@@ -277,6 +281,7 @@ def write_notes_from_a_template(w, rnd, data):
         if forgotten and not turn:  # the next note from the same template has nothing to do with it
             if not forget_path(w, name).get("ok"):
                 raise Broken(6, "forgetting is refused")
+            del w.facts[name]
             is_gone(w, f"This one is about {ask}")
 
 
@@ -432,9 +437,19 @@ def forget_path(w: World, path: str) -> dict:
 
 
 def is_gone(w: World, text: str, whole_file: bool = False) -> None:
-    """The same sentence in another note goes too, also when it stands in the name of its file. That is what forgetting means."""
-    (w.gone_files if whole_file else w.gone).append(text)
-    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name)) and not holds_a_gone_text(w, name[:-3])}
+    """Another note that says nothing but this goes too. One that says it beside a fact of its own, or in its name, stays.
+
+    Until 31 December 2026 every note that held the sentence was struck from this record. So no life could
+    report that the minutes of a week were gone with those of the week before.
+    """
+    def says_only_this(said):
+        said = (said.split("---", 2)[-1] if said.startswith("---") else said).split("\n## Links\n")[0]
+        pieces = [piece for piece in re.split(r"[.!?]\s|[。！？।\n]", said) if (len(_plain(piece).split()) > 1 or len(piece) > 8) and not piece.startswith("#")]
+        return bool(pieces) and all(repeats(piece, [text]) for piece in pieces)
+
+    w.facts = {name: other for name, other in w.facts.items() if not says_only_this(other["text"])}
+    if not any(repeats(w.read(name), [text]) or repeats(name[:-3], [text]) for name in w.facts):
+        (w.gone_files if whole_file else w.gone).append(text)
 
 
 @step(4)

@@ -85,7 +85,7 @@ class RememberingPolicyTests(unittest.TestCase):
                 self.assertTrue(self.api.capture("Another", other).get("ok"))
 
     def test_a_client_in_a_forgotten_diary_does_not_take_the_page_of_that_client(self):
-        for name in ("IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited", "Bank of America", "Haus am See"):
+        for name in ("IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited", "Bank of America", "Haus am See", "Royal Bank of Scotland Group"):
             for line in (f"Client: {name}", f"Paid **{name}** for the lamps.", f"2026-12-28 {name} - paid"):
                 with self.subTest(line=line):
                     page = f"---\ntitle: {name}\ntype: project\n---\n\n# {name}\n\nInvoices are paid on the first Friday.\n"
@@ -103,7 +103,7 @@ class RememberingPolicyTests(unittest.TestCase):
         for line, other in (("Budget ceiling: CAD 34,000 | Planned start: January 12", "The kitchen costs CAD 34,000 in all."),
                             ("Budget: EUR 1.250.000,50", "The house costs EUR 1.250.000,50 in all."), ("Budget: CAD 34 000", "The kitchen costs CAD 34 000 in all."),
                             ("Budget: USD 34.50", "The cost is USD 34.50 for the show."), ("Budget: INR 1,50,000", "The hall costs INR 1,50,000 a day."),
-                            ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
+                            ("Budget: INR 1,50,000", "## Hall\n\nINR 1,50,000\n\nThat is what the hall costs."), ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
             with self.subTest(line=line):
                 self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\n{other}\n", later=True)
 
@@ -158,6 +158,7 @@ class RememberingPolicyTests(unittest.TestCase):
         paths[1].write_text(second, encoding="utf-8")
         answer = MemoryAPI(self.vault).get_note("Inbox/another one.md")
         self.assertNotIn("error", answer)
+        self.assertNotIn("(forgotten)", answer["body"])
 
     def test_forgetting_a_note_from_a_template_hides_no_other_note_from_it(self):
         from knowledgeos.resources import toolkit_root
@@ -201,7 +202,7 @@ class RememberingPolicyTests(unittest.TestCase):
 
     def test_random_metadata_gives_back_no_statement_and_takes_no_clause(self):
         """Statements in any mix of forms, each held whole, and the words behind a comma held by none."""
-        from knowledgeos.remembering import _fingerprints, _plain_words, _units, _window_digests
+        from knowledgeos.remembering import _fingerprints, _Forgotten
 
         rnd = random.Random(7)
         keys = ("notes", "app.items", "x/y", "my state", "'quoted key'", "a key of more than sixty signs, which some program wrote into the note")
@@ -219,8 +220,7 @@ class RememberingPolicyTests(unittest.TestCase):
             return quoted(words) if clause or rnd.random() < 0.4 else words
 
         def held(prints, words):
-            units = _units(_plain_words(words))
-            return any(print_["sha256"] in set(_window_digests(units, kind, print_[kind])) for print_ in prints for kind in print_ if kind != "sha256")
+            return _Forgotten(prints, set).holds(words)
 
         for number in range(400):
             said, lines = [], []

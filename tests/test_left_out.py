@@ -237,7 +237,9 @@ class LeftOut(TempVaultCase):
         with mock.patch.object(remembering, "_window_digests", side_effect=AssertionError("read twice")):
             self.assertTrue(dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"])
         self.write("Research/big.md", "# Big\n\nThe harbour. I live in Pune.\n")
-        self.assertEqual(dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"], [])
+        found = dispatch(self.api(), "memory_search", {"query": "harbour"})["ranked"]
+        self.assertEqual(["Research/big.md"], [row["path"] for row in found])
+        self.assertNotIn("Pune", str(found))
 
     def test_a_long_log_does_not_hold_up_a_question(self):
         lines = [f"2026-12-{i % 28 + 1:02} worker {i} error timeout on ledger" for i in range(12_000)]

@@ -285,8 +285,11 @@ class World:
         rows = answer.get("ranked", []) + answer.get("possibly_related", [])
         if not any(unicodedata.normalize("NFC", str(row.get("path"))) == unicodedata.normalize("NFC", path) for row in rows):
             return "search does not find it"
-        note = self.tool("memory_get_note", path_or_id=path)
-        return "the note is refused: " + short(note["error"], 90) if "error" in note else None
+        note = self.tool("memory_get_note", path_or_id=path, max_chars=10**6)
+        if "error" in note:
+            return "the note is refused: " + short(note["error"], 90)
+        # A sentence that was forgotten can be left out of a note, and its own fact cannot.
+        return "the note is given without its fact" if "(forgotten)" in note["body"] and flat(fact["text"]) not in flat(note["body"]) else None
 
     def sample(self, rnd, count: int) -> list[str]:
         return rnd.sample(sorted(self.facts), min(count, len(self.facts)))

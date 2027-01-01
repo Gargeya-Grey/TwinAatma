@@ -571,8 +571,7 @@ thing and wrong for the rest.
   never signed. A record that cannot be verified still withholds what it lists. The start of a
   chat completes an older copy, for example after a restored backup.
 - The title and the long headings of a forgotten note count, unless a template or another note
-  has them. So do eight words in a row of a forgotten sentence. Titles that share eight words
-  with a forgotten one stay withheld. The words that the toolkit writes by itself never count,
+  has them. So do eight words in a row of a forgotten sentence. The words that the toolkit writes by itself never count,
   and neither does a line that holds only links to notes. No place in a note is left out of what
   is forgotten: the text below `## Links`, metadata values, comments and the names of web pages
   count. The metadata is read as it stands, line by line, because a reader of values does not see
@@ -590,9 +589,9 @@ thing and wrong for the rest.
 - A chat in a folder that takes no writes starts with memory and says that nothing is kept. When
   such a folder has no index either, the profile is given, and a search says that the index is missing.
 - Known limits: on Windows the rights of a folder (its access list) are not asked before a write,
-  so such a folder is noticed when the write fails. A line that two notes share, such as the same
-  entry of a checklist, is withheld in both when one is forgotten.
+  so such a folder is noticed when the write fails.
 - Forgetting has no undo. The fact comes back in other words.
+- What forgetting does to other notes was designed again on 31 December 2026, see below.
 - Whether a text holds forgotten words is kept for the time of one process, under the digests of
   the whole text and the whole list. Every request still reads every file. Marks and
   credentials are judged again each time.
@@ -806,6 +805,30 @@ were a rule that knew the cases somebody had thought of.
 - **A `#` inside quotes begins no comment.** The assistant adds questions to a note, and they are not the person's words, so forgetting the note does not
   forget them. In "What is issue #12 about?" the rest of the line was read as a comment of the person, and a note with the same question went with the
   forgotten one. The random lives found it. 0.6.2 has it too.
+
+### Decisions of 31 December 2026: after the verdict on 0.6.3
+
+A fresh reviewer, again Claude Opus 5.6 at its highest setting, said "not finished", with two faults. Both had passed every check, because the
+checks shared the idea of the code.
+
+- **Forgetting takes the note and its plain copies. From every other note it takes at most a sentence, and none that the note already had.**
+  Until 0.6.3 each note that held one sentence of a forgotten one was gone too. So forgetting the minutes of one week took those of the next, for the same
+  people were present, and 11 of 287 notes of the invented year took another one along, 7 of 34 in Hindi. Nobody was told. The premise was wrong:
+  "the words of the forgotten note belong to it, so whoever else holds them is a copy". Six earlier repairs had each taken one more kind of line out of that
+  rule (names, sums, headings, templates). No program can tell a copy of a secret from a line that two notes share, so now a note goes along only when it holds a whole
+  sentence of the forgotten one and nothing else. Every other note stays whole, and the answer to the assistant names it with the line
+  (`still_says`); the copies are named too (`also_forgotten`). A sentence that is written later is left out of its note, `(forgotten)` stands there,
+  and `doctor` names the line. Rejected: to leave the shared line out of the notes that had it, because the people of a meeting are a fact of
+  that meeting too; to ask the person in the tool, because the assistant can ask in words.
+- **A word has its vowel signs.** `\w` leaves them out, so `हैदराबाद` was four words and counted as a sentence. Lists that 0.6.3 wrote still work.
+- **A sentence of fewer than five words, and words that stood beside others on a line, count only where they are said alone.**
+  "We had dinner" does not hide "We had dinner with Jonas".
+- **The simulator had the fault too.** Its record struck every note that repeated a forgotten sentence, so no life could report one. It now keeps them, and the
+  step `forget_one_of_a_series` writes minutes, mails and diaries in four languages. It found a fault of the repair on its first day.
+- **The marks in twelve languages are a written table** ([private-marks.md](private-marks.md)), and the table is the test. The reference had promised "the usual words" in
+  these languages, and 35 of 132 pairs of a kind of mark and a language did nothing. Each test list had been written from the code. This one
+  was written by a model that had not seen it: 265 of its 528 wordings failed at the first contact, 17 do now, on purpose (`status: closed`, `publish: no`).
+  Words that are also used for other things (`personale: 12 cuochi`) close a note only with a clear yes or a closed word. 313 ordinary lines in 13 languages hold that.
 
 ## Roadmap
 

@@ -590,7 +590,7 @@ class MemoryAPI:
             if path is None:
                 continue
             try:
-                text = composed(hide(path.read_text(encoding="utf-8", errors="replace")))
+                text = composed(RememberingPolicy(self.vault).read(path) or "")
             except OSError:
                 text = ""
             front, _body = split_frontmatter(text)
@@ -1527,7 +1527,10 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
 
     @_memory_boundary
     def forget(self, path_or_id: str, expected_sha256: str) -> dict[str, Any]:
-        """Exclude a reviewed source and literal copies without changing source bytes."""
+        """Exclude a reviewed source and its plain copies without changing source bytes.
+
+        `also_forgotten` names the copies, and `still_says` the notes that say a sentence of it beside other things. Those stay.
+        """
         from knowledgeos.autopilot import state_lock, load_state, save_state
 
         path = self._resolve_note(path_or_id)
@@ -1535,18 +1538,19 @@ This is a scratch draft you review; it is not a Self proposal and grants no acce
             raise PolicyError("The reviewed source is unavailable; no memory changed.")
         policy = RememberingPolicy(self.vault)
         text = policy.read(path) or ""
-        policy.forget(path, expected_sha256)
+        others = policy.forget(path, expected_sha256)
         try:
             with state_lock(self.vault):
                 save_state(self.vault, load_state(self.vault))
         except (OSError, ValueError) as error:
             return {"ok": False, "error": "Forgetting is durable; session-state scrubbing needs a retry.",
-                    "forgotten": True, "source_preserved": True, "retryable": True}
+                    "forgotten": True, "source_preserved": True, "retryable": True, **others}
         # A summary of a chat can tell the same in other words, and nothing but a reader sees that.
         frontmatter, body = split_frontmatter(text)
         near = self._same_topic(path, str(frontmatter.get("title") or ""), answers.said(body), [])
-        return {"ok": True, "forgotten": True, "source_preserved": True,
-                **{key: near[key] for key in ("same_topic",) if key in near}}
+        named = {row["path"] for row in others.get("still_says", ())}
+        near = [row for row in near.get("same_topic", ()) if row["path"] not in named]
+        return {"ok": True, "forgotten": True, "source_preserved": True, **others, **({"same_topic": near} if near else {})}
 
     @_memory_boundary
     def supersede(self, path_or_id: str, expected_sha256: str,
@@ -2137,7 +2141,7 @@ TOOL_SPECS.extend([
     },
     {
         "name": "memory_forget",
-        "description": "After an explicit forgetting request, exclude a reviewed note and literal copies from recall and future exports. Preserves all source files. Never changes identity. `same_topic` in the answer names notes nearby, such as a chat summary. When one tells the forgotten fact in other words, ask the person whether to forget it too.",
+        "description": "After an explicit forgetting request, exclude a reviewed note and its plain copies from recall and future exports. Preserves all source files. Never changes identity. Other notes stay: `still_says` names those with a line of the forgotten one, `same_topic` those nearby, such as a chat summary. When one tells the forgotten fact, ask the person whether to forget it too.",
         "inputSchema": {"type": "object", "properties": {
             "path_or_id": {"type": "string"}, "expected_sha256": {"type": "string"}},
             "required": ["path_or_id", "expected_sha256"], "additionalProperties": False},

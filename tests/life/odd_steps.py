@@ -16,7 +16,7 @@ import sqlite3
 import stat
 from pathlib import Path
 
-from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, import_text, is_gone, is_today, known, saved, step)
+from steps import (Skip, approve, draft, edited_by_the_person, forget_path, fresh, go_to_another_computer, holds_a_gone_text, import_text, is_gone, is_today, known, saved, step)
 from world import Broken, World, flat, short
 
 NO = ("false", "no", "False", "0", 0, "off", False, None)
@@ -541,6 +541,51 @@ def forget_one_of_two_with_the_same_question(w, rnd, data):
     for path in (*kept, keep(facts[2])):
         if path in w.facts and w.finds(path):
             raise Broken(1, f"forgetting a note hides another that answers the same question: {w.finds(path)}")
+
+
+SERIES = (  # what the notes of one kind have in common, with the place of the day and of the fact
+    "# Weekly minutes of the shop team {day}\n\nPresent: Asha, Lena, Ravi and Tom from the bank.\nWe meet in the room above the old bakery.\n\n## What was decided this week\n\n{fact}\n",
+    "Team meeting {day}. Present: Asha, Lena and Ravi. {fact}\n",
+    "Hello Asha,\n\n{fact}\n\nBest regards\nMaya Otter\nHead of sales at the Heron lamp company\nThis mail is only for the person it was written to.\n",
+    "---\ntitle: Day {day}\nmood_of_the_day: quite fine with some rain\n---\n\n## What am I thankful for today\n- The sun and the coffee in the morning.\n\n## What did I learn today\n{fact}\n",
+    "# Protokoll {day}\n\nAnwesend: Asha, Lena und Ravi\nOrt: im Raum über der alten Bäckerei\n\n{fact}\n",
+    "बैठक {day}, जगह: हैदराबाद। उपस्थित: आशा, लीना और रवि। {fact}\n",
+    "会議 {day}。出席者は田中さんと鈴木さんと高橋さんです。{fact}\n",
+)
+
+
+@step(2)
+def forget_one_of_a_series(w, rnd, data):
+    """Minutes, mails and daily notes have lines in common. Forgetting one takes no other, neither one that is there nor a later one."""
+    form, number = rnd.choice(SERIES), rnd.randrange(10**6)
+    if any(form.replace("{day}", "{fact}").split("{fact}")[1] in w.read(name) for name in w.notes() if name.startswith("Research/series")):
+        raise Skip  # the lines of an earlier series can be forgotten already
+    facts = [fresh(w, rnd, data, "facts") for _ in range(4)]
+    names = [f"Research/series {number} {day}.md" for day in range(4)]
+
+    def keep(place):
+        text = form.format(day=f"{number}-{place}", fact=facts[place]["text"])
+        if holds_a_gone_text(w, text):
+            raise Skip
+        w.write(names[place], text)
+        w.facts[names[place]] = {"text": facts[place]["text"], "ask": facts[place]["ask"], "hand": True}
+
+    there = rnd.randint(1, 3)
+    for place in range(there):
+        keep(place)
+    answer = forget_path(w, names[0])
+    if not answer.get("ok"):
+        raise Broken(6, "forgetting is refused")
+    missing = {*names[1:there]} - {row["path"] for row in answer.get("still_says", ())}
+    if missing:
+        raise Broken(4, "forgetting a note does not name another one that has a line of it")
+    del w.facts[names[0]]
+    is_gone(w, facts[0]["text"])
+    for place in range(there, 4):
+        keep(place)
+    for path in names[1:]:
+        if path in w.facts and w.finds(path):
+            raise Broken(1, f"forgetting one of a series of notes takes another one: {w.finds(path)}")
 
 
 @step(1)

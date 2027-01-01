@@ -85,37 +85,52 @@ search has the numbers, and the command that makes them.
 ## Forgetting
 
 Ask your assistant to forget a note. The file stays where it is, and no assistant gets it any
-more: not by its name, not by a question, and not when a sentence, the title or a long heading
-of it stands in another note. Each sentence counts, wherever it stood in the note: under any
-heading, in the metadata, in a comment, behind a date, a tick box or a name. A line that comes from a template, a heading that another
-of your notes has too, the name of a project and the name of a linked note hide nothing. Two
-words ("Next steps"), a heading of fewer than five words and a table cell of fewer than four
-count only when the note holds nothing longer, because many notes share them. Three words
-beside others on a line (`Mira: Maya lives upstairs`, `Status: on the way`), or a name of any
-length (`Client: IBM India Ltd`), are looked for where they are said alone, not inside a longer
-sentence. The page of that client and a list of clients stay. Only a name such as `Bank of America`
-looks like a sentence (`Soy de Madrid`), so a list that holds it is withheld. A note of one word
-(`Vegetarian`) stays forgotten wherever it is moved, and its word hides nothing else. A sum is one
-word: `Budget: CAD 34,000` hides no other note with that sum.
+more, not by its name and not by a question. This is what happens to your other notes:
 
-The same fact in other words is another text: a summary of a chat, or a second note. When you forget a
-note, your assistant hears which notes are nearest to it, and can ask whether to forget those too.
+- **A copy goes too.** A note that says a whole sentence of the forgotten one, and nothing else,
+  is forgotten with it. Your assistant hears which ones these are.
+- **Every other note stays as it is**, also when it holds a line of the forgotten one: the minutes
+  of two meetings name the same people. Your assistant hears which notes still hold such a
+  line, and can ask whether to forget them too.
+- **A sentence that you forgot does not come back.** A new text that holds it is not saved, and
+  the assistant hears why. When you write it into a file later, the assistant gets the note with
+  `(forgotten)` in its place, and without the line when it stands in the metadata.
+  `twinaatma doctor` names the note and the line.
 
-Forgetting has no undo. When you say the same sentence again, the memory does not save it, and
-the assistant hears why. To bring back a forgotten fact, say it again in other words: "I live in
-Pune" can come back as "My home is in Pune". `twinaatma doctor` counts what is forgotten, and
-names each note that is hidden because it quotes it.
+A sentence of the forgotten note is known again:
+
+- in other capitals and with other signs around it, in bold or as a link
+- behind a date, a tick box, a bullet or a name, as a quotation, in a table, in a comment, in the metadata and as the title
+- broken over two lines
+- by eight words in a row, also inside another sentence
+
+It is not known again:
+
+- in other words ("My home is in Pune" for "I live in Pune")
+- inside a longer sentence, when it has fewer than five words ("We had dinner") or stood beside other words on its line ("Mira: Maya lives upstairs")
+- two words ("Next steps"), a heading below the title of fewer than five words and a table cell of fewer than four, when the note holds something longer
+- a line of a template, and a line that another of your notes had already when you forgot this one
+- the name of a client or a person on a page of their own or in a list ("Client: IBM India Ltd")
+
+A summary of a chat can tell the same fact in other words. So your assistant also hears which notes
+are nearest to the forgotten one.
+
+Forgetting has no undo. To bring a fact back, say it in other words. A note whose file name says a
+forgotten sentence is not given at all, so give that file another name.
 
 ## Private notes
 
 The memory never gives an assistant a note with a line such as `privacy: private` in its
-metadata. These marks work too, and the usual words for them in German, French, Spanish, Portuguese,
-Italian, Russian, Arabic, Hindi, Thai, Chinese, Japanese and Korean:
+metadata. These marks work too:
 
 - `private: true`, `confidential: true`, `secret: yes`, `personal: true`
 - `visibility: private`, `sensitivity: high`, `access: private`, `status: private`
 - `tags: [private]`. The tag `personal` is no mark, because people file ordinary notes under it.
 - `public: false`, `share: no`
+
+[Private marks in twelve languages](private-marks.md) has the same marks in German, French, Spanish, Portuguese,
+Italian, Russian, Arabic, Hindi, Thai, Chinese, Japanese and Korean, each one written out. Count on no other
+word of these languages, and use the English mark when yours is missing there.
 
 After a key about privacy, only these words open a note: `ordinary`, `public`, `shared`, `open`,
 `normal`, `none`, `low` and the like, or a plain no (`false`, `no`, `off`, `0`, `null`, `~`, empty).
@@ -126,12 +141,12 @@ A note also stays private when its metadata has a form that the toolkit does not
 `doctor` tells you about these notes.
 
 Two rule lines with nothing or only words between them are no metadata. When a mark such as
-`privacy: private` stands beside those words or in the first lines below them, in any form, the note is
-private too. There only a word that the toolkit knows counts, so `Private: call mom` is ordinary writing.
+`privacy: private` stands beside those words or in the first lines below them, written as in a metadata
+block, the note is private too. There only a word that the toolkit knows counts, so `Private: call mom` is
+ordinary writing, and a mark with Markdown around it (`**privacy:** private`) is none.
 
 Only the metadata counts. A folder with the name `Private`, a `#private` in the text and a line
-`privacy:: private` below the metadata are no marks, and such a note is given. In another language
-than those above, use the English words.
+`privacy:: private` below the metadata are no marks, and such a note is given.
 
 The vault is an ordinary folder. An assistant that you let read files there can open a private
 note itself, like any other file of yours.

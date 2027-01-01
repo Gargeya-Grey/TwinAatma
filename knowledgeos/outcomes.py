@@ -11,7 +11,7 @@ import re
 from knowledgeos.data_ops import personal_note_paths, plain_vault_path
 from knowledgeos.indexer import iter_markdown
 from knowledgeos.parser import parse_frontmatter
-from knowledgeos.remembering import EXCLUDED, PolicyError, RememberingPolicy
+from knowledgeos.remembering import EXCLUDED, WHY_REFUSED, PolicyError, RememberingPolicy
 from knowledgeos.textio import atomic_write_bytes, dominant_newline
 
 _RECEIPT = "outcome_recording"
@@ -188,7 +188,10 @@ def record_outcome(vault: Path, review: OutcomeReview) -> dict:
                 _refuse("The reviewed decision already has a completed outcome")
             payload, receipt = _payload(raw, review, fields, lines, end, entries)
         complete_text = payload.decode("utf-8")
-        policy.require_text(complete_text)
+        policy.require_text("\n".join(str(expected) for key in fields if (expected := getattr(review, key))))
+        reason = policy.withheld_for(complete_text, review.path)
+        if reason:
+            raise PolicyError(WHY_REFUSED.get(reason, EXCLUDED))
         if payload != raw:
             try:
                 again = policy.source(_source(vault, review.path), historical=False)

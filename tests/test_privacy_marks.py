@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -33,6 +34,45 @@ class PrivacyMarks(unittest.TestCase):
         for value in ("team", "wolf", "3", "[public, wolf]"):
             with self.subTest(value=value):
                 self.assertTrue(metadata_reason(note({"meta": f"title: x\nprivacy: {value}"})))
+
+
+class TheWrittenTable(unittest.TestCase):
+    """The reference once promised "the usual words" in 12 languages. For 35 of the 132 marks no wording worked at all."""
+
+    DOCS = Path(__file__).resolve().parents[1] / "docs"
+
+    def table(self):
+        found, language = {}, None
+        for line in (self.DOCS / "private-marks.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith("## "):
+                language = found.setdefault(line[3:], {})
+            elif line.startswith("- `"):
+                english, *written = re.findall(r"`([^`]+)`", line)
+                language[english] = written
+        return found
+
+    def test_each_written_line_keeps_a_note_private(self):
+        for language, marks in self.table().items():
+            for english, written in marks.items():
+                for line in (english, *written, *(line.casefold() for line in written)):
+                    with self.subTest(language=language, line=line):
+                        self.assertTrue(metadata_reason(note({"meta": f"title: x\n{line}"})))
+
+    def test_each_language_of_the_reference_has_each_mark_of_the_reference(self):
+        private = (self.DOCS / "reference.md").read_text(encoding="utf-8").partition("## Private notes")[2].partition("\n## ")[0]
+        marks = re.findall(r"`([^`]+)`", "".join(line for line in private.splitlines() if line.startswith("- `")).replace("The tag `personal`", ""))
+        languages = re.findall(r"[A-Z]\w+", private.partition("the same marks in ")[2].partition(", each one written out")[0])
+        self.assertEqual(len(languages), 12)
+        self.assertEqual({language: list(written) for language, written in self.table().items()}, {language: marks for language in languages})
+
+    def test_an_ordinary_line_with_a_word_near_private_closes_no_note(self):
+        """`share: 200`, `personale: 12`, `status: closed`: written by a model that had not seen the lists."""
+        lines = json.loads((Path(__file__).parent / "fixtures/ordinary-metadata.json").read_text(encoding="utf-8"))
+        self.assertGreater(sum(map(len, lines.values())), 300)
+        for language, ordinary in lines.items():
+            for line in ordinary:
+                with self.subTest(language=language, line=line):
+                    self.assertIsNone(metadata_reason(note({"meta": f"title: x\n{line}"})))
 
 
 class BelowAnEmptyBlock(unittest.TestCase):
@@ -69,7 +109,7 @@ class BelowAnEmptyBlock(unittest.TestCase):
         for above in ("---\n# Meeting Notes\n---\n", "---\n---\n\n", "---\n\n---\n\n", "---\n---\n"):
             for text in ("Date: 2026-12-28\nWe discussed launch.", "- **Step 1**: buy milk\n- **Step 2**: call mom", "**Summary**: everything went fine.",
                          "[Plan](plan.md): done\nMore words.", "Status: private beta starts on Monday\nWe are ready.", "Private: call mom\nThen the shop.",
-                         "Visibility: high\nWind: light", "Access: the restricted road is closed\nTake the other one.", "| a: b | c |\n|---|---|\n| 1 | 2 |", "> Anna: the secret is time\n> Ben: yes",
+                         "Visibility: high\nWind: light", "**privacy:** private\nMore words.", "Access: the restricted road is closed\nTake the other one.", "| a: b | c |\n|---|---|\n| 1 | 2 |", "> Anna: the secret is time\n> Ben: yes",
                          "Todo: {one}, [two\nMore words.\n\nprivacy: private rooms cost more"):
                 for end in ("", "\n\nMore words.") + (() if above == "---\n---\n" else ("\n\n---\n\nMore words.",)):
                     with self.subTest(above=above, text=text, end=end):

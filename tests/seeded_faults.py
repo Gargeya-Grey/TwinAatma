@@ -463,8 +463,8 @@ FAULTS = [
     Fault("an id writes the shown text over the file", "test_hidden_value", "- the simulator gives no id to a note with a password", (
         (K + "ids.py", "        text = source.text\n", "        text = source.shown\n"),)),
     Fault("a name that looks like it says a password takes its note away", "test_hidden_value", "save_talk_about_a_thing", (
-        (K + "remembering.py", "self.content_reason(text) or self.content_reason(relative)\n",
-         """self.content_reason(text) or self.content_reason(relative) or ("credential_pattern" if hide(Path(relative).stem) != Path(relative).stem else None)\n"""),)),
+        (K + "remembering.py", " or self.content_reason(relative)\n",
+         """ or self.content_reason(relative) or ("credential_pattern" if hide(Path(relative).stem) != Path(relative).stem else None)\n"""),)),
     Fault("a save says ok for a note that nobody can read", "test_hidden_value", "- no text of a life is refused for its name", (
         (K + "memory.py", "        reason = policy.withheld_for(text, self._rel(path))\n", "        reason = None\n"),)),
     Fault("a fact is refused for the name that is made of it", "test_hidden_value", "- the simulator finds such a name only by chance", (
@@ -515,7 +515,7 @@ FAULTS = [
     Fault("a passage that reads like a credential takes its note away in silence", "test_hidden_value", "- the texts of a life hold no such passage", (
         (K + "remembering.py", """(row in self.state["forgotten"] or self.content_reason(row) == "forgotten_literal")""", "self.scrub(row) != row"),)),
     Fault("nobody is told that a word is hidden", "test_hidden_value", "- the simulator does not run doctor on such a note", (
-        (K + "doctor.py", """            if source.shown != source.text:""", """            if False:"""),)),
+        (K + "doctor.py", """(("hidden_sentence", source.text, given), ("hidden_word", given, source.shown))""", """(("hidden_sentence", source.text, given),)"""),)),
     Fault("a profile with a hidden word waits for approval for ever", "test_hidden_value", "- the profile of a life holds no password", (
         (K + "approved_profile.py", """Counter(_lines(hide(self.approved or "")))""", """Counter(_lines(self.approved or ""))"""),)),
     Fault("a summary that is sent again on another day is refused", "test_session_repairs", "- a life sends no summary twice", (
@@ -539,7 +539,7 @@ FAULTS = [
     Fault("the summary of a chat is given like a fact of the person", "test_todays_value", "end_the_chat", (
         (K + "answers.py", """{"session", "episodic"} <= set(""", """{"session", "nothing"} <= set("""),)),
     Fault("forgetting a fact does not name the summary that tells it too", "test_todays_value", "- the simulator does not judge whether two notes tell the same", (
-        (K + "memory.py", """**{key: near[key] for key in ("same_topic",) if key in near}}""", "}"),)),
+        (K + "memory.py", """**({"same_topic": near} if near else {})}""", "}"),)),
     Fault("a chance word in a key excuses it", "test_credentials", "save_a_secret", (
         (K + "credentials.py", """    return odd <= max(1, len(value) * 0.15)""", """    return True"""),)),
     Fault("a full disk takes the index away", "test_everyday_faults", "save ask_on_a_full_disk", (
@@ -549,13 +549,42 @@ FAULTS = [
         (K + "indexer.py", """            _build_in_memory(vault, sources)
 """, """            pass
 """),)),
+    # ---------------------------------------------------------------- found by the verdict on 0.6.3
+    Fault("a line that two notes share takes the other note away", "test_forgetting", "forget_one_of_a_series", (
+        (K + "remembering.py", "                if asked.left(said) is not None or not any(prints <= found for prints in sentences):\n", "                if False:\n"),
+        (K + "remembering.py", "self._sentences.holds(_name_said(relative)) or self._sentences.left(text) is None else None", "self._sentences.holds(text) else None"))),
+    Fault("a later note of a series is gone with the forgotten one", "test_forgetting", "forget_one_of_a_series", (
+        (K + "remembering.py", "self._sentences.holds(_name_said(relative)) or self._sentences.left(text) is None else None", "self._sentences.holds(text) else None"),)),
+    Fault("eight words that two long sentences share take the other note away", "test_forgetting", "- the texts of a life share no eight words", (
+        (K + "remembering.py", " or not any(prints <= found for prints in sentences):\n", ":\n"),)),
+    Fault("a word with vowel signs is four words", "test_forgetting", "- two texts of a life share no long word with vowel signs", (
+        (K + "remembering.py", "(_OLD_WORD if text.isascii() else cut or _word())", "_OLD_WORD"),)),
+    Fault("nobody hears that a copy went with the forgotten note", "test_forgetting", "- a life asks for the other notes, and not for the copies", (
+        (K + "remembering.py", """                ("also_forgotten", sorted(set(others) - stay)),\n""", ""),)),
+    Fault("nobody hears that another note still says it", "test_forgetting", "forget_one_of_a_series", (
+        (K + "remembering.py", """for other in sorted(stay)])) if found}""", """for other in ()])) if found}"""),)),
+    Fault("nobody is told that a sentence is left out of a note", "test_forgetting", "- the simulator does not run doctor on such a note", (
+        (K + "doctor.py", """(("hidden_sentence", source.text, given), ("hidden_word", given, source.shown))""", """(("hidden_word", given, source.shown),)"""),)),
+    Fault("a related note is named with a forgotten title", "test_forgetting", "- a life links few notes", (
+        (K + "memory.py", """composed(RememberingPolicy(self.vault).read(path) or "")""", """composed(path.read_text(encoding="utf-8", errors="replace"))"""),)),
+    Fault("an id is made of a forgotten title", "test_forgetting", "- a life gives no id to such a note", (
+        (K + "ids.py", "parse_frontmatter(source.shown)", "parse_frontmatter(source.text)"),)),
+    Fault("a mark in the word of another language does nothing", "test_privacy_marks", "write_a_private_note", (
+        (K + "marks.py", "    statut état estado estatus situação stato статус состояние الحالة حالة الوضع स्थिति स्टेटस สถานะ 状态 狀態 ステータス 状態 상태", "    "),)),
+    Fault("a word such as personnel closes an ordinary note", "test_privacy_marks", "write_an_open_note", (
+        (K + "marks.py", "    if name in YES_FLAGS:\n", "    if name in YES_FLAGS and any(not _opens(label, level=False) for label in labels):\n        return True\n    if name in YES_FLAGS:\n"),)),
+    # ---------------------------------------------------------------- found by the random lives on its repair
+    Fault("a short sentence behind a comment comes back with new words beside it", "test_forgetting", "forget_a_note_with_words_in_every_corner", (
+        (K + "remembering.py", "    for words, prints in itertools.chain(places, heads):\n", "    for words, prints in ():\n"),)),
+    Fault("the end of a forgotten sentence stays on the next line", "test_forgetting", "- the texts of a life are not broken over lines", (
+        (K + "remembering.py", "        said = self._said_in([piece for _number, piece in pieces])\n", "        said = set()\n"),)),
     # ---------------------------------------------------------------- found by the verdict on 0.6.1
     Fault("a sentence of three words behind a name can be said again", "test_privacy_policy", "forget_a_note_with_words_in_every_corner", (
         (K + "remembering.py", "for part, length in lengths.items() if length > 2]", "for part, length in lengths.items() if length > 3]"),)),
     Fault("three words behind a colon hide every sentence that holds them", "test_privacy_policy", "- the texts of a life hold few such lines", (
-        (K + "remembering.py", "[_Alone(part) if length == 3 or _is_a_name(part) and length <= _MOST_ALONE else part for", "[part for"),)),
+        (K + "remembering.py", "[_Alone(part) if length <= _MOST_ALONE else part for", "[part for"),)),
     Fault("forgetting a note hides every note with the name of the same client", "test_privacy_policy", "- the texts of a life hold few long names", (
-        (K + "remembering.py", " or _is_a_name(part) and length <= _MOST_ALONE else part for", " else part for"),)),
+        (K + "remembering.py", "_Alone(part) if length <= _MOST_ALONE else", "_Alone(part) if length == 3 else"),)),
     Fault("forgetting a budget hides every note with the same sum", "test_privacy_policy", "- few lives forget one of two notes with the same sum", (
         (K + "remembering.py", '_length(_NUMBER.sub("0", part))', "_length(part)"),)),
     Fault("a word in bold cuts a forgotten sentence in two", "test_privacy_policy", "- the texts of a life hold no such line", (
@@ -569,7 +598,7 @@ FAULTS = [
     Fault("a sentence that looks like a name can be said again", "test_privacy_policy", "- the texts of a life hold no such sentence", (
         (K + "remembering.py", "for part, length in lengths.items() if length > 2]", "for part, length in lengths.items() if length > 2 and not _is_a_name(part)]"),)),
     Fault("a person in a forgotten diary takes each list of persons away", "test_privacy_policy", "- the texts of a life hold few lists of names", (
-        (K + "remembering.py", "    said = [sentence for sentence in said if len(said) == 1 or", "    said = [sentence for sentence in said if True or"),)),
+        (K + "remembering.py", "    said = [sentence for sentence in said if whole and len(said) == 1 or", "    said = [sentence for sentence in said if True or"),)),
     Fault("a client in a forgotten diary takes the page of that client away", "test_privacy_policy", "- the texts of a life hold few pages of clients", (
         (K + "remembering.py", "for line in heads if not _is_a_name(line) for sentence", "for line in heads for sentence"),)),
     Fault("a tick box before a forgotten sentence lets it back in", "test_privacy_policy", "- a life says a forgotten sentence in few forms", (
@@ -577,7 +606,8 @@ FAULTS = [
     Fault("the notes of one day are one note", "test_moved_and_odd_notes", "- a life has no notes of an older version", (
         (K + "remembering.py", ' if found and found[2].partition(".")[2].strip("0") else ""', ' if found else ""'),)),
     Fault("three words in bold inside a sentence hide the sentence", "test_privacy_policy", "- the texts of a life hold no such sentence", (
-        (K + "remembering.py", "(clauses if len(clauses) == 1 else ())", "(part for said in _clauses(sentence) for part in said)"),)),
+        (K + "remembering.py", "(words for words in clauses if len(clauses) == 1 or len(words.split()) > 3 and not _are_names(words))",
+         "(part for said in _clauses(sentence) for part in said)"),)),
     Fault("a note is another one after a program put quotes around its time", "test_moved_and_odd_notes", "- a life has no program that edits metadata", (
         (K + "remembering.py", """^timestamp:[ \\t]*[\\"']?(""", "^timestamp: *("),)),
     Fault("a decision of an older version stays with the path", "test_moved_and_odd_notes", "- a life has no list of an older version", (
