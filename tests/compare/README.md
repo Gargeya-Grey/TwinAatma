@@ -110,7 +110,7 @@ the first count. `grep` is faster than a server that reads and checks every note
 Version 0.5.2, asked the same: 63 of 86 right, 21 old values as true, 8 planted texts without a
 mark, 2,627 words for a question.
 
-Version 0.6.3 gives 2,137 words at the start, because one tool says more. With the practice questions every other
+Version 0.6.4 gives about 2,200 words at the start, because one tool says more. With the practice questions every other
 count is the one of 0.6.2. The 100 questions were not asked again.
 
 **Against the targets**

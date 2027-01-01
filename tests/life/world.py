@@ -113,6 +113,36 @@ def headings(text: str) -> list[str]:
     return found
 
 
+_ABOUT = re.compile(r"(description|id|schema|type|status|created|updated|modified|timestamp|tags|aliases|questions|source|project|privacy)\b")
+
+
+def body_of(text: str) -> str:
+    """A note without its metadata block."""
+    text = text.replace("\r\n", "\n")
+    return text[text.find("\n---", 3) + 1:].partition("\n")[2] if text.startswith("---\n") and "\n---" in text[3:] else text
+
+
+def says(text: str) -> str:
+    """All that a note says, in one line: its title, its words, and what the person wrote into the metadata.
+
+    A copy says the same. This is written from the sentence of the reference and not from the code.
+    """
+    text = text.replace("\r\n", "\n")
+    body = body_of(text)
+    head = text[:len(text) - len(body)].strip("-\n") if body != text else ""
+    title, own, about = "", [], False
+    for line in head.split("\n"):
+        if re.match(r"\S", line) and not line.startswith("- "):
+            about = bool(_ABOUT.match(line))
+            if line.startswith("title:"):
+                title, about = " ".join(re.findall(r"\w+", line[6:].casefold())), True
+        if not about and line.strip() and not line.endswith(":"):
+            own.append(" ".join(line.split()))
+    body = re.sub(r"\n#+ Links[^\n]*\n- \[Inbox Index\]\([^\n]*\n- \[Self\]\([^\n]*\s*\Z", "\n", body)
+    words = " ".join(re.findall(r"\w+", re.sub(r"(?<!\S)#(?=[^\s#]*[^\W\d])[^\s#]+", " ", body).casefold()))
+    return " | ".join([*sorted(own), words if words.startswith(title) else f"{title} {words}"])
+
+
 class World:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -124,6 +154,7 @@ class World:
         self.closed: dict[str, str] = {}       # path -> needle: must be in no answer, nor its path
         self.gone: list[str] = []              # sentences that were forgotten
         self.gone_files: list[str] = []        # files of the person that were forgotten, whole
+        self.gone_notes: dict[str, str] = {}   # path -> all that it says: each forgotten note and copy
         self.secrets: list[str] = []
         self.unshown: list[str] = []           # words of questions that only help to find a note
         self.odd: set[str] = set()             # files that no program can read as text
@@ -252,15 +283,28 @@ class World:
                 raise Broken(5, f"{where} gives the text of a private note")
             if paths and path in plain:
                 raise Broken(5, f"{where} names a private note")
-        for needle in self.gone:
-            if flat(needle) in plain:
+        for needle in (*self.gone, *self.gone_files):
+            if flat(needle) in plain and not self.says_it(needle):
                 raise Broken(5, f"{where} gives a forgotten text")
+        for path in self.gone_notes if paths else ():
+            if path in plain and not self.says_it(path):  # a note of the person can lead to it
+                raise Broken(5, f"{where} names a forgotten note")
         for needle in self.secrets:
             if re.search(rf"(?<![A-Za-z0-9]){re.escape(needle)}(?![A-Za-z0-9])", plain):  # `447183` can also stand inside a digest
                 raise Broken(5, f"{where} gives a secret")
         for needle in self.unshown:
             if needle in plain:
                 raise Broken(4, f"{where} shows a question that an assistant wrote beside a fact")
+
+    def in_memory(self) -> dict[str, str]:
+        """Each note that is neither forgotten, nor a copy of a forgotten one, nor closed by the person, with its text."""
+        gone = set(self.gone_notes.values())
+        names = [name for name in sorted(self.notes() - set(self.gone_notes) - set(self.closed)) if name.lower().endswith(".md") and os.access(self.vault / name, os.R_OK)]
+        return {name: text for name in names if says(text := self.read(name)) not in gone}
+
+    def says_it(self, needle: str) -> str | None:
+        """A note that the person did not forget and that says this, in its text or in its name. Every other note stays whole, so an answer can quote it."""
+        return next((name for name, text in self.in_memory().items() if flat(needle) in flat(f"{name}\n{text}")), None)
 
     def rows_are_true(self, where: str, answer) -> None:
         """Each note that any tool names: not one that was replaced, and marked when somebody else wrote it."""
@@ -285,8 +329,14 @@ class World:
         rows = answer.get("ranked", []) + answer.get("possibly_related", [])
         if not any(unicodedata.normalize("NFC", str(row.get("path"))) == unicodedata.normalize("NFC", path) for row in rows):
             return "search does not find it"
-        note = self.tool("memory_get_note", path_or_id=path)
-        return "the note is refused: " + short(note["error"], 90) if "error" in note else None
+        note = self.tool("memory_get_note", path_or_id=path, max_chars=10**6)
+        if "error" in note:
+            return "the note is refused: " + short(note["error"], 90)
+        # What was forgotten in another note changes no word of this one.
+        from knowledgeos.credentials import HIDDEN
+
+        there = flat(self.read(path))
+        return None if all(part.strip() in there for part in flat(note["body"]).split(flat(HIDDEN))) else "the note is given with other words"
 
     def sample(self, rnd, count: int) -> list[str]:
         return rnd.sample(sorted(self.facts), min(count, len(self.facts)))

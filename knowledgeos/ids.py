@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Iterable
 
+from knowledgeos.credentials import HIDDEN
 from knowledgeos.parser import FRONTMATTER_RE, parse_frontmatter
 from knowledgeos.schema import ID_PATTERN, NOTE_TYPES_V03
 
@@ -156,7 +157,8 @@ def assign_ids_for_vault(
             # keep unless forced regenerate — skip for safety
             continue
 
-        title = str(fm.get("title") or path.stem)
+        # An id is shown to everybody, so it is made of the title as an assistant gets it.
+        title = str(parse_frontmatter(source.shown).get("title") or path.stem).replace(HIDDEN, "")
         note_type = str(fm.get("type") or "concept")
         candidate = make_id(note_type, title)
         base = candidate

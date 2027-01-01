@@ -16,6 +16,7 @@ import unicodedata
 import unittest
 from unittest import mock
 
+from knowledgeos.parser import split_frontmatter
 from knowledgeos.memory import MemoryAPI
 
 
@@ -48,7 +49,7 @@ class RememberingPolicyTests(unittest.TestCase):
         self.assertTrue(token not in json.dumps(refused), "refusal exposed excluded material")
         self.assertTrue(all(token.encode() not in path.read_bytes() for path in self.vault.rglob("*") if path.is_file()), "capture persisted excluded material")
 
-    def test_a_sentence_of_a_forgotten_note_is_withheld_wherever_it_stood(self):
+    def test_a_sentence_of_a_forgotten_note_is_not_saved_again_wherever_it_stood(self):
         for said in ("My rare illness is called the zeta fever", "I live in zeta", "I am Zeta", "Soy de Zeta", "Stage Three Zeta Cancer", "zeta fever came back", "zeta lives upstairs", "The zeta changed"):
             self.forget_and_say_again(said)
 
@@ -85,7 +86,7 @@ class RememberingPolicyTests(unittest.TestCase):
                 self.assertTrue(self.api.capture("Another", other).get("ok"))
 
     def test_a_client_in_a_forgotten_diary_does_not_take_the_page_of_that_client(self):
-        for name in ("IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited", "Bank of America", "Haus am See"):
+        for name in ("IBM India Ltd", "ACME Consulting Group", "Tata Consultancy Services Limited", "Bank of America", "Haus am See", "Royal Bank of Scotland Group"):
             for line in (f"Client: {name}", f"Paid **{name}** for the lamps.", f"2026-12-28 {name} - paid"):
                 with self.subTest(line=line):
                     page = f"---\ntitle: {name}\ntype: project\n---\n\n# {name}\n\nInvoices are paid on the first Friday.\n"
@@ -103,7 +104,7 @@ class RememberingPolicyTests(unittest.TestCase):
         for line, other in (("Budget ceiling: CAD 34,000 | Planned start: January 12", "The kitchen costs CAD 34,000 in all."),
                             ("Budget: EUR 1.250.000,50", "The house costs EUR 1.250.000,50 in all."), ("Budget: CAD 34 000", "The kitchen costs CAD 34 000 in all."),
                             ("Budget: USD 34.50", "The cost is USD 34.50 for the show."), ("Budget: INR 1,50,000", "The hall costs INR 1,50,000 a day."),
-                            ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
+                            ("Budget: INR 1,50,000", "## Hall\n\nINR 1,50,000\n\nThat is what the hall costs."), ("Rent: 1,250 euro per month", "The tram costs 49 euro per month.")):
             with self.subTest(line=line):
                 self.forget_one_of_two(f"# Rill\n\nThe rill pump is broken.\n\n{line}\n", f"# Sand\n\n{other}\n", later=True)
 
@@ -155,9 +156,23 @@ class RememberingPolicyTests(unittest.TestCase):
         for path, text in zip(paths, (first, second) if not later else (first,)):
             path.write_text(text, encoding="utf-8")
         self.assertTrue(self.api.forget("Inbox/one of a kind.md", hashlib.sha256(paths[0].read_bytes()).hexdigest()).get("ok"))
+        if later:
+            answer = self.api.capture("Another one", split_frontmatter(second)[1])
+            self.assertTrue(answer.get("ok"), answer)
         paths[1].write_text(second, encoding="utf-8")
         answer = MemoryAPI(self.vault).get_note("Inbox/another one.md")
-        self.assertNotIn("error", answer)
+        self.assertEqual(answer.get("body", answer.get("error")).strip(), split_frontmatter(second)[1].strip())
+
+    def named_and_not_saved_again(self, captured, other, said):
+        """A note is forgotten. Another one that says a sentence of it stays and is named, and nobody saves that sentence again when it is gone too."""
+        before = self.api.get_note(other)["body"]
+        answer = self.api.forget(captured["path"], hashlib.sha256((self.vault / captured["path"]).read_bytes()).hexdigest())
+        self.assertTrue(answer.get("ok"), answer)
+        api = MemoryAPI(self.vault)
+        self.assertEqual(api.get_note(other).get("body"), before)
+        self.assertIn(other, [path for row in answer.get("still_says", ()) for path in row["paths"]])
+        (self.vault / other).unlink()
+        self.assertFalse(api.capture("Again", said).get("ok"), "forgotten text was saved again")
 
     def test_forgetting_a_note_from_a_template_hides_no_other_note_from_it(self):
         from knowledgeos.resources import toolkit_root
@@ -194,14 +209,14 @@ class RememberingPolicyTests(unittest.TestCase):
                  "behind a mark": "---\ntitle: [Draft] {0}\n---\n\n{0}.\n", "below a mark": "---\nsummary: |\n  [Draft]\n  {0}\n---\n\n{0}.\n",
                  "in one of two quotes": "---\nitems: ['{0}', fine]\n---\n\n{0}.\n"}
         for name, form in forms.items():
-            for clause in ("as I said before", "wie immer am Montag"):
+            for clause in ("as I said before", "wie immer am Montag", "and nobody knew what to say"):
                 for later in (True, False):
                     with self.subTest(form=name, clause=clause, later=later):
                         self.forget_one_of_two(form.format(f"Heron is off today, {clause}"), form.format(f"Otter costs too much, {clause}"), later=later)
 
     def test_random_metadata_gives_back_no_statement_and_takes_no_clause(self):
         """Statements in any mix of forms, each held whole, and the words behind a comma held by none."""
-        from knowledgeos.remembering import _fingerprints, _plain_words, _units, _window_digests
+        from knowledgeos.remembering import _fingerprints, _Sentences
 
         rnd = random.Random(7)
         keys = ("notes", "app.items", "x/y", "my state", "'quoted key'", "a key of more than sixty signs, which some program wrote into the note")
@@ -219,8 +234,7 @@ class RememberingPolicyTests(unittest.TestCase):
             return quoted(words) if clause or rnd.random() < 0.4 else words
 
         def held(prints, words):
-            units = _units(_plain_words(words))
-            return any(print_["sha256"] in set(_window_digests(units, kind, print_[kind])) for print_ in prints for kind in print_ if kind != "sha256")
+            return bool(_Sentences(prints).said_in(words))
 
         for number in range(400):
             said, lines = [], []
@@ -253,7 +267,7 @@ class RememberingPolicyTests(unittest.TestCase):
                 one, two = (form.format(text.format(who), text.format(who).replace("\n", "\n  ", 1), who) for text, who in ((first, "Asha"), (second, "Ben")))
                 self.forget_one_of_two(one, two, later=True)
 
-    def test_a_forgotten_sentence_over_two_lines_is_withheld_whole(self):
+    def test_a_forgotten_sentence_over_two_lines_is_known_whole(self):
         note = self.vault / "Inbox/wrapped.md"
         note.parent.mkdir(exist_ok=True)
         note.write_text("We talked for a long time on Tuesday. My rare illness is\ncalled zeta fever.\n", encoding="utf-8")
@@ -314,7 +328,7 @@ class RememberingPolicyTests(unittest.TestCase):
         state = (self.vault / ".knowledgeos/autopilot.json").read_text(encoding="utf-8")
         self.assertTrue(fact not in state, "forgotten material remained in session state")
 
-    def test_forgotten_text_is_withheld_in_a_script_without_spaces(self):
+    def test_a_forgotten_text_is_known_again_in_a_script_without_spaces(self):
         """Without spaces between words, a sentence is one long word."""
         cases = {
             "japanese": ("私は毎週火曜日に東京の事務所で離婚弁護士と会議をします。",
@@ -329,21 +343,16 @@ class RememberingPolicyTests(unittest.TestCase):
         for name, (fact, longer, unrelated) in cases.items():
             with self.subTest(name):
                 captured = self.api.capture(f"One {name}", fact)
-                source = self.vault / captured["path"]
                 folder = self.vault / "Projects"
                 folder.mkdir(exist_ok=True)
                 for stem, text in (("copy", longer), ("other", unrelated)):
                     (folder / f"{name}-{stem}.md").write_text(
                         f"---\ntype: project\ntitle: {name} {stem}\n---\n\n{text}\n", encoding="utf-8")
-                self.assertIn("body", self.api.get_note(f"Projects/{name}-copy.md"))
-                forgotten = self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())
-                self.assertTrue(forgotten.get("ok"))
-                api = MemoryAPI(self.vault)
-                self.assertTrue(api.get_note(f"Projects/{name}-copy.md").get("error"), "a longer sentence gave it back")
-                self.assertFalse(api.capture("Again", longer).get("ok"), "forgotten text was saved again")
-                self.assertIn("body", api.get_note(f"Projects/{name}-other.md"), "an unrelated note was withheld")
+                self.named_and_not_saved_again(captured, f"Projects/{name}-copy.md", longer)
+                self.assertTrue(MemoryAPI(self.vault).capture("Other", unrelated).get("ok"), "an unrelated text was refused")
+                self.assertIn("body", MemoryAPI(self.vault).get_note(f"Projects/{name}-other.md"), "an unrelated note was withheld")
 
-    def test_one_sentence_of_a_forgotten_text_is_withheld_in_every_script(self):
+    def test_one_sentence_of_a_forgotten_text_is_known_again_in_every_script(self):
         """Each sentence is recognised alone, so the end of a sentence must be seen in each script."""
         cases = {
             "english": ("I left Mark.", "We sold it."),
@@ -373,10 +382,7 @@ class RememberingPolicyTests(unittest.TestCase):
                 captured = self.api.capture(f"Two {name}", secret + joint + second)
                 (self.vault / f"Projects/{name}.md").write_text(
                     f"---\ntype: project\ntitle: {name}\n---\n\n{secret}\n", encoding="utf-8")
-                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
-                source = self.vault / captured["path"]
-                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
-                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+                self.named_and_not_saved_again(captured, f"Projects/{name}.md", secret)
 
     def test_no_sign_around_a_sentence_hides_it(self):
         """A list of closing signs missed 8,000. Each sign of Unicode is tried here."""
@@ -390,7 +396,7 @@ class RememberingPolicyTests(unittest.TestCase):
         for whole in "Version 3.14 of node.js", "Run ./script now", "See docs/a.md", "obj?.name is set", "Use obj._name":
             self.assertEqual(SENTENCE_END.split(whole), [whole])
 
-    def test_a_link_or_emphasis_does_not_give_a_forgotten_sentence_back(self):
+    def test_a_forgotten_sentence_with_a_link_or_emphasis_is_known_again(self):
         fact = "I left Tobias in the old harbour."
         written = {"plain": fact, "a link": "I left [Tobias](People/Tobias.md) in the old harbour.",
                    "a note link": "I left [[People/Tobias|Tobias]] in the old harbour.",
@@ -399,13 +405,18 @@ class RememberingPolicyTests(unittest.TestCase):
         for name, text in written.items():
             (self.vault / f"Projects/{name}.md").write_text(f"---\ntitle: {name}\n---\n\n{text}\n", encoding="utf-8")
         captured = self.api.capture("Harbour", fact)
-        source = self.vault / captured["path"]
-        self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
-        for name in written:
+        answer = self.api.forget(captured["path"], hashlib.sha256((self.vault / captured["path"]).read_bytes()).hexdigest())
+        self.assertEqual(answer["still_says"], [{"text": fact.rstrip("."), "paths": sorted(f"Projects/{name}.md" for name in written)}])
+        for name, text in written.items():
+            self.assertTrue(self.api.capture("Again", text).get("ok"), "another note says it")
+        shutil.rmtree(self.vault / "Projects")
+        for path in (self.vault / "Inbox").glob("*Again*"):
+            path.unlink()
+        for name, text in written.items():
             with self.subTest(name):
-                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+                self.assertFalse(MemoryAPI(self.vault).capture("Again", text).get("ok"), "saved again")
 
-    def test_a_text_of_one_long_word_is_withheld(self):
+    def test_a_text_of_one_long_word_is_known_again(self):
         """Korean writes several words as one."""
         (self.vault / "Projects").mkdir()
         for name, fact in {"korean": "이혼변호사상담예약", "japanese": "離婚弁護士相談予約"}.items():
@@ -413,10 +424,7 @@ class RememberingPolicyTests(unittest.TestCase):
                 captured = self.api.capture(f"Note {name}", fact)
                 (self.vault / f"Projects/{name}.md").write_text(
                     f"---\ntype: project\ntitle: {name}\n---\n\n{fact} 14:00\n", encoding="utf-8")
-                self.assertIn("body", self.api.get_note(f"Projects/{name}.md"))
-                source = self.vault / captured["path"]
-                self.assertTrue(self.api.forget(captured["path"], hashlib.sha256(source.read_bytes()).hexdigest())["ok"])
-                self.assertTrue(MemoryAPI(self.vault).get_note(f"Projects/{name}.md").get("error"), "given back")
+                self.named_and_not_saved_again(captured, f"Projects/{name}.md", f"{fact} 14:00")
 
     def test_a_record_written_by_an_earlier_version_still_withholds(self):
         fact = "_Rill review meetings happen every second Thursday morning._"

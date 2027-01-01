@@ -109,6 +109,18 @@ class NoRouteGivesIt(HiddenCase):
         self.assertEqual([path.read_bytes() for path in self.files], self.before)
 
 
+    def test_a_title_with_it_is_named_without_it(self):
+        from knowledgeos.ids import assign_ids_for_vault
+
+        self.write("Concepts/cabin.md", f"---\ntitle: The password of the cabin is {VALUES[6]}\n---\n\nIt stands at the lake. See [[Quokka ledger]].\n")
+        near = self.tool("memory_related", path_or_id="Concepts/Quokka ledger.md")
+        self.assertIn("The password of the cabin is", json.dumps(near))
+        self.assert_given_nowhere(near, "memory_related")
+        said = json.dumps(assign_ids_for_vault(self.vault, write=True), default=str)
+        self.assertIn("password-of-the-cabin", said)
+        self.assertNotIn(VALUES[6].casefold(), said.casefold())
+
+
 class TheNoteStays(HiddenCase):
     def test_the_words_around_it_are_found(self):
         for query, rel in (("Where does the quokka router stand?", 0), ("Who holds the key of the ledger? Zinnia", 1), ("maria ledger forum", 2)):
@@ -288,9 +300,9 @@ class WhatIsSavedIsThere(TempVaultCase):
         from knowledgeos.remembering import RememberingPolicy
 
         before = sorted(self.vault.rglob("*.md"))
-        with mock.patch.object(RememberingPolicy, "withheld_for", lambda _self, _text, _relative: "credential_pattern"):
+        with mock.patch.object(RememberingPolicy, "withheld_for", lambda *_any: "credential_pattern"):
             answer = dispatch(MemoryAPI(self.vault), "memory_capture", {"content": "The heron sleeps in the harbour."})
-        self.assertIn("error", answer)
+        self.assertIn("looks like a password", str(answer.get("error")))
         self.assertEqual(sorted(self.vault.rglob("*.md")), before)
 
 

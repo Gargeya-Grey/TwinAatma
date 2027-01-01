@@ -190,13 +190,13 @@ class OutcomeRecordingTests(TempVaultCase):
     def test_policy_covers_the_complete_proposed_source_while_the_policy_lock_is_held(self):
         source = self.decision()
         request = self.reviewed()
-        real = RememberingPolicy.require_text
+        real, before = RememberingPolicy.withheld_for, source.read_bytes()
         observed = []
-        def require(policy, text, metadata=None):
-            if "outcome_recording:" in text:
+        def withheld_for(policy, text, *rest):
+            if "outcome_recording:" in text and source.read_bytes() == before:  # asked before it is written
                 observed.append({"text": text, "locked": self.another_writer_waits()})
-            return real(policy, text, metadata)
-        with mock.patch.object(RememberingPolicy, "require_text", require):
+            return real(policy, text, *rest)
+        with mock.patch.object(RememberingPolicy, "withheld_for", withheld_for):
             result = self.record(request)
         self.assertTrue(result.get("recorded"), result)
         self.assertEqual([row["text"] for row in observed], [source.read_bytes().decode("utf-8")])

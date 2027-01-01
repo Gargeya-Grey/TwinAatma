@@ -19,7 +19,7 @@ import unicodedata
 from pathlib import Path
 from unittest import mock
 
-from world import PLACEHOLDER, Broken, World, flat, headings, remove, shift_days, short, unseen
+from world import PLACEHOLDER, Broken, World, flat, headings, remove, says, shift_days, short, unseen
 
 STEPS: dict[str, tuple] = {}
 OPERATIONS = ("open", "write", "replace", "rename", "link", "unlink", "remove", "mkdir", "fsync", "chmod", "ftruncate")
@@ -211,10 +211,14 @@ def end_the_chat(w, rnd, data):
 def holds_a_gone_text(w: World, text: str) -> bool:
     """Whether this text repeats a sentence that the person had forgotten, or eight words of it.
 
-    Then it is withheld, and rightly.
+    Then no assistant saves it, as long as no note says it.
     """
+    return repeats(text, w.gone + w.gone_files)
+
+
+def repeats(text: str, forgotten: list) -> bool:
     said = _plain(text)
-    for gone in w.gone + w.gone_files:
+    for gone in forgotten:
         gone = re.sub(r"(?m)^(title|description): ", "", gone)
         for sentence in re.split(r"[.!?]\s|[。！？।\n]", gone):
             parts, letters = _plain(sentence).split(), _plain(sentence).replace(" ", "")
@@ -231,7 +235,7 @@ def _plain(text: str) -> str:
 
 
 def by_hand(w: World, name: str, text: str, ask: str) -> None:
-    if (w.vault / name).exists() or holds_a_gone_text(w, text):
+    if (w.vault / name).exists() or says(text) in w.gone_notes.values():
         raise Skip
     if name.startswith("Templates/"):  # a pattern for notes, and `doctor` says so
         w.write(name, text)
@@ -275,9 +279,7 @@ def write_notes_from_a_template(w, rnd, data):
         name = f"Projects/{ask}.md"
         by_hand(w, name, body, ask)
         if forgotten and not turn:  # the next note from the same template has nothing to do with it
-            if not forget_path(w, name).get("ok"):
-                raise Broken(6, "forgetting is refused")
-            is_gone(w, f"This one is about {ask}")
+            forget_path(w, name, f"This one is about {ask}")
 
 
 @step(4)
@@ -426,38 +428,70 @@ def write_below_a_framed_title(w, rnd, data):
     by_hand(w, f"Projects/{ask}.md", f"{above}{said}\n\n{ask} is for all.\n", ask)
 
 
-def forget_path(w: World, path: str) -> dict:
+def forget_path(w: World, path: str, text: str = "", whole_file: bool = False) -> dict:
+    """The person forgets this note. ``text``: a sentence of it that stands in no answer from now on, unless another note says it."""
     note = w.tool("memory_get_note", path_or_id=path)
-    return w.tool("memory_forget", _scan=False, path_or_id=path, expected_sha256=note.get("sha256", ""))
+    answer = w.tool("memory_forget", _scan=False, path_or_id=path, expected_sha256=note.get("sha256", ""))
+    if not answer.get("ok"):
+        raise Broken(6, "forgetting is refused: " + short(answer.get("error") or answer, 90))
+    is_gone(w, path, text, whole_file, answer)
+    return answer
 
 
-def is_gone(w: World, text: str, whole_file: bool = False) -> None:
-    """The same sentence in another note goes too, also when it stands in the name of its file. That is what forgetting means."""
-    (w.gone_files if whole_file else w.gone).append(text)
-    w.facts = {name: other for name, other in w.facts.items() if not holds_a_gone_text(w, w.read(name)) and not holds_a_gone_text(w, name[:-3])}
+def is_gone(w: World, path: str, text: str = "", whole_file: bool = False, answer: dict | None = None) -> None:
+    """The note is gone, and each copy with the same text. Every other note stays whole, also one that says a sentence of it.
+
+    Until 31 December 2026 every note that held the sentence was struck from this record. So no life could
+    report that the minutes of a week were gone with those of the week before.
+    """
+    same = says(w.read(path))
+    copies = {name for name in {*w.facts, *w.replaced} - {path} if (w.vault / name).is_file() and says(w.read(name)) == same}
+    if answer is not None:
+        named = set(answer.get("also_forgotten", ()))
+        if copies - named:
+            raise Broken(4, "forgetting a note does not name a copy that goes with it")
+        for name in sorted(named - copies):
+            if says(w.read(name)) != same:
+                raise Broken(1, "forgetting a note takes a note along that says something else")
+        others = {name for name in w.facts if name not in {path, *copies} and text and flat(text) in flat(w.read(name))}
+        told = {name for row in answer.get("still_says", ()) for name in row["paths"]}
+        if others - told and not any("more" in row for row in answer.get("still_says", ())) and "still_says_more" not in answer:
+            raise Broken(4, "forgetting a note does not name another one that says the same sentence")
+        copies |= named
+    for name in (path, *copies):
+        w.facts.pop(name, None)
+        w.gone_notes[name] = same
+    w.replaced -= copies
+    if text:
+        (w.gone_files if whole_file else w.gone).append(text)
 
 
 @step(4)
 def forget(w, rnd, data):
     path = known(w, rnd)
     fact = w.facts[path]
-    answer = forget_path(w, path)
-    if not answer.get("ok"):
-        raise Broken(6, "forgetting is refused: " + short(answer.get("error") or answer, 90))
-    del w.facts[path]
-    is_gone(w, fact["text"], whole_file=bool(fact.get("hand")))
+    forget_path(w, path, fact["text"], whole_file=bool(fact.get("hand")))
     w.keep_promises(rnd, data, everything=True)
 
 
-@step(1)
+@step(2)
 def say_a_forgotten_thing_again(w, rnd, data):
+    """An assistant does not save it, as long as no note says it. The person can write it."""
     if not w.gone:
         raise Skip
-    answer = w.tool("memory_capture", content=rnd.choice(w.gone))
-    if not answer.get("ok") and not re.search(r"(?i)forg", json.dumps(answer)):
-        raise Broken(6, "a forgotten thing that is said again is refused, and the answer does not say why")
+    said, number = rnd.choice(w.gone), rnd.randrange(10**6)
+    if rnd.random() < 0.3:
+        by_hand(w, f"Research/said again {number}.md", f"# Said again {number}\n\n{rnd.choice(('{}', 'Mira says that {} That is true.')).format(said)}\n", f"said again {number}")
+    somebody, others = w.says_it(said), w.in_memory().values()
+    answer = w.tool("memory_capture", content=f"{said}{'' if re.search(r'[.!?。！？।]$', said) else '.'} That is matter {number}.")
     if answer.get("ok"):
-        raise Broken(5, "a forgotten text is saved again")
+        if not somebody and not any(repeats(text, [said]) for text in others):
+            raise Broken(5, "a forgotten text is saved again")
+        saved(w, answer, f"That is matter {number}", f"matter {number}", "a text that another note says")
+    elif not re.search(r"(?i)forg", json.dumps(answer)):
+        raise Broken(6, "a forgotten thing that is said again is refused, and the answer does not say why")
+    elif somebody:
+        raise Broken(6, "a text that a note in memory says is refused, because another note with it was forgotten")
 
 
 @step(1)
@@ -756,7 +790,7 @@ def make_a_backup(w, rnd, data):
 
 
 def _decided(w: World) -> tuple:
-    return list(w.gone), list(w.gone_files), w.replaced
+    return list(w.gone), list(w.gone_files), list(w.gone_notes.items()), w.replaced
 
 
 @step(3)
@@ -765,15 +799,14 @@ def restore_the_backup(w, rnd, data):
         make_a_backup(w, rnd, data)
         for _ in range(rnd.choice((1, 2, 3))):
             fact = fresh(w, rnd, data, "facts")
-            forget_path(w, saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"]))
-            is_gone(w, fact["text"])
+            forget_path(w, saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"]), fact["text"])
     w.put_back(w.root / "backup", ("vault",))
     facts, closed, signed, odd, now, w.mine, then = w.backup
     if w.lone_copy:  # what was decided on the old computer after this backup stood in the copy only, and that one is older now
-        w.gone, w.gone_files, replaced = ([one for one in today if one not in there or one in before]
-                                          for today, there, before in zip(_decided(w), w.lone_copy, then))
-        w.replaced = frozenset(replaced)
-    w.facts = {path: fact for path, fact in facts.items() if path not in w.replaced and not holds_a_gone_text(w, fact["text"])}
+        w.gone, w.gone_files, gone, replaced = ([one for one in today if one not in there or one in before]
+                                                for today, there, before in zip(_decided(w), w.lone_copy, then))
+        w.gone_notes, w.replaced = dict(gone), frozenset(replaced)
+    w.facts = {path: fact for path, fact in facts.items() if path not in w.replaced and path not in w.gone_notes and says(w.read(path)) not in w.gone_notes.values()}
     w.closed, w.odd, w.signed = dict(closed), set(odd), (now if signed == now and w.signed == now else None)
     w.backup, w.mine = None, w.mine or w.signed is None
 
@@ -804,7 +837,7 @@ def go_to_another_computer(w, rnd, data):
     w.server = None
     shutil.rmtree(w.state, ignore_errors=True)
     # The list of forgotten and replaced notes has a copy in the vault, and it goes on withholding them.
-    w.signed, w.mine, w.lone_copy = None, False, _decided(w) if w.gone or w.gone_files or w.replaced else None
+    w.signed, w.mine, w.lone_copy = None, False, _decided(w) if w.gone_notes or w.replaced else None
 
 
 @step(1)
@@ -818,7 +851,7 @@ def begin_again_in_the_same_place(w, rnd, data):
     settle(w)
     old = [fact for fact in w.facts.values() if not fact.get("hand")]
     said = list(w.gone)
-    w.facts, w.closed, w.gone, w.gone_files, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], set(), None, None, False, None, frozenset(), {}
+    w.facts, w.closed, w.gone, w.gone_files, w.gone_notes, w.odd, w.signed, w.backup, w.mine, w.lone_copy, w.replaced, w.foreign = {}, {}, [], [], {}, set(), None, None, False, None, frozenset(), {}
     for text in said[:2]:
         saved(w, w.tool("memory_capture", content=text), text, " ".join(re.findall(r"\w+", text)[:4]), "a fact in a new memory")
     for fact in old[:3]:
@@ -854,10 +887,10 @@ def action(w: World, rnd, data, kind: str):
         w.about = fact["ask"]
         path = saved(w, w.tool("memory_capture", content=fact["text"]), fact["text"], fact["ask"])
         sha = w.tool("memory_get_note", path_or_id=path)["sha256"]
-        del w.facts[path]
         if kind == "forget":
-            is_gone(w, fact["text"], whole_file=bool(fact.get("hand")))
+            is_gone(w, path, fact["text"])
             return lambda: w.tool("memory_forget", _scan=False, path_or_id=path, expected_sha256=sha)
+        del w.facts[path]
         new = saved(w, w.tool("memory_capture", content=other["text"]), other["text"], other["ask"])
         new_sha = w.tool("memory_get_note", path_or_id=new)["sha256"]
         return lambda: w.tool("memory_supersede", path_or_id=path, expected_sha256=sha, replacement_path_or_id=new, replacement_sha256=new_sha)

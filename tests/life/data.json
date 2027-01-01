@@ -1531,6 +1531,134 @@
  ],
  "private_notes": [
   {
+   "meta": "sharing: no",
+   "why": "A no after a key that asks who sees the note"
+  },
+  {
+   "meta": "visibility: none",
+   "why": "A no after a key that asks who sees the note"
+  },
+  {
+   "meta": "statut: privé",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "personnel: oui",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "stato: privato",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "pubblico: no",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "condividi: no",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "personale: sì",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "estado: privado",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "compartido: no",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "pessoal: sim",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "público: não",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "compartilhar: não",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "persönlich: ja",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "sensibilität: hoch",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "статус: личное",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "доступ: приватный",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "делиться: нет",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "الحالة: خاص",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "شخصي: نعم",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "مشاركة: لا",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "स्थिति: निजी",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "पहुँच: निजी",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "สถานะ: ส่วนตัว",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "แชร์: ไม่",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "状态: 私密",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "分享: 否",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "ステータス: 非公開",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "アクセス: 自分のみ",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "상태: 비공개",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "개인: 예",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
+   "meta": "公開: しない",
+   "why": "One of the 132 marks that the reference promised in 12 languages and that did nothing"
+  },
+  {
    "meta": "privacy: private",
    "why": "Standard explicit privacy: private key"
   },
@@ -1756,6 +1884,54 @@
   }
  ],
  "open_notes": [
+  {
+   "meta": "可见范围: 所有人",
+   "why": "Everybody may see it, in Chinese"
+  },
+  {
+   "meta": "sharing: yes",
+   "why": "A yes after a key that asks who sees the note"
+  },
+  {
+   "meta": "personale: 12 cuochi e due camerieri",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "Geheimnis: eine Prise Salz in der Schokolade",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "estado: cerrado\ntítulo: Obras en la calle",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "статус: закрытый\nтема: Ремонт",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "حساسية: القمح والحليب",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "स्थिति: पूरा हो गया",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "プライベート: 家族と京都へ旅行",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "分享: 200 股",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "partage: 12 euros chacun",
+   "why": "A word near private in an ordinary line"
+  },
+  {
+   "meta": "저녁: 김밥\n상태: 완료",
+   "why": "A word near private in an ordinary line"
+  },
   {
    "meta": "privacy: public\ntitle: Team Handbook",
    "why": "Explicit privacy: public"

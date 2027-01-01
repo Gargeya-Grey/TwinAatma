@@ -46,11 +46,11 @@ from world import Broken, World, remove, shift_days  # noqa: E402
 
 def keep(w: World) -> tuple:
     return tuple(type(v)(v) if isinstance(v, (dict, set, list)) else v for v in (
-        w.facts, w.closed, w.gone, w.gone_files, w.secrets, w.odd, w.used, w.foreign)) + (w.signed, w.days, w.backup, w.mine, w.lone_copy, w.replaced)
+        w.facts, w.closed, w.gone, w.gone_files, w.gone_notes, w.secrets, w.odd, w.used, w.foreign)) + (w.signed, w.days, w.backup, w.mine, w.lone_copy, w.replaced)
 
 
 def take_back(w: World, kept: tuple) -> None:
-    facts, closed, gone, w.gone_files, secrets, odd, used, foreign, w.signed, w.days, w.backup, w.mine, w.lone_copy, w.replaced = kept
+    facts, closed, gone, w.gone_files, w.gone_notes, secrets, odd, used, foreign, w.signed, w.days, w.backup, w.mine, w.lone_copy, w.replaced = kept
     w.facts, w.closed, w.gone, w.secrets, w.odd, w.used = dict(facts), dict(closed), list(gone), list(secrets), set(odd), set(used)
     w.foreign = dict(foreign)
     w.vault = w.root / "vault"

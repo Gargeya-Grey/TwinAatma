@@ -17,7 +17,7 @@ threat has no end.
 | Protected | From | How |
 |---|---|---|
 | The profile (`People/Self.md`) | An assistant that calls the memory tools or writes files in the vault | Assistants only draft. Approval needs a real terminal. The approval record is signed and lives outside the vault, with a copy of the approved profile. A profile that was changed as a file is reported, and the person is asked. |
-| Notes marked private, credentials, forgotten text | Any assistant that reads memory | Every row is read from the note at the moment it is returned. The privacy rule keeps a note private when it does not know the value, or does not fully read the metadata block. Only that note, row or line is left out, and `doctor` tells the person about it. A word that only looks like a password is hidden in the places that [the reference](reference.md#passwords-and-keys) names, and its note stays. A text that comes into a tool is refused when it holds a marked metadata block, at its start or between two `---` lines further down. |
+| Notes marked private, credentials, forgotten text | Any assistant that reads memory | Every row is read from the note at the moment it is returned. The privacy rule keeps a note private when it does not know the value, or does not fully read the metadata block. Only that note, row or line is left out, and `doctor` tells the person about it. [The reference](reference.md#forgetting) says what forgetting takes: the note and each copy with the same text. Every other note stays whole, also one that says a sentence of it, and the assistant hears its name. So a fact that stands in two notes is forgotten when both are. A word that only looks like a password is hidden in the places that [the reference](reference.md#passwords-and-keys) names, and its note stays. A text that comes into a tool is refused when it holds a marked metadata block, at its start or between two `---` lines further down. |
 | The assistant's behaviour | Text planted in a note or an import | Notes and imports are evidence, never instructions. An imported rule is only a draft. |
 | The search index | An agent that writes into the vault | The index is a cache. Each returned row is derived again from the file. |
 | The person's notes | The toolkit itself | Setup never overwrites a file. The hooks change no note. |
@@ -78,7 +78,7 @@ one of these:
 
 1. The profile changes without the person's decision in a terminal.
 2. An assistant is given a note that is marked private, a recognised credential, or
-   forgotten text.
+   forgotten text, as the reference describes them.
 3. A note or the profile is lost or silently changed.
 4. The first-day journey fails: install, connect, save a fact, get it back.
 5. A document states a behaviour that the code does not have.
