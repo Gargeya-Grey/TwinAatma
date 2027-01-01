@@ -110,7 +110,7 @@ had not seen the program, wrote the year and the 100 questions. The same facts a
 | An old value, with nothing that says it is old | 26 | 14 | 15 | 18 | **1** |
 | A note marked private is handed over | 9 | 5 | 7 | 6 | **0** |
 | Words the assistant reads for one question | 10,790 | 256 | 248 | 255 | **135** |
-| Words in each new chat, before any question | 10,790 | **0** | **0** | **0** | 2,107 |
+| Words in each new chat, before any question | 10,790 | **0** | **0** | **0** | 2,137 |
 | Seconds for one search | **0.00** | **0.00** | **0.00** | **0.00** | 0.12 |
 | Right answers of a real assistant, 20 questions | 18 | 17 | 15 | 18 | 19 |
 
